@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { valid, points, breakdown, isScored, place } from "../src/scoring.ts";
+import { item } from "./question.ts";
+
+test("all answer kinds validate and speed rewards only correct answers", () => {
+  for (const type of [
+    "single",
+    "boolean",
+    "picture",
+    "poll",
+    "anonymous",
+  ] as const) {
+    const q = item(2, type);
+    assert.equal(
+      points(q, [0], 0.5),
+      type === "poll" || type === "anonymous" ? 0 : 750,
+    );
+    for (const bad of [[-1], [0, 1], [2], ["0"], null, ""])
+      assert.equal(valid(q, bad), false);
+  }
+  const multi = item(3, "multi", [2, 0]);
+  assert.equal(points(multi, [0, 2], 1), 1000);
+  assert.equal(points(multi, [0], 1), 0);
+  assert.equal(valid(multi, [0, 0, 2]), false);
+  const order = item(2, "order", [1, 0]);
+  assert.equal(valid(order, [0]), false);
+  assert.equal(points(order, [0, 1], 1), 0);
+  assert.equal(points(order, [1, 0], 0), 500);
+  assert.equal(points(item(0, "number", "2"), "2.0", 1), 1000);
+  assert.equal(valid(item(0, "number"), "Infinity"), false);
+  assert.equal(points(item(0, "text", "Blue"), " BLUE ", 1), 1000);
+  assert.equal(valid(item(0, "rating"), [0]), false);
+  assert.equal(valid(item(0, "rating"), [5]), true);
+  assert.equal(valid(item(0, "cloud"), " "), false);
+  assert.equal(points(item(0, "cloud"), "gold", 1), 0);
+});
+
+test("numeric scoring preserves exact decimals, signs and exponents", () => {
+  const q = item(0, "number", "9007199254740993");
+  assert.equal(points(q, "9007199254740992", 1), 0);
+  assert.equal(points(q, "+090071992547409.9300E2", 1), 1000);
+  assert.equal(
+    points(item(0, "number", "0.123456789012345678"), ".123456789012345679", 1),
+    0,
+  );
+  assert.equal(points(item(0, "number", "-.10"), "-1e-1", 1), 1000);
+  assert.equal(points(item(0, "number", "-0.0000"), "0", 1), 1000);
+  for (const invalid of ["0x2", "0b10", ".", "-.", "1e", "12 3"])
+    assert.equal(valid(q, invalid), false);
+});
+
+test("breakdown counts only fully correct answers and distinguishes skipped", () => {
+  const question = item(3, "multi", [1, 2]);
+  assert.equal(isScored(question), true);
+  assert.equal(isScored(item(2, "anonymous", [])), false);
+  assert.deepEqual(
+    breakdown(
+      question,
+      [
+        { answer: [1], points: 0 },
+        { answer: [2, 1], points: 700 },
+      ],
+      3,
+    ),
+    { correct: 1, wrong: 1, skipped: 1 },
+  );
+});
+
+test("ties share their place and leave the next ordinal unoccupied", () => {
+  const ranks = [1000, 1000, 998, 990, 990, 0].map((score, i) => ({
+    name: String(i),
+    score,
+  }));
+  assert.deepEqual(
+    ranks.map((r) => place(ranks, r.score)),
+    [1, 1, 3, 4, 4, 6],
+  );
+});
+
+test("legacy integer keys accept exact decimal votes without changing player syntax", () => {
+  for (const [key, decimal] of [
+    ["0x11", "17"],
+    ["0B11", "3"],
+    ["0o11", "9"],
+    ["  0X20000000000001  ", "9007199254740993"],
+  ]) {
+    const q = item(0, "number", key);
+    assert.equal(valid(q, decimal), true);
+    assert.equal(points(q, decimal, 1), 1000);
+    assert.equal(points(q, (BigInt(decimal) - 1n).toString(), 1), 0);
+    assert.equal(valid(q, key), false);
+    assert.equal(points(q, key, 1), 0);
+  }
+  for (const key of ["0x", "0x!!", "0b12", "0o18", "-0x1", "+0x3", "NaN"]) {
+    assert.equal(points(item(0, "number", key), "0", 1), 0);
+  }
+});
+
+test("scoring clamps remaining time to the allowed range", () => {
+  assert.equal(points(item(), [0], 1.2), 1000);
+  assert.equal(points(item(), [0], -0.01), 500);
+  assert.equal(points(item(), [1], 1.2), 0);
+});
+test("word clouds and text answers enforce their separate length limits", () => {
+  for (const [type, max] of [
+    ["cloud", 40],
+    ["text", 180],
+  ] as const) {
+    const q = item(0, type, "");
+    assert.ok(valid(q, "a".repeat(max)));
+    assert.equal(valid(q, "a".repeat(max + 1)), false);
+  }
+});
+test("anonymous results count skips and never assign right or wrong answers", () => {
+  assert.deepEqual(
+    breakdown(item(2, "anonymous", []), [{ answer: [0], points: 0 }], 3),
+    { correct: 0, wrong: 0, skipped: 2 },
+  );
+});
