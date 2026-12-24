@@ -1,0 +1,59 @@
+import type { Question, Quiz } from "./types.ts";
+import { isScored, valid } from "./scoring.ts";
+
+export function duplicateQuiz(source: Quiz): Quiz {
+  // The title input counts UTF-16 code units. Drop a partial surrogate pair.
+  const title = ("Copy of " + source.title)
+    .slice(0, 100)
+    .replace(/[\uD800-\uDBFF]$/, "");
+  return { ...structuredClone(source), id: "", title };
+}
+
+export function copyQuestion(questions: Question[], index: number) {
+  const list = [...questions];
+  list.splice(index + 1, 0, structuredClone(questions[index]));
+  return list;
+}
+
+export function withTimer(questions: Question[], seconds: number) {
+  if (!validTimer(seconds)) return questions;
+  return questions.map((item) => ({ ...item, seconds }));
+}
+
+export type DraftIssue = { index?: number; field: string; message: string };
+
+// Only locate editable fields after validation rejects a draft. Import, storage
+// and whole-quiz errors should never move focus to an unrelated question.
+export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
+  if (!draft.title.trim())
+    return { field: "title", message: "Give your quiz a title." };
+  for (const [index, q] of draft.questions.entries()) {
+    const issue = (field: string, message: string) => ({
+      index,
+      field,
+      message: `Question ${index + 1} · ${message}`,
+    });
+    if (!q.prompt.trim()) return issue("prompt", "Enter a question.");
+    if (!validTimer(q.seconds))
+      return issue("seconds", "Enter a whole number from 5 to 300 seconds.");
+    for (const [i, option] of q.options.entries()) {
+      if (q.type === "picture" && !option.image)
+        return issue("photo-" + i, `Add a photo to answer ${i + 1}.`);
+      if (!option.text.trim() && !option.image)
+        return issue("option-" + i, `Add text or a photo to answer ${i + 1}.`);
+    }
+    if (isScored(q) && !valid(q, q.correct))
+      return issue(
+        "correct",
+        q.type === "number"
+          ? "Enter a number, for example 1.25."
+          : q.type === "text"
+            ? "Enter the correct answer."
+            : "Select a correct answer.",
+      );
+  }
+}
+
+export function validTimer(seconds: number) {
+  return Number.isInteger(seconds) && seconds >= 5 && seconds <= 300;
+}

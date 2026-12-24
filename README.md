@@ -2,7 +2,7 @@
 
 Host a quiz on your laptop or TV. Friends scan a QR code and play on their phones over the same Wi-Fi. No accounts or internet needed after setup.
 
-![Quiz Night library with seven quizzes and an owl over the city skyline. Around the world is ready to play.](docs/screens/library.png)
+![Quiz Night library with Around the world selected and controls to start, edit or duplicate the quiz.](docs/screens/library.png)
 
 ## Run from source
 
@@ -19,6 +19,12 @@ Open the address printed in your terminal. Pick a quiz, select **Start game** an
 Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) instead.
 
 ![The owl reveals the correct choices on the shared screen while a player sees their own score on a phone.](docs/screens/reveal.png)
+
+## Make a quiz your own
+
+Pick a starter quiz and select **Duplicate quiz**. Give the copy a title, then use **Duplicate question** to reuse a question's answers and photos. To set the same timer for every current question, enter the seconds and select **Apply to all**.
+
+Select **Save quiz** to add the copy to your library. If a question is incomplete, the editor opens it and highlights the field to fix. Your other edits stay in the draft.
 
 ## Screenshots
 
@@ -40,7 +46,9 @@ Expand a section to see each screen. QR codes are examples and game PINs are hid
 
 | New quiz | Question editor |
 | --- | --- |
-| ![New quiz with the first question ready for editing](docs/screens/create.png) | ![Quiz editor showing a list of questions, a timer, a correct answer and photo controls](docs/screens/editor.png) |
+| ![New quiz with the first question ready for editing](docs/screens/create.png) | ![Question editor with Apply to all beside the timer and Duplicate question below the answers](docs/screens/editor.png) |
+
+![Saving an incomplete quiz opens question 2 and highlights the missing answer](docs/screens/save-error.png)
 
 | Import or paste | Local AI |
 | --- | --- |
