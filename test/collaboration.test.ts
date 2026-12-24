@@ -8,6 +8,7 @@ import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { addresses, launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
+import type { Quiz } from "../src/types.ts";
 
 let browser: Browser;
 before(async () => {
@@ -40,8 +41,8 @@ async function fixture(t: TestContext) {
   await host.getByText("My quizzes").waitFor();
   async function pair(fromPinPage = false) {
     await click(host, "Connect");
-    // With no physical interface use a host name that cannot bootstrap as laptop.
-    if (!addresses().length) {
+    // On isolated runners, localhost still cannot bootstrap as the laptop.
+    if (process.env.QUIZ_TEST_LOOPBACK === "1" || !addresses().length) {
       await host.route("**/api/network", (route) =>
         route.fulfill({
           json: {
@@ -75,6 +76,172 @@ async function fixture(t: TestContext) {
   }
   return { host, pair, open };
 }
+
+async function savedQuiz(host: Page): Promise<Quiz> {
+  const next = host.waitForEvent("download");
+  await click(host, "Export");
+  return JSON.parse(readFileSync(await (await next).path(), "utf8"));
+}
+
+test("duplicate quiz opens a separate draft and preserves the original after saving", async (t) => {
+  const { host } = await fixture(t);
+  const source = starters[0];
+  await click(host, "Duplicate quiz");
+  const title = host.getByLabel("Quiz title");
+  assert.equal(await title.inputValue(), "Copy of " + source.title);
+  await click(host, "Cancel");
+  await host.getByText("My quizzes").waitFor();
+  assert.equal(await host.locator(".pack").count(), starters.length);
+  await click(host, "Duplicate quiz");
+  await title.fill("Friday night");
+  await host.getByLabel("Question", { exact: true }).fill("New prompt");
+  await click(host, "Save quiz");
+  await host.getByRole("heading", { name: "Friday night" }).waitFor();
+  await host.reload();
+  const copy = await savedQuiz(host);
+  assert.notEqual(copy.id, source.id);
+  assert.deepEqual(copy, {
+    ...source,
+    title: "Friday night",
+    id: copy.id,
+    questions: [
+      { ...source.questions[0], prompt: "New prompt" },
+      ...source.questions.slice(1),
+    ],
+  });
+  await host.locator(".pack").filter({ hasText: source.title }).click();
+  assert.deepEqual(await savedQuiz(host), source);
+});
+
+test("duplicate question selects an editable copy directly after the original on mobile", async (t) => {
+  const { host } = await fixture(t);
+  await host.setViewportSize({ width: 375, height: 800 });
+  await click(host, "Edit quiz");
+  const [first, ...rest] = starters[0].questions;
+  await host.getByLabel("Seconds").fill("45");
+  await click(host, "Duplicate question");
+  await host.getByText("Question 2 of " + (rest.length + 2)).waitFor();
+  await host.getByLabel("Answer 1", { exact: true }).fill("Changed");
+  assert.equal(await host.evaluate(() => document.body.scrollWidth), 375);
+  await click(host, "Save quiz");
+  await host.getByText("My quizzes").waitFor();
+  await host.reload();
+  assert.deepEqual((await savedQuiz(host)).questions, [
+    { ...first, seconds: 45 },
+    {
+      ...first,
+      seconds: 45,
+      options: [{ text: "Changed" }, ...first.options.slice(1)],
+    },
+    ...rest,
+  ]);
+});
+
+test("apply timer to all rejects invalid times, respects cancellation and saves only the timers", async (t) => {
+  const { host } = await fixture(t);
+  await click(host, "Edit quiz");
+  const seconds = host.getByLabel("Seconds");
+  const apply = host.getByRole("button", { name: "Apply to all" });
+  assert.ok(await apply.isDisabled());
+  for (const invalid of ["", "4", "301", "12.5"]) {
+    await seconds.fill(invalid);
+    assert.ok(await apply.isDisabled());
+  }
+  await seconds.fill("35");
+  host.once("dialog", (d) => d.dismiss());
+  await apply.click();
+  const questions = host
+    .getByRole("navigation", { name: "Questions" })
+    .getByRole("button");
+  await questions.nth(1).click();
+  assert.equal(await seconds.inputValue(), "20");
+  await questions.first().click();
+  host.once("dialog", (d) => d.accept());
+  await apply.click();
+  assert.ok(await apply.isDisabled());
+  await click(host, "Save quiz");
+  await host.getByText("My quizzes").waitFor();
+  await host.reload();
+  assert.deepEqual(
+    (await savedQuiz(host)).questions,
+    starters[0].questions.map((q) => ({ ...q, seconds: 35 })),
+  );
+});
+
+test("save focuses the first incomplete question, preserves later edits and saves after correction", async (t) => {
+  const { host } = await fixture(t);
+  await host.setViewportSize({ width: 375, height: 800 });
+  let saves = 0;
+  host.on("request", (r) => {
+    if (r.url().endsWith("/api/save")) saves++;
+  });
+  await click(host, "Edit quiz");
+  const nav = host
+    .getByRole("navigation", { name: "Questions" })
+    .getByRole("button");
+  const field = (name: string) => host.getByLabel(name, { exact: true });
+  await nav.nth(1).click();
+  await field("Answer 2").fill("  ");
+  await nav.nth(9).click();
+  await field("Question").fill("");
+  await nav.last().click();
+  await field("Question").fill("Keep my later edit");
+  await click(host, "Save quiz");
+  const alert = host.getByRole("alert");
+  assert.match(await alert.innerText(), /Question 2 .*answer 2/i);
+  assert.equal(
+    await host.locator(":focus").getAttribute("aria-label"),
+    "Answer 2",
+  );
+  assert.equal(await field("Answer 2").getAttribute("aria-invalid"), "true");
+  await field("Answer 2").fill("New choice");
+  assert.equal(await alert.count(), 0);
+  await click(host, "Save quiz");
+  assert.match(await alert.innerText(), /Question 10/);
+  assert.equal(
+    await host.locator(":focus").getAttribute("aria-label"),
+    "Question",
+  );
+  assert.equal(saves, 0);
+  await field("Question").fill("Fixed prompt");
+  await click(host, "Save quiz");
+  await host.getByText("My quizzes").waitFor();
+  await host.reload();
+  const { questions } = await savedQuiz(host);
+  assert.equal(saves, 1);
+  assert.equal(questions[1].options[1].text, "New choice");
+  assert.equal(questions[9].prompt, "Fixed prompt");
+  assert.equal(questions.at(-1)?.prompt, "Keep my later edit");
+});
+
+test("save highlights the title, timer, answer key and missing picture without losing focus on retry", async (t) => {
+  const { host } = await fixture(t);
+  await click(host, "Edit quiz");
+  const field = (name: string) => host.getByLabel(name, { exact: true });
+  async function check(label: string) {
+    await click(host, "Save quiz");
+    await host.getByRole("alert").waitFor();
+    assert.equal(
+      await host.locator(":focus").getAttribute("aria-label"),
+      label,
+    );
+  }
+  await field("Quiz title").fill(" ");
+  await check("Quiz title");
+  await field("Quiz title").fill("My quiz");
+  await field("Seconds").fill("2");
+  await check("Seconds");
+  await check("Seconds");
+  await field("Seconds").fill("20");
+  await field("Question type").selectOption("picture");
+  await check("Choose Answer 1 photo");
+  await field("Question type").selectOption("multi");
+  await field("Correct answer 1").uncheck();
+  await check("Correct answer 1");
+  await field("Question type").selectOption("number");
+  await field("Correct answer").fill("no");
+  await check("Correct answer");
+});
 
 test("a private pairing QR works once and limits access to the paired tab", async (t) => {
   const { host, pair, open } = await fixture(t);

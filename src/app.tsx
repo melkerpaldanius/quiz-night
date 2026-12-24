@@ -10,6 +10,7 @@ import {
   BookOpen,
   Layers,
   Send,
+  Copy,
   Download,
   Pencil,
   Trash2,
@@ -27,6 +28,7 @@ import {
 } from "lucide-react";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
+import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
 import {
   points,
@@ -805,6 +807,14 @@ function Home({ initial }: { initial: Library }) {
                       >
                         <Pencil />
                         Edit quiz
+                      </button>
+                      <button
+                        onClick={() =>
+                          run(() => editor({ quiz: duplicateQuiz(q) }))
+                        }
+                      >
+                        <Copy />
+                        Duplicate quiz
                       </button>
                       <button onClick={() => exportQuiz(q)}>
                         <Download />

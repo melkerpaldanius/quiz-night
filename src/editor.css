@@ -154,6 +154,15 @@
   color: #891830;
   background: #ffeded;
 }
+.qe [aria-invalid="true"] {
+  outline: 3px solid #ac2440;
+  outline-offset: 2px;
+}
+.qe:has([aria-invalid="true"]) [role="alert"] {
+  position: sticky;
+  top: 6px;
+  z-index: 1;
+}
 @media (max-width: 720px) {
   .qe .qe-head {
     flex-wrap: wrap;

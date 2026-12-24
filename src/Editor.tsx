@@ -1,7 +1,14 @@
-import React, { useState, useRef } from "react";
+import React, { useLayoutEffect, useState, useRef } from "react";
 import "./editor.css";
 import { kinds, type Kind, type Quiz, type Question } from "./types.ts";
 import { blank, parsePaste, validate, hasChoiceKey } from "./quiz.ts";
+import {
+  type DraftIssue,
+  firstDraftIssue,
+  validTimer,
+  copyQuestion,
+  withTimer,
+} from "./draft.ts";
 
 async function resize(file: File) {
   if (
@@ -28,11 +35,13 @@ async function resize(file: File) {
 function Photo({
   value,
   label,
+  invalid,
   change,
   run,
 }: {
   value?: string;
   label: string;
+  invalid?: boolean;
   run: (task: string, action: () => Promise<void>) => Promise<void>;
   change: (value?: string) => void;
 }) {
@@ -58,6 +67,8 @@ function Photo({
         type="button"
         title={label + " · click, drop or paste"}
         aria-label={"Choose " + label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? "draft-issue" : undefined}
         onClick={() => input.current?.click()}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -131,7 +142,26 @@ export function Editor({
     quiz.questions.length ? quiz : { ...quiz, questions: [blank()] },
   );
   const [index, setIndex] = useState(0);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | DraftIssue>("");
+  const form = useRef<HTMLFieldSetElement>(null);
+  const issue = typeof error === "string" ? null : error;
+  useLayoutEffect(() => {
+    if (!issue) return;
+    const field = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    if (issue.index !== undefined)
+      form.current
+        ?.querySelector("nav [aria-current=true]")
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [issue]);
+  function feedback(field: string) {
+    return issue?.field === field
+      ? { "aria-invalid": true, "aria-describedby": "draft-issue" }
+      : {};
+  }
   const [busy, setBusy] = useState("");
   const [panel, setPanel] = useState<"copy" | "paste" | "ai" | null>(
     initialPaste ? "paste" : null,
@@ -144,6 +174,19 @@ export function Editor({
   const { options, type } = q;
   const key = Array.isArray(q.correct) ? q.correct : [];
   const scored = hasChoiceKey(type);
+  const canApplyTimer =
+    validTimer(q.seconds) &&
+    questions.some((item) => item.seconds !== q.seconds);
+  function save() {
+    try {
+      const checked = validate(draft);
+      run("Saving…", () => onSave(checked));
+    } catch (e) {
+      const problem = firstDraftIssue(draft);
+      if (problem?.index !== undefined) setIndex(problem.index);
+      setError(problem ?? (e as Error).message);
+    }
+  }
   function edit(patch: Partial<Quiz>) {
     if (panel === "copy") setPanel(null);
     setDraft((old) => ({ ...old, ...patch }));
@@ -201,6 +244,19 @@ export function Editor({
     list.splice(index + delta, 0, q);
     edit({ questions: list });
     setIndex(index + delta);
+  }
+  function duplicateQuestion() {
+    edit({ questions: copyQuestion(questions, index) });
+    setIndex(index + 1);
+  }
+  function applyTimer() {
+    if (
+      !confirm(`Set all ${questions.length} questions to ${q.seconds} seconds?`)
+    )
+      return;
+    edit({
+      questions: withTimer(questions, q.seconds),
+    });
   }
   async function run(task: string, action: () => Promise<void>) {
     setBusy(task);
@@ -264,7 +320,7 @@ export function Editor({
   }
   return (
     <section className="qe">
-      <fieldset disabled={!!busy}>
+      <fieldset ref={form} disabled={!!busy}>
         <div className="qe-head">
           <button
             className="secondary"
@@ -281,14 +337,13 @@ export function Editor({
           <input
             className="qe-title"
             aria-label="Quiz title"
+            {...feedback("title")}
             value={draft.title}
             maxLength={100}
             placeholder="Quiz title"
             onChange={(e) => edit({ title: e.target.value })}
           />
-          <button onClick={() => run("Saving…", () => onSave(validate(draft)))}>
-            Save quiz
-          </button>
+          <button onClick={save}>Save quiz</button>
         </div>
         <div className="qe-tools row">
           <label>
@@ -416,7 +471,11 @@ export function Editor({
             </div>
           </div>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p id="draft-issue" role="alert">
+            {typeof error === "string" ? error : error.message}
+          </p>
+        )}
         {busy && <p role="status">{busy}</p>}
         <div className="qe-work">
           <aside>
@@ -435,7 +494,10 @@ export function Editor({
                   key={i}
                   className="secondary"
                   aria-current={index === i}
-                  onClick={() => setIndex(i)}
+                  onClick={() => {
+                    if (issue) setError("");
+                    setIndex(i);
+                  }}
                 >
                   {i + 1}. {item.prompt || names[item.type]}
                 </button>
@@ -458,22 +520,37 @@ export function Editor({
                   </option>
                 ))}
               </select>
-              <label>
-                <input
-                  aria-label="Seconds"
-                  type="number"
-                  min="5"
-                  max="300"
-                  value={q.seconds || ""}
-                  onChange={(e) => update({ seconds: Number(e.target.value) })}
-                />{" "}
-                sec
-              </label>
+              <div className="row">
+                <label>
+                  <input
+                    aria-label="Seconds"
+                    {...feedback("seconds")}
+                    type="number"
+                    min="5"
+                    max="300"
+                    value={q.seconds || ""}
+                    onChange={(e) =>
+                      update({ seconds: Number(e.target.value) })
+                    }
+                  />{" "}
+                  sec
+                </label>
+                {questions.length > 1 && (
+                  <button
+                    className="secondary"
+                    disabled={!canApplyTimer}
+                    onClick={applyTimer}
+                  >
+                    Apply to all
+                  </button>
+                )}
+              </div>
             </div>
             <div className="qe-line">
               <textarea
                 className="qe-prompt"
                 aria-label="Question"
+                {...feedback("prompt")}
                 rows={2}
                 placeholder="Ask your question…"
                 maxLength={300}
@@ -500,6 +577,7 @@ export function Editor({
                     name={type === "multi" ? undefined : "correct"}
                     checked={key.includes(i)}
                     aria-label={"Correct answer " + (i + 1)}
+                    {...(i === 0 && feedback("correct"))}
                     onChange={() => check(i)}
                   />
                 )}
@@ -519,6 +597,7 @@ export function Editor({
                 <input
                   type="text"
                   aria-label={"Answer " + (i + 1)}
+                  {...feedback("option-" + i)}
                   value={o.text}
                   disabled={type === "boolean"}
                   placeholder={"Answer " + (i + 1)}
@@ -528,6 +607,7 @@ export function Editor({
                 <Photo
                   run={run}
                   label={"Answer " + (i + 1) + " photo"}
+                  invalid={issue?.field === "photo-" + i}
                   value={o.image}
                   change={(image) => setChoice(i, { image })}
                 />
@@ -558,6 +638,7 @@ export function Editor({
             {typeof q.correct === "string" && (
               <input
                 aria-label="Correct answer"
+                {...feedback("correct")}
                 placeholder="Correct answer"
                 maxLength={180}
                 value={q.correct}
@@ -565,6 +646,13 @@ export function Editor({
               />
             )}
             <footer className="row">
+              <button
+                className="secondary"
+                disabled={questions.length >= 100}
+                onClick={duplicateQuestion}
+              >
+                Duplicate question
+              </button>
               <button
                 className="secondary"
                 disabled={index === 0}
