@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.sqlite*
 release/
+.stryker-tmp/
+reports/mutation/

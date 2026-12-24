@@ -71,6 +71,11 @@ Seven quizzes include 110 questions. Each gives players 20 seconds to answer.
 
 Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
 
+- Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
+- Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
+- To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
+- Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds.
+
 **Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and converts them to still JPEGs with a maximum edge of 1,200 pixels.
 
 **Paste quiz** accepts exported JSON or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
@@ -129,10 +134,21 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 
 | Command | What it checks |
 | --- | --- |
+| `npm run test:unit` | Draft editing, validation, imports, scoring and answer formatting. Requires no browser, database or listening port. |
+| `npm run test:integration` | Builds the app and checks game sessions, HTTP and Socket.IO behavior, and saved data using temporary local servers. |
+| `npm run test:mutation` | Runs StrykerJS on the answer, draft, quiz and scoring modules using the unit suite. Writes HTML and JSON to `reports/mutation/`. |
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
 | `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 15 rounds, saved scores and restart with 20 players by default. |
+
+For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
+
+```sh
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/reveal.test.ts test/scoring.test.ts
+```
+
+On a runner without a usable local network address, set `QUIZ_TEST_LOOPBACK=1` to exercise co-host pairing through localhost. Run `node test/lan.mjs` separately on the intended network to check the advertised address.
 
 Run a release rehearsal with eight mobile-sized Chrome sessions and a large question photo uploaded in the editor.
 
@@ -144,6 +160,12 @@ PLAYERS=8 LARGE_PHOTOS=editor npm run verify:release
 Set `PLAYERS` from 1 to 100. At 100 players the rehearsal uses 20 browser sessions and 80 independent Socket.IO clients. Simulations cannot check physical cameras, hotspot limits or the venue's network.
 
 For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit PLAYERS=8 npm run verify:release`. The host stays in Chrome. Set `QUIZ_EVIDENCE` to save screenshots. Use `HOST_FIRST=1` to stop the server before closing players, `BLOCK_WS=0` to disable the forced polling fallback, or `LARGE_PHOTOS=1` for a larger import. With Playwright's FFmpeg component available, set `QUIZ_VIDEO` when running the party test to save silent recordings of the TV and phone.
+
+### GitHub Actions
+
+- **Quiz checks** runs the unit suite on branch pushes and pull requests. Pull requests and pushes to `main` also run the build and integration tests.
+- **Weekly mutation tests** runs on Mondays at 05:17 UTC from the default branch, or manually from Actions. Download the `mutation-report` artifact within 30 days and open the HTML report. The 85% target is advisory. Prioritize survivors that could change an answer, score or saved quiz.
+- **Release rehearsal** runs manually from Actions or on a `v*` tag. Run it on the candidate revision before publishing. It checks the full suite, builds a ZIP and exercises it with eight simulated players and a large photo. A successful run attaches the tested archive to the workflow run. Publishing a release remains a separate step.
 
 ## License
 

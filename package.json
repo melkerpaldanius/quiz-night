@@ -4,6 +4,9 @@
   "license": "MIT",
   "description": "Local multiplayer quiz night",
   "scripts": {
+    "test:unit": "node --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/reveal.test.ts test/scoring.test.ts",
+    "test:integration": "npm run build && node --test --test-concurrency=2 test/game.test.ts test/server.test.ts test/store.test.ts",
+    "test:mutation": "stryker run stryker.config.json",
     "test": "npm run build && node --test test/*.test.ts && node test/editor.browser.mjs",
     "build": "tsc && node scripts/build.mjs",
     "start": "node src/start.ts",
@@ -37,6 +40,7 @@
     "node": ">=24"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "10.2.0",
     "@types/pngjs": "^6.0.5"
   }
 }

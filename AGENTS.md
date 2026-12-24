@@ -1,0 +1,54 @@
+# Quiz Night
+
+Quiz Night runs on a host computer. Players join over the local network using their phones. Keep the core game usable offline after setup. Local AI is optional.
+
+## How to work
+
+- Prioritize high user value for low implementation effort. Finish one feature at a time, verify it, then suggest one next feature.
+- For documentation changes, check the instructions, links and screenshots against the app.
+- Preserve unrelated work. Keep changes ready for review and leave committing and pushing to the user's instructions.
+
+## Test-driven development
+
+Use test-driven development (TDD) for features and bug fixes. Work in a red, green, refactor cycle.
+
+1. **Red.** Write a focused test for the expected behavior before changing the implementation. Run it and verify that it fails for the intended reason. A missing dependency or unavailable browser does not demonstrate the defect.
+2. **Green.** Make the smallest change that satisfies the test. Rerun it and confirm that it passes.
+3. **Refactor.** Improve the implementation and tests while keeping them green. Run the relevant regression tests before moving on.
+
+Follow the test pyramid. Cover rules and edge cases with fast, isolated unit tests. Use integration tests for persistence, server behavior and Socket.IO interactions. Reserve browser tests for user workflows, focus, layout and other behavior that depends on a browser. Keep a regression test for each bug fix.
+
+## Setup and project map
+
+Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`, then `npm start`. Open the printed host URL. Rebuild after client changes because the server serves compiled assets.
+
+- `src/app.tsx` contains the host library, study modes and reports. `src/Editor.tsx` and `src/editor.css` implement quiz editing.
+- `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
+- `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play.
+- `src/server.ts` and `src/store.ts` handle host access, connections and persistence. Use a temporary `QUIZ_DIR` for manual tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
+
+## Verification
+
+Run the relevant checks from the repository root. Browser tests use Playwright with Google Chrome. Tests that launch the server need permission to listen on local ports.
+
+| Check | Command |
+| --- | --- |
+| Type checking and build | `npm run build` |
+| Fast unit tests without a browser, database or server | `npm run test:unit` |
+| Build, game, server and storage integration | `npm run test:integration` |
+| Weekly mutation analysis of pure modules | `npm run test:mutation` |
+| Quiz validation and imports | `node --test test/editor.test.ts` |
+| Library and editing flows after building | `node --test test/library.test.ts test/collaboration.test.ts` |
+| Mobile editor, pictures and export | `node test/editor.browser.mjs` |
+| Full suite | `npm test` |
+| Packaged release and multiplayer rehearsal | `npm run package` then `npm run verify:release` |
+
+Include new unit test files in the `test:unit` script. Use `*.test.ts` names so the full suite also discovers them.
+
+Run units after each change and integration checks for pull requests. Review the weekly mutation report for missing behavior checks. Treat 85% as a goal. Run the browser and multiplayer rehearsal before releases.
+
+For UI changes, check phone and desktop layouts. For edits to saved data, verify that saving, reloading and reopening preserve the intended changes and leave the original intact when copying. Report failures, skipped checks and simulated devices explicitly. Compare unexpected failures with the unchanged revision before attributing a cause.
+
+## Documentation and releases
+
+Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture screenshots from the built app with sample data. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
