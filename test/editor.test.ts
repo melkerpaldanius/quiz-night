@@ -1,11 +1,7 @@
 import { kinds } from "../src/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { parsePaste, validate, blank } from "../src/quiz.ts";
-import { Store } from "../src/store.ts";
 
 const image =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
@@ -60,30 +56,6 @@ test("validate scoring keys, count and images", () => {
     );
 });
 
-test("image deduplication, restart, export, reimport, deletion", () => {
-  const dir = mkdtempSync(join(tmpdir(), "qn-"));
-  const q = {
-    id: "first",
-    title: "Paris",
-    theme: "#5f35f2",
-    music: false,
-    questions: parsePaste(pasted),
-  };
-  q.questions[0].image = image;
-  q.questions[0].options[0].image = image;
-  const store = new Store(dir);
-  store.save(q);
-  store.close();
-  assert.equal(readdirSync(join(dir, "images")).length, 1);
-  const reopened = new Store(dir);
-  assert.deepEqual(reopened.get("first"), q);
-  const copy = validate(JSON.parse(JSON.stringify(reopened.get("first"))));
-  reopened.save({ ...copy, id: "second" });
-  reopened.delete("first");
-  assert.equal(reopened.get("first"), undefined);
-  assert.deepEqual(reopened.list(), [{ ...q, id: "second" }]);
-  reopened.close();
-});
 test("all eleven question types round-trip with appropriate answer keys", () => {
   const questions = kinds.map((type) => {
     const q = blank(type);
@@ -137,4 +109,54 @@ test("old number keys import as decimal values without loosening normal validati
   );
   assert.equal(quiz.questions[0].correct, "0x11");
   assert.throws(() => validate({ questions: [{}] }, { fromFile: true }));
+});
+
+test("pasting Windows line breaks and whitespace preserves the multi-select keys", () => {
+  assert.deepEqual(
+    parsePaste(
+      pasted.replaceAll("\n", "\r\n").replace("\r\n\r\n", "\r\n  \r\n"),
+    ),
+    parsePaste(pasted),
+  );
+});
+
+test("a malformed second block identifies its position without returning a partial quiz", () => {
+  assert.throws(
+    () => parsePaste("One?\n* Yes\nNo\n\nTwo?\nYes\nNo"),
+    /Question 2/,
+  );
+});
+
+test("quiz validation accepts 100 questions and rejects 101", () => {
+  const [q] = parsePaste(pasted);
+  const quiz = {
+    id: "",
+    title: "Long quiz",
+    theme: "#005050",
+    music: false,
+    questions: Array(100).fill(q),
+  };
+  assert.equal(validate(quiz).questions.length, 100);
+  quiz.questions.push(q);
+  assert.throws(() => validate(quiz), /questions/);
+});
+
+test("photo validation checks signatures for GIF and WebP files", () => {
+  const [question] = parsePaste(pasted);
+  const quiz = {
+    id: "",
+    title: "Pictures",
+    theme: "#005050",
+    music: false,
+    questions: [question],
+  };
+  for (const [mime, bytes] of [
+    ["gif", "R0lGODlh"],
+    ["webp", "UklGRgAA"],
+  ]) {
+    question.image = "data:image/" + mime + ";base64," + bytes;
+    assert.doesNotThrow(() => validate(quiz));
+    question.image = "data:image/" + mime + ";base64,AAAA";
+    assert.throws(() => validate(quiz));
+  }
 });

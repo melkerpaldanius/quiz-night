@@ -4,27 +4,11 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { io, type Socket } from "socket.io-client";
-import type { Quiz, Question, State, Report, Answer } from "../src/types.ts";
-import { games, valid, points } from "../src/game.ts";
-import { breakdown, isScored, place } from "../src/scoring.ts";
+import type { Quiz, State, Report } from "../src/types.ts";
+import { games } from "../src/game.ts";
+import { item } from "./question.ts";
+import { breakdown, place } from "../src/scoring.ts";
 
-function item(
-  count = 4,
-  type: Question["type"] = "single",
-  correct: Answer = [0],
-): Question {
-  return {
-    type,
-    prompt: "Pick one",
-    image: "/images/question",
-    options: Array.from({ length: count }, (_, i) => ({
-      text: "Option " + i,
-      image: "/images/" + i,
-    })),
-    correct,
-    seconds: 20,
-  };
-}
 const quiz: Quiz = {
   id: "1",
   title: "Night",
@@ -32,39 +16,6 @@ const quiz: Quiz = {
   music: true,
   questions: Array.from({ length: 15 }, (_, i) => item((i % 3) + 2)),
 };
-
-test("all answer kinds validate and speed rewards only correct answers", () => {
-  for (const type of [
-    "single",
-    "boolean",
-    "picture",
-    "poll",
-    "anonymous",
-  ] as const) {
-    const q = item(2, type);
-    assert.equal(
-      points(q, [0], 0.5),
-      type === "poll" || type === "anonymous" ? 0 : 750,
-    );
-    for (const bad of [[-1], [0, 1], [2], ["0"], null, ""])
-      assert.equal(valid(q, bad), false);
-  }
-  const multi = item(3, "multi", [2, 0]);
-  assert.equal(points(multi, [0, 2], 1), 1000);
-  assert.equal(points(multi, [0], 1), 0);
-  assert.equal(valid(multi, [0, 0, 2]), false);
-  const order = item(2, "order", [1, 0]);
-  assert.equal(valid(order, [0]), false);
-  assert.equal(points(order, [0, 1], 1), 0);
-  assert.equal(points(order, [1, 0], 0), 500);
-  assert.equal(points(item(0, "number", "2"), "2.0", 1), 1000);
-  assert.equal(valid(item(0, "number"), "Infinity"), false);
-  assert.equal(points(item(0, "text", "Blue"), " BLUE ", 1), 1000);
-  assert.equal(valid(item(0, "rating"), [0]), false);
-  assert.equal(valid(item(0, "rating"), [5]), true);
-  assert.equal(valid(item(0, "cloud"), " "), false);
-  assert.equal(points(item(0, "cloud"), "gold", 1), 0);
-});
 
 async function setup(
   t: test.TestContext,
@@ -286,37 +237,6 @@ test(
     await send(host, "end");
   },
 );
-
-test("numeric scoring preserves exact decimals, signs and exponents", () => {
-  const q = item(0, "number", "9007199254740993");
-  assert.equal(points(q, "9007199254740992", 1), 0);
-  assert.equal(points(q, "+090071992547409.9300E2", 1), 1000);
-  assert.equal(
-    points(item(0, "number", "0.123456789012345678"), ".123456789012345679", 1),
-    0,
-  );
-  assert.equal(points(item(0, "number", "-.10"), "-1e-1", 1), 1000);
-  assert.equal(points(item(0, "number", "-0.0000"), "0", 1), 1000);
-  for (const invalid of ["0x2", "0b10", ".", "-.", "1e", "12 3"])
-    assert.equal(valid(q, invalid), false);
-});
-
-test("breakdown counts only fully correct answers and distinguishes skipped", () => {
-  const question = item(3, "multi", [1, 2]);
-  assert.equal(isScored(question), true);
-  assert.equal(isScored(item(2, "anonymous", [])), false);
-  assert.deepEqual(
-    breakdown(
-      question,
-      [
-        { answer: [1], points: 0 },
-        { answer: [2, 1], points: 700 },
-      ],
-      3,
-    ),
-    { correct: 1, wrong: 1, skipped: 1 },
-  );
-});
 
 test(
   "host actions match the exact screen, even with two hosts",
@@ -670,6 +590,8 @@ test(
       ),
     );
     assert.ok(responses.every((r) => !r.error));
+    // The host and the last phone can receive the results in either order.
+    const hostResults = state(host, "results");
     const done = Promise.all(voters.map((socket) => state(socket, "results")));
     await send(host, "next");
     for (const s of await done) {
@@ -682,24 +604,15 @@ test(
       });
       assert.equal(place(s.ranks, s.me!.score), s.me!.name === "Solo" ? 1 : 2);
     }
-    await send(host, "next");
+    await hostResults;
+    assert.equal((await send(host, "next")).error, undefined);
+    assert.equal(reports.length, 1);
     assert.equal(reports[0].rounds[0].participants, 1);
     assert.equal(reports[0].rounds[1].participants, 100);
     assert.equal(reports[0].ranks.length, 100);
     await send(host, "end");
   },
 );
-
-test("ties share their place and leave the next ordinal unoccupied", () => {
-  const ranks = [1000, 1000, 998, 990, 990, 0].map((score, i) => ({
-    name: String(i),
-    score,
-  }));
-  assert.deepEqual(
-    ranks.map((r) => place(ranks, r.score)),
-    [1, 1, 3, 4, 4, 6],
-  );
-});
 
 test(
   "missing or extra message arguments receive errors without stalling a player",
@@ -936,25 +849,6 @@ test(
     await send(host, "end");
   },
 );
-
-test("legacy integer keys accept exact decimal votes without changing player syntax", () => {
-  for (const [key, decimal] of [
-    ["0x11", "17"],
-    ["0B11", "3"],
-    ["0o11", "9"],
-    ["  0X20000000000001  ", "9007199254740993"],
-  ]) {
-    const q = item(0, "number", key);
-    assert.equal(valid(q, decimal), true);
-    assert.equal(points(q, decimal, 1), 1000);
-    assert.equal(points(q, (BigInt(decimal) - 1n).toString(), 1), 0);
-    assert.equal(valid(q, key), false);
-    assert.equal(points(q, key, 1), 0);
-  }
-  for (const key of ["0x", "0x!!", "0b12", "0o18", "-0x1", "+0x3", "NaN"]) {
-    assert.equal(points(item(0, "number", key), "0", 1), 0);
-  }
-});
 
 test(
   "an unmounted starter cannot block photo loading by a resumed host",
