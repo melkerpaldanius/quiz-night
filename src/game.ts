@@ -4,6 +4,7 @@ import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { valid, points, place, isScored } from "./scoring.ts";
 export { valid, points };
+import { readAs } from "./text.ts";
 
 type Player = {
   rank: Rank;
@@ -321,7 +322,7 @@ export function games(
         return { error: "Choose a name of 1 to 24 characters" };
       if (
         [...g.players.values()].some(
-          (p) => p.rank.name.toLowerCase() === name.trim().toLowerCase(),
+          (p) => readAs(p.rank.name) === readAs(name),
         )
       )
         return { error: "That name is taken" };
