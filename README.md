@@ -82,7 +82,9 @@ Expand a section to see each screen. QR codes are examples and game PINs are hid
 
 ![First, second and third place on the host and phone podiums](docs/screens/podium.png)
 
-![Reports page with an expanded round, player answers and response times](docs/screens/reports.png)
+Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. Individual answers stay out of the file.
+
+![Reports page with tied places, the CSV download button and an expanded round](docs/screens/reports.png)
 
 </details>
 

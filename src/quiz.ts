@@ -1,3 +1,4 @@
+import { downloadFile } from "./download.ts";
 import { isScored, valid, normalizeNumberKey } from "./scoring.ts";
 import * as z from "zod";
 import { kinds, type Question, type Quiz, type Kind } from "./types.ts";
@@ -148,14 +149,10 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
 }
 
 export function exportQuiz(q: Quiz) {
-  const url = URL.createObjectURL(
+  downloadFile(
+    q.title + ".json",
     new Blob([JSON.stringify(validate(q), null, 2)], {
       type: "application/json",
     }),
   );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = q.title + ".json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }

@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
+import { downloadFile } from "./download.ts";
+import { standingsCsv } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
 import {
@@ -293,6 +295,20 @@ function Reports({ reports }: { reports: Library["reports"] }) {
                   </li>
                 ))}
               </ol>
+              <button
+                className="secondary standings-download"
+                onClick={() =>
+                  downloadFile(
+                    "quiz-night-standings-" + r.id + ".csv",
+                    new Blob([standingsCsv(r.ranks)], {
+                      type: "text/csv;charset=utf-8",
+                    }),
+                  )
+                }
+              >
+                <Download size={18} aria-hidden="true" />
+                Download standings (CSV)
+              </button>
               <ReportDetails id={r.id} />
             </>
           )}

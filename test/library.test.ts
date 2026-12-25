@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Browser } from "playwright";
@@ -482,4 +483,63 @@ test("active navigation stays readable on hover and the cover has an opaque fall
       .evaluate((el) => el.getAnimations({ subtree: true }).length),
     0,
   );
+});
+
+test("the selected report downloads only standings with tied places on phone and desktop", async (t) => {
+  const reports = [
+    {
+      id: "1",
+      title: "Other game",
+      date: "2026-01-01",
+      ranks: [{ name: "Other player", score: 500 }],
+    },
+    {
+      id: "2",
+      title: "Friday night",
+      date: "2026-01-02",
+      ranks: [
+        { name: "Åsa", score: 900 },
+        { name: "Bo", score: 900 },
+        { name: "Liv", score: 450 },
+      ],
+    },
+  ];
+  const { page, click } = await fixture(t, (action, body) =>
+    action === "report"
+      ? {
+          ...reports.find((r) => r.id === body.id),
+          rounds: [
+            {
+              question: {
+                ...quiz.questions[0],
+                type: "anonymous",
+                correct: [],
+              },
+              results: [{ answer: [0], points: 0 }],
+              participants: 1,
+            },
+          ],
+        }
+      : { ...library, reports },
+  );
+  await click("Reports");
+  await page.locator("summary").filter({ hasText: "Friday night" }).click();
+  const button = page.getByRole("button", { name: "Download standings (CSV)" });
+  await button.waitFor();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    const downloading = page.waitForEvent("download");
+    await button.click();
+    const file = await downloading;
+    assert.equal(file.suggestedFilename(), "quiz-night-standings-2.csv");
+    assert.equal(
+      readFileSync(await file.path(), "utf8"),
+      '\uFEFFPlace,Player,Points\r\n1,"Åsa",900\r\n1,"Bo",900\r\n3,"Liv",450\r\n',
+    );
+  }
 });
