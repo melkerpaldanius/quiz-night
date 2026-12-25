@@ -2,17 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.md#versions-and-releases) explains what each number means for Quiz Night.
 
-## Unreleased
+## 1.1.0 - 2026-12-25
 
 ### Added
 
 - Popular vote, a question type without a correct answer. Everyone who picks the answer with the most votes earns 1,000 points, and tied answers all win.
 - Memes. Give a question a photo and a quote that move across the shared screen when the results are up.
-
-## 1.1.0 - 2026-12-25
-
-### Added
-
 - Duplicate a quiz or a question, and set one timer for every question.
 - Download the standings of a game or assignment as a CSV file.
 - The editor opens the first incomplete question and highlights the field to fix.
