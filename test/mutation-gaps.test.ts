@@ -116,3 +116,78 @@ test("pasted questions accept both maximum field lengths and reject overflow", (
   assert.throws(() => parsePaste(question + "Q\n* X\nY"));
   assert.throws(() => parsePaste("Q\n* " + option + "X\nY"));
 });
+
+test("every selected choice must be a whole number that exists", () => {
+  const q = { ...quiz().questions[0] };
+  for (const bad of [
+    [0, "2"],
+    [0, 1.5],
+    [0, 4],
+    [-1, 0],
+    [0, null],
+  ])
+    assert.equal(valid(q, bad), false, JSON.stringify(bad));
+  assert.equal(valid({ ...blank("text"), correct: "7" }, 7), false);
+});
+
+test("true or false keeps both labels in order, and open questions no choices", () => {
+  const source = quiz();
+  const answers = (...texts: string[]) => texts.map((text) => ({ text }));
+  source.questions = [{ ...blank("boolean"), prompt: "Really?" }];
+  assert.doesNotThrow(() => validate(source));
+  for (const options of [
+    answers("False", "True"),
+    answers("True", "No"),
+    answers("Yes", "False"),
+    answers("True", "False", "Maybe"),
+  ]) {
+    source.questions[0].options = options;
+    assert.throws(() => validate(source), /True and False/);
+  }
+  const text = { ...blank("text"), prompt: "Name?", correct: "Al" };
+  source.questions = [{ ...text, options: answers("A", "B") }];
+  assert.throws(() => validate(source), /Unexpected choices/);
+});
+
+test("photos and themes are refused with anything before or after them", () => {
+  const source = quiz();
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  for (const bad of ["x" + image, image + "\n<svg>", image + "="]) {
+    source.questions[0].image = bad;
+    assert.throws(() => validate(source), Error, bad);
+  }
+  source.questions[0].image = "data:image/jpeg;base64," + image.split(",")[1];
+  assert.throws(() => validate(source), /Unsupported photo/);
+  delete source.questions[0].image;
+  for (const theme of ["x#005050", "#0050501", "#00505g"])
+    assert.throws(() => validate({ ...source, theme }), Error, theme);
+});
+
+test("an import names the position of the first broken question", () => {
+  const source = quiz();
+  source.questions[1].seconds = 4;
+  assert.throws(() => validate(source), /^Error: questions 2 seconds · /);
+  source.questions[1].seconds = 20;
+  source.questions[1].correct = [3];
+  assert.throws(() => validate(source), /^Error: Question 2 · Check/);
+});
+
+test("a quiz can fill 8 MB and not more", () => {
+  const source = quiz();
+  // Four photos of at most 2 MB each, then text up to the exact limit.
+  const photo = (length: number) =>
+    "data:image/gif;base64,R0lGODlh" + "A".repeat(length);
+  source.questions = Array.from({ length: 5 }, () => ({
+    ...blank("rating"),
+    prompt: "?",
+    image: photo(1_599_000),
+  }));
+  const size = () => new TextEncoder().encode(JSON.stringify(source)).length;
+  const room = 8_000_000 - size();
+  source.questions[0].image = photo(1_599_000 + room - (room % 4));
+  source.title += "x".repeat(8_000_000 - size());
+  assert.equal(size(), 8_000_000);
+  assert.doesNotThrow(() => validate(source));
+  source.title += "x";
+  assert.throws(() => validate(source), /too large/);
+});

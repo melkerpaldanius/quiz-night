@@ -150,7 +150,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts
 ```
 
 On a runner without a usable local network address, set `QUIZ_TEST_LOOPBACK=1` for `npm test` or `npm run verify:release`. Pairing and simulated phones use localhost, and the worksheet loads from the packaged HTML in memory. The default release rehearsal still opens the file directly and uses the advertised network address. Run `node test/lan.mjs` separately on the intended network to check the advertised address.
