@@ -1,3 +1,4 @@
+import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
 
 export function isScored(q: Question) {
@@ -85,7 +86,7 @@ export function points(
     correct =
       q.type === "number"
         ? validNumber(key) && decimal(a) === decimal(key)
-        : a.trim().toLowerCase() === key.trim().toLowerCase();
+        : readAs(a) === readAs(key);
   } else if (
     Array.isArray(a) &&
     Array.isArray(key) &&
