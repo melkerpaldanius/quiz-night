@@ -1781,3 +1781,73 @@ test("the golden announcement fits both screens, holds no controls and respects 
     assert.ok(scrollWidth <= width && scrollHeight <= height + 1, text);
   }
 });
+
+test("a game that moves on by itself counts down, pauses and says why it stopped", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const show = async (phase: string, patch: object, host = true) => {
+    const now = Date.now();
+    const data = { serverTime: now, deadline: now + 9_500, auto: 10, ...patch };
+    await p.evaluate(
+      ([phase, data, host]) => (window as any).tv(phase, data, host),
+      [phase, data, host] as const,
+    );
+    return p.locator("main").innerText();
+  };
+  const upNext = (text: RegExp) => p.locator(".up-next", { hasText: text });
+  const results = { results: [], participants: 8 };
+  await show("results", results);
+  await upNext(/Next question in \d+ s/).waitFor();
+  await show("results", { ...results, index: 1 });
+  await upNext(/Podium in \d+ s/).waitFor();
+  await p.getByRole("button", { name: "Pause", exact: true }).click();
+  const last = () => p.evaluate("window.calls.at(-1)");
+  const screen = { pin: "123456", index: 1, phase: "results" };
+  assert.deepEqual(await last(), {
+    event: "pause",
+    params: { ...screen, paused: true },
+  });
+  const held = { ...results, index: 1, paused: true, deadline: 0 };
+  const problem = "Could not save report. Check disk space and retry.";
+  const text = await show("results", { ...held, problem });
+  assert.match(text, /Paused/);
+  assert.doesNotMatch(text, /in \d+ s/);
+  assert.equal(await p.getByRole("alert").innerText(), problem);
+  await p.getByRole("button", { name: "Continue", exact: true }).click();
+  assert.deepEqual(await last(), {
+    event: "pause",
+    params: { ...screen, paused: false },
+  });
+  await show("loading", { question: undefined, waiting: 1 });
+  await upNext(/Starts anyway in \d+ s/).waitFor();
+  // No screen to show it, so nothing counts down until one is back.
+  assert.doesNotMatch(
+    await show("results", { ...results, deadline: 0 }),
+    /in \d+ s/,
+  );
+  const phone = await show(
+    "results",
+    { ...results, me: { name: "Mimi", score: 100 } },
+    false,
+  );
+  assert.doesNotMatch(phone, /Pause|in \d+ s/);
+  assert.doesNotMatch(
+    await show("results", { ...results, auto: undefined }),
+    /Pause/,
+  );
+});
+
+test("a host chooses in the lobby how long the results stay up", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  await p.evaluate("window.tv('lobby')");
+  await p
+    .getByLabel("Next question")
+    .selectOption("By itself after 15 seconds");
+  assert.deepEqual(await p.evaluate("window.calls.at(-1)"), {
+    event: "pace",
+    params: { pin: "123456", index: 0, phase: "lobby", seconds: 15 },
+  });
+  await p.evaluate("window.tv('lobby',{},false)");
+  assert.equal(await p.getByLabel("Next question").count(), 0);
+});

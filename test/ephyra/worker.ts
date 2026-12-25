@@ -176,6 +176,12 @@ class SessionDriver {
       case "door":
         ack = d.call("door", { pin, closed: step.closed });
         break;
+      case "pace":
+        ack = d.call("pace", { ...screen, seconds: step.seconds });
+        break;
+      case "pause":
+        ack = d.call("pause", { pin, paused: step.paused });
+        break;
       case "end":
         ack = d.call("end", screen);
         break;
