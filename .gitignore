@@ -5,3 +5,4 @@ dist/
 release/
 .stryker-tmp/
 reports/mutation/
+.fallow/

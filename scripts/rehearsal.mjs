@@ -9,7 +9,7 @@ const portraits = animals.map((name) => {
   return "data:image/png;base64," + readFileSync(file).toString("base64");
 });
 
-export const names = ["Ari", "Bo", "Cleo", "Dani", "Eli", "Flo", "Gus", "Hana"];
+const names = ["Ari", "Bo", "Cleo", "Dani", "Eli", "Flo", "Gus", "Hana"];
 // Each row supplies an independent expected tally for the eight-person test.
 export const rounds = [
   ["single", "What is 2 + 2?", ["3", "4", "5", "6"], [1], "B B B B B A C -", 5],
