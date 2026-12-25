@@ -2,7 +2,7 @@
 
 [Back to Quiz Night](../README.md)
 
-[Run from source](#run-from-source) · [Use the ZIP](#use-the-zip) · [Host a game](#host-a-game) · [Create a quiz](#create-a-quiz) · [Troubleshooting](#troubleshooting)
+[Run from source](#run-from-source) · [Use the ZIP](#use-the-zip) · [Host a game](#host-a-game) · [Create a quiz](#create-a-quiz) · [Other ways to play](#other-ways-to-play) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [Network and saved data](#network-and-saved-data) · [Development and testing](#development-and-testing)
 
 ## Run from source
 
@@ -42,6 +42,8 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
+**End game** closes the game for everyone at any time. If you choose it before **Show podium**, no report is saved. If the quiz has music, the speaker button on the host screen mutes it. In a large room, use the arrows beside the standings to change page.
+
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. It excludes question text, answers and anonymous responses. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names that could be interpreted as formulas are prefixed with an apostrophe.
 
 One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. Saved quizzes, assignments and reports survive a restart.
@@ -74,6 +76,7 @@ Seven quizzes include 110 questions. Each gives players 20 seconds to answer.
 
 Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
 
+- Select **Edit quiz** in the library to change any quiz, including the ready-made ones. The bin deletes the selected quiz for good after you confirm. A deleted ready-made quiz does not come back, so choose **Export** first if you may want it again.
 - Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
 - Switching between single choice, multiple select and picture choice keeps a compatible answer. If several correct answers become one, select the intended answer before saving. Poll choices and ordering positions never become a correct answer automatically.
 - For a **Popular vote**, choose that question type and enter two to four answers. There is no answer to mark, because the room decides.
@@ -106,7 +109,7 @@ Which numbers are even?
 * 4
 ```
 
-**Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
+**Copy quiz** in the editor shows the quiz with its photos as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
 
 **Local AI** optionally generates five draft questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one. Check the answers before inserting questions.
 
@@ -115,6 +118,17 @@ Which numbers are even?
 - **Practice** gives immediate feedback. **Flashcards** reveal answers on demand.
 - **Assign** shares a self-paced copy by QR code. Each attempt creates one report. If the connection drops during submission, retry from the same page. Reopening the assignment starts a separate attempt. Practice and assignments award 1,000 points per correct answer. Anonymous polls and popular votes are live only. Use **Connect** to reshare or close an assignment.
 - **Connect → Pair device** gives a co-host full administrative access. Share the invitation privately, off the TV. It works once within two minutes. If two editors change the same quiz, copy your draft before refreshing. Changes are not merged automatically.
+
+### Settings
+
+The app works without any settings. To change one, set the variable before you start the server, for example `PORT=3030 npm start` in Bash.
+
+| Variable | What it does | If it is not set |
+| --- | --- | --- |
+| `PORT` | Port of the host page and the join links | 3000, or a free port when 3000 is busy |
+| `QUIZ_DIR` | Folder for quizzes, photos and reports | The [default data directory](#network-and-saved-data) |
+| `QUIZ_MODEL` | Installed Ollama model for **Local AI** | The first local model that Ollama lists |
+| `QUIZ_NO_OPEN` | `1` keeps the launchers from opening the browser | The launchers open the host page |
 
 ## Troubleshooting
 
@@ -152,7 +166,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | --- | --- |
 | `npm run test:unit` | Draft editing, validation, imports, scoring, answer formatting and standings CSV export. Requires no browser, database or listening port. |
 | `npm run test:integration` | Builds the app and checks game sessions, HTTP and Socket.IO behavior, and saved data using temporary local servers. |
-| `npm run test:mutation` | Runs StrykerJS on the answer, draft, quiz and scoring modules using the unit suite. Writes HTML and JSON to `reports/mutation/`. |
+| `npm run test:mutation` | Runs StrykerJS on the modules listed under `mutate` in `stryker.config.json`, using the unit suite. Writes HTML and JSON to `reports/mutation/`. |
 | `npm run test:properties` | Searches for failing inputs with [Ephyra](https://github.com/datadog-labs/ephyra). Compares thousands of generated quiz evenings, drafts, imports and saves with a reference model. Needs Rust 1.88 or newer. See [test/ephyra](../test/ephyra/README.md). |
 | `npm run quality` | Runs the same [Fallow](https://github.com/fallow-rs/fallow) checks as CI on branch pushes and pull requests. A score below 90/100 or any measured function over 60 lines fails the check. The goal is above 95/100. Downloads a pinned version the first time. |
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
@@ -163,7 +177,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/meme.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/readme.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/meme.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.
