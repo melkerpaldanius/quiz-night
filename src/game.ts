@@ -488,7 +488,10 @@ function connect(room: Room, socket: Socket) {
   listen(socket, "join", (body) => join(room.current, socket, body));
   listen(socket, "vote", (body) => castVote(room.current, socket, body));
 
-  function control(event: "next" | "end", apply: (g: Session) => Reply) {
+  function control(
+    event: "next" | "end" | "podium",
+    apply: (g: Session) => Reply,
+  ) {
     listen(socket, event, ({ pin, index, phase }) => {
       const g = room.current;
       if (!g || !socket.data.host || g.viewers.get(socket) !== null)
@@ -499,6 +502,12 @@ function connect(room: Room, socket: Socket) {
     });
   }
   control("next", (g) => advance(room, g, socket));
+  // Ends the evening early. Only results have been counted and recorded.
+  control("podium", (g) =>
+    g.phase === "results"
+      ? finish(g, room.save)
+      : { error: "Wait for the results." },
+  );
   control("end", () => {
     close(room);
     return {};

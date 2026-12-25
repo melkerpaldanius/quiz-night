@@ -42,7 +42,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
-**End game** closes the game for everyone at any time. If you choose it before **Show podium**, no report is saved. If the quiz has music, the speaker button on the host screen mutes it. In a large room, use the arrows beside the standings to change page.
+**End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. In a large room, use the arrows beside the standings to change page.
 
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. It excludes question text, answers and anonymous responses. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names that could be interpreted as formulas are prefixed with an apostrophe.
 
@@ -51,7 +51,7 @@ One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the 
 ### Good to know
 
 - One live game runs at a time, and everyone has to be on the same network.
-- A report is saved when you show the podium. Ending a game before that leaves no report.
+- A report is saved when you show the podium, after the last question or earlier with **End game**. Closing a game without the podium leaves no report.
 - The app is in English. Questions and answers can be in any language.
 - A quiz can hold up to 100 questions and 8 MB with its photos.
 - The connection is not encrypted, so keep the game on a network you trust and off the public internet.

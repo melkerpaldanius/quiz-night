@@ -225,6 +225,22 @@ button:disabled {
   font: 900 clamp(38px, 4.1vw, 57px)/1.2 var(--display);
   font-variant-numeric: tabular-nums;
 }
+.end-game {
+  width: min(92vw, 420px);
+  padding: 24px;
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink);
+  background: white;
+  font-size: 1rem;
+}
+.end-game::backdrop {
+  background: #092a30b0;
+}
+.end-game form {
+  display: grid;
+  gap: 12px;
+}
 .live-roster,
 .live-cloud {
   display: flex;

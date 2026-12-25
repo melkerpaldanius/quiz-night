@@ -21,6 +21,7 @@ import {
 import "./live.css";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
+import { EndGame } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
@@ -821,7 +822,10 @@ function JoinGame({
 }
 type StageProps = { s: State; session: Session };
 
-function LiveHeader({ session, s, end }: StageProps & { end: () => void }) {
+// The server refuses a button that was pressed on an outdated screen.
+const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
+
+function LiveHeader({ session, s }: StageProps) {
   const { host, muted, mute, online, busy } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
@@ -863,9 +867,12 @@ function LiveHeader({ session, s, end }: StageProps & { end: () => void }) {
         </button>
       )}
       {host && !finished && (
-        <button className="secondary" onClick={end} disabled={busy || !online}>
-          End game
-        </button>
+        <EndGame
+          counted={s.phase === "results"}
+          disabled={busy || !online}
+          podium={() => session.request("podium", expected(s))}
+          close={() => session.request("end", expected(s))}
+        />
       )}
     </header>
   );
@@ -968,12 +975,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
   );
 }
 
-function HostControls({
-  s,
-  session,
-  next,
-  end,
-}: StageProps & { next: () => void; end: () => void }) {
+function HostControls({ s, session, next }: StageProps & { next: () => void }) {
   const { busy, online } = session;
   const finished = s.phase === "finished",
     asking = s.phase === "question";
@@ -983,7 +985,10 @@ function HostControls({
       {s.phase === "results" && s.question?.meme && (
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}
-      <button disabled={busy || !online} onClick={finished ? end : next}>
+      <button
+        disabled={busy || !online}
+        onClick={finished ? () => session.request("end", expected(s)) : next}
+      >
         {finished
           ? "Finish"
           : s.phase === "loading"
@@ -1040,20 +1045,14 @@ export function Live(props: Props) {
   const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
-  const lobby = s.phase === "lobby",
-    finished = s.phase === "finished";
+  const lobby = s.phase === "lobby";
   const revealing = s.phase === "locked" || s.phase === "spotlight";
-  const expected = { pin: s.pin, index: s.index, phase: s.phase };
-  function next() {
-    if (s?.music && window.AudioContext) {
+  function next(s: State) {
+    if (s.music && window.AudioContext) {
       audio.current ??= new AudioContext();
       void audio.current.resume();
     }
-    session.request("next", expected);
-  }
-  function end() {
-    if (finished || confirm("Close the game for everyone?"))
-      session.request("end", expected);
+    session.request("next", expected(s));
   }
   return (
     <main
@@ -1061,11 +1060,11 @@ export function Live(props: Props) {
       data-phase={s.phase}
       style={{ "--stage": s.theme } as React.CSSProperties}
     >
-      <LiveHeader session={session} s={s} end={end} />
+      <LiveHeader session={session} s={s} />
       {notice && <p role="alert">{notice}</p>}
-      <Stage s={s} session={session} network={network} next={next} />
+      <Stage s={s} session={session} network={network} next={() => next(s)} />
       {host && !lobby && !revealing && (
-        <HostControls session={session} s={s} next={next} end={end} />
+        <HostControls session={session} s={s} next={() => next(s)} />
       )}
     </main>
   );
