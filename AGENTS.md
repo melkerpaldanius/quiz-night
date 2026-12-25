@@ -109,6 +109,22 @@ The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpret
 - You SHOULD check each finding before acting on it. Fallow estimates test coverage from imports, so it can call tested code untested.
 - When you split a large function, the rules in it SHOULD move to a pure module with unit tests.
 
+### Dependencies
+
+Every dependency MUST be on its latest stable version. Check this before each pull request and before a release. Put updates in a separate commit.
+
+| Where | How to check and update |
+| --- | --- |
+| `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages |
+| `.github/workflows/` | Compare the major version of each `uses:` line with `git ls-remote --tags https://github.com/<owner>/<action>` |
+| `scripts/quality.ts` | `npm view fallow version`. The version appears twice |
+| `test/ephyra/` and `ephyra-cli` in `properties.yml` | `cargo update --manifest-path test/ephyra/Cargo.toml`, and `cargo search` for the pinned versions |
+
+- You MUST read the release notes of a new major version and run `npm test` after updating. A browser test covers what types and unit tests miss.
+- If the latest version breaks the app, keep the newest one that works and give the reason in the pull request.
+- `npm audit --omit=dev` MUST report no vulnerabilities, because those packages reach the host. You SHOULD NOT force an indirect package outside the range that its parent accepts.
+- Node.js is the exception. CI runs the oldest version that hosts may use, and raising it is a MAJOR release.
+
 ## Maintaining a growing game
 
 - Keep changes small enough to review and revert independently. Group code by responsibility. When a screen grows a distinct feature, give that feature a focused component or module with a narrow interface. Keep shared rules independent of React, Socket.IO and SQLite. Avoid circular imports.
