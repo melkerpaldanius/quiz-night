@@ -122,15 +122,27 @@ test("solo practice, flashcards and a self-paced assignment", async (t) => {
   phone.setDefaultTimeout(4000);
   await phone.goto(server.url + new URL(link).search);
   await phone.getByLabel("Your name").fill("Alex");
+  await phone.route(
+    "**/api/submit",
+    async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
   for (const [i, q] of starters[0].questions.entries()) {
     await phone.locator(".vote-tile").nth(Number(q.correct[0])).click();
     await phone
       .getByRole("button", { name: i === 14 ? "Submit assignment" : "Next" })
       .click();
   }
+  await phone.getByRole("alert").waitFor();
+  await phone.getByRole("button", { name: "Submit assignment" }).click();
   await phone.getByText("15000 points").waitFor();
   await click("Reports");
   await host.getByText("Alex · 15000 pts").waitFor();
+  assert.equal(await host.locator("details.sheet").count(), 1);
 });
 
 test("an interrupted script download shows a retry link that preserves the game PIN", async (t) => {

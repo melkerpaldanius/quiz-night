@@ -670,3 +670,89 @@ test("a new quiz creation ID survives retries, conflicts and restart", async (t)
   assert.equal((await create("")).status, 400);
   assert.notEqual((await (await create("2".repeat(32))).json()).id, saved.id);
 });
+
+test("assignment retries produce one report per attempt, even after restart", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-attempt-"));
+  let app = await launch(dir, 0);
+  t.after(() => app.close());
+  const post = (action: string, body: object = {}) =>
+    fetch(app.url + "/api/" + action, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer " + app.secret,
+      },
+      body: JSON.stringify(body),
+    });
+  const quiz = starters[0];
+  const assign = async () =>
+    (await (await post("assign", { id: quiz.id })).json()).id;
+  const id = await assign();
+  const attempt = {
+    id,
+    name: "Sam",
+    answers: quiz.questions.map((q) => q.correct),
+    attemptId: "a".repeat(32),
+  };
+  const count = async () =>
+    (await (await post("library")).json()).reports.length;
+  const results = await Promise.all([
+    post("submit", attempt),
+    post("submit", attempt),
+  ]);
+  for (const response of results)
+    assert.deepEqual(await response.json(), { score: 15000 });
+  assert.equal(await count(), 1);
+  await app.close();
+  app = await launch(dir, 0);
+  assert.deepEqual(await (await post("submit", attempt)).json(), {
+    score: 15000,
+  });
+  assert.equal(
+    (await post("submit", { ...attempt, name: "Changed" })).status,
+    409,
+  );
+  assert.equal(
+    (await post("submit", { ...attempt, attemptId: "bad" })).status,
+    400,
+  );
+  assert.equal(await count(), 1);
+  assert.equal(
+    (await post("submit", { ...attempt, attemptId: "b".repeat(32) })).status,
+    200,
+  );
+  assert.equal(
+    (await post("submit", { ...attempt, id: await assign() })).status,
+    200,
+  );
+  assert.equal(await count(), 3);
+  await post("stop", { id });
+  assert.equal((await post("submit", attempt)).status, 404);
+});
+
+test("failed report writes leave no receipt and closing the assignment clears receipts only", async (t) => {
+  const { dir, data, post } = await fixture(t);
+  const db = new DatabaseSync(join(dir, "sessions.sqlite"));
+  t.after(() => db.close());
+  const quiz = starters[0];
+  const { id } = await data("assign", { id: quiz.id });
+  const payload = {
+    id,
+    attemptId: "a".repeat(32),
+    name: "Test",
+    answers: quiz.questions.map((q) => q.correct),
+  };
+  const count = () =>
+    db.prepare("SELECT count(*) AS n FROM submission_receipts").get()?.n;
+  db.exec(
+    "CREATE TRIGGER failSave BEFORE INSERT ON reports BEGIN SELECT RAISE(ABORT,'disk error'); END",
+  );
+  assert.equal((await post("submit", payload)).status, 500);
+  assert.equal(count(), 0);
+  db.exec("DROP TRIGGER failSave");
+  await data("submit", payload);
+  assert.equal(count(), 1);
+  await data("stop", { id });
+  assert.equal(count(), 0);
+  assert.equal((await data("library")).reports.length, 1);
+});

@@ -10,6 +10,7 @@ import { gzipSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 
+import { assignmentWriter } from "./submissions.ts";
 import { LivePhotos } from "./photos.ts";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -147,6 +148,7 @@ export async function launch(dir: string, port: number) {
   const save = (r: Report) => {
     db.prepare("INSERT INTO reports(body) VALUES (?)").run(store.encode(r));
   };
+  const submit = assignmentWriter(db, save);
   const photos = new LivePhotos();
   const secret = randomUUID() as string;
   const hosts = new Set([secret]);
@@ -277,7 +279,9 @@ export async function launch(dir: string, port: number) {
         });
       const name =
         typeof body.name === "string" ? body.name.trim().slice(0, 30) : "";
-      const answers = body.answers;
+      const { answers, attemptId } = body;
+      if (attemptId !== undefined && !validOperationId(attemptId))
+        return fail("Invalid assignment attempt ID.");
       if (
         !name ||
         !Array.isArray(answers) ||
@@ -296,13 +300,18 @@ export async function launch(dir: string, port: number) {
           results: [{ name, answer, points: earned }],
         };
       });
-      save({
+      const recordedScore = submit(id, attemptId, {
         title: "Assignment · " + quiz.title,
         date: new Date().toISOString(),
         ranks: [{ name, score }],
         rounds,
       });
-      return res.json({ score });
+      if (recordedScore === null)
+        return fail(
+          "This attempt was already submitted with different details.",
+          409,
+        );
+      return res.json({ score: recordedScore });
     }
     if (!hosts.has(token)) return fail("Pair this device again.", 403);
     switch (action) {
