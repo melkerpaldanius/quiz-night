@@ -1,5 +1,5 @@
 import type { Kind, Question, Quiz } from "./types.ts";
-import { blank } from "./quiz.ts";
+import { blank, hasChoiceKey } from "./quiz.ts";
 import { isScored, valid } from "./scoring.ts";
 
 export function duplicateQuiz(source: Quiz): Quiz {
@@ -19,7 +19,14 @@ export function changeQuestionType(q: Question, next: Kind): Question {
     q.type !== "boolean"
   ) {
     init.options = q.options;
-    if (next === "order") init.correct = q.options.map((_, i) => i);
+    if (next === "order") {
+      init.correct = q.options.map((_, i) => i);
+    } else if (hasChoiceKey(next)) {
+      // Only a selection can transfer. An ordering also stores indices,
+      // but those describe positions, even when the new type allows many.
+      init.correct =
+        hasChoiceKey(q.type) && valid(init, q.correct) ? q.correct : [];
+    }
   }
   return { ...q, ...init, prompt: q.prompt, seconds: q.seconds };
 }

@@ -236,7 +236,9 @@ test("save highlights the title, timer, answer key and missing picture without l
   await field("Question type").selectOption("picture");
   await check("Choose Answer 1 photo");
   await field("Question type").selectOption("multi");
-  await field("Correct answer 1").uncheck();
+  await host
+    .getByRole("checkbox", { name: /Correct answer/, checked: true })
+    .uncheck();
   await check("Correct answer 1");
   await field("Question type").selectOption("number");
   await field("Correct answer").fill("no");
@@ -447,4 +449,47 @@ test("saved edits stay selected and editable when the subsequent library refresh
   await host.getByRole("heading", { name: "Saved again" }).waitFor();
   await click(host, "Refresh library");
   await host.getByRole("heading", { name: "Saved again" }).waitFor();
+});
+
+test("changing question type preserves B across save and blocks an ambiguous conversion", async (t) => {
+  const { host } = await fixture(t);
+  await click(host, "Create quiz");
+  const field = (name: string) => host.getByLabel(name, { exact: true });
+  await field("Quiz title").fill("Capitals");
+  await field("Question").fill("Which city is in Finland?");
+  await field("Answer 1").fill("Oslo");
+  await field("Answer 2").fill("Helsinki");
+  await field("Correct answer 2").check();
+  await field("Question type").selectOption("multi");
+  assert.equal(
+    await field("Correct answer 2").isChecked(),
+    true,
+    "B must stay selected",
+  );
+  assert.equal(await field("Correct answer 1").isChecked(), false);
+  await click(host, "Save quiz");
+  await host.getByRole("heading", { name: "Capitals" }).waitFor();
+  await host.reload();
+  await host.locator(".pack").filter({ hasText: "Capitals" }).click();
+  const saved = (await savedQuiz(host)).questions[0];
+  assert.equal(saved.type, "multi");
+  assert.deepEqual(saved.correct, [1]);
+  await click(host, "Edit quiz");
+  await field("Correct answer 1").check();
+  await field("Question type").selectOption("single");
+  await click(host, "Save quiz");
+  await host.getByRole("alert").waitFor();
+  assert.equal(
+    await field("Correct answer 1").getAttribute("aria-invalid"),
+    "true",
+  );
+  assert.equal(await field("Correct answer 1").isChecked(), false);
+  assert.equal(await field("Correct answer 2").isChecked(), false);
+  await field("Correct answer 2").check();
+  await click(host, "Save quiz");
+  await host.getByRole("heading", { name: "Capitals" }).waitFor();
+  assert.deepEqual((await savedQuiz(host)).questions[0], {
+    ...saved,
+    type: "single",
+  });
 });
