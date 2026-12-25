@@ -1036,3 +1036,40 @@ test(
     assert.equal((await send(b, "vote", vote)).error, "Voting is closed");
   },
 );
+
+test(
+  "a correct answer halfway through a 20 second round earns 750 points in 10000 ms",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a } = await setup(t);
+    const opening = state(a, "question");
+    await send(host, "next");
+    const { deadline } = await opening;
+    const clock = t.mock.method(Date, "now", () => deadline - 10000);
+    assert.equal(
+      (await send(a, "vote", { index: 0, answer: [0] })).error,
+      undefined,
+    );
+    clock.mock.restore();
+    const revealed = state(host, "results");
+    await send(host, "next");
+    const result = (await revealed).results!;
+    assert.equal(result.length, 1);
+    assert.equal(result[0].points, 750);
+    assert.equal(result[0].elapsedMs, 10000);
+  },
+);
+
+test(
+  "a vote arriving after the host ends the game is rejected safely",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a } = await setup(t);
+    const opening = state(a, "question");
+    await send(host, "next");
+    await opening;
+    assert.equal((await send(host, "end")).error, undefined);
+    const reply = await send(a, "vote", { index: 0, answer: [0] });
+    assert.equal(reply.error, "Voting is closed");
+  },
+);
