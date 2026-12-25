@@ -136,8 +136,10 @@ test("a large GIF stands still, and the editor says so until the photo is replac
   await page.getByRole("button", { name: /^1\. / }).click();
   await choose(gif(2, { padding: 1024 * 1024 }));
   await notice.waitFor();
-  await page.getByRole("button", { name: /^2\. / }).click();
+  await click(page, "Delete question");
   await notice.waitFor({ state: "detached" });
+  await choose(gif(2, { padding: 1024 * 1024 }));
+  await notice.waitFor();
   await click(page, "Save quiz");
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   const { quizzes } = await api("library");
