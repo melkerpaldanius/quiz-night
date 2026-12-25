@@ -20,6 +20,17 @@ export function breakdown(
   };
 }
 
+// The words of a cloud, most common first.
+export function wordCounts(results: Result[]) {
+  const words = new Map<string, number>();
+  for (const { answer } of results)
+    if (typeof answer === "string") {
+      const word = readAs(answer);
+      words.set(word, (words.get(word) ?? 0) + 1);
+    }
+  return [...words].sort((a, b) => b[1] - a[1]);
+}
+
 export function validNumber(text: string) {
   return (
     text.length <= 180 &&

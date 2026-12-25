@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { points } from "../src/scoring.ts";
+import { points, wordCounts } from "../src/scoring.ts";
 import { item } from "./question.ts";
 
 test("a different typed answer earns nothing", () => {
@@ -52,4 +52,15 @@ test("accents, missing punctuation and word breaks still make a different answer
     ["x²", "x2"],
   ])
     assert.equal(points(item(0, "text", key), typed, 1), 0, typed);
+});
+
+test("a word cloud counts the same word once, most common first", () => {
+  const words = ["Kul", "Åka", " kul ", "Åka".normalize("NFD"), "KUL", "ny"];
+  const results = words.map((answer) => ({ answer, points: 0 }));
+  assert.deepEqual(wordCounts(results), [
+    ["kul", 3],
+    ["åka", 2],
+    ["ny", 1],
+  ]);
+  assert.deepEqual(wordCounts([{ answer: [1], points: 0 }]), []);
 });
