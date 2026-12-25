@@ -33,13 +33,8 @@ import { standingsCsv } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
-import {
-  breakdown,
-  isScored,
-  place,
-  fastestMs,
-  formatTime,
-} from "./scoring.ts";
+import { place } from "./scoring.ts";
+import { describeRound } from "./report.ts";
 import { answerText } from "./answers.ts";
 import type { Answer, Question, Quiz, Report } from "./types.ts";
 import { Mark, Nightscape } from "./Owl.tsx";
@@ -218,55 +213,53 @@ function ReportDetails({ id }: { id: string }) {
   if (!report) return <p>Loading rounds…</p>;
   return (
     <>
-      {report.rounds.map(({ question: q, results, participants }, j) => {
-        const scored = isScored(q);
-        const fastest = scored ? fastestMs(results) : undefined;
-        const stats = breakdown(q, results, participants ?? results.length);
-        return (
-          <details key={j}>
-            <summary>
-              {j + 1}. {q.prompt}
-              <span className="stats">
-                {count(results.length, "vote")}
-                {scored && ` · ${stats.correct} correct · ${stats.wrong} wrong`}
-                {participants !== undefined && ` · ${stats.skipped} skipped`}
-              </span>
-            </summary>
-            {q.image && <img className="sample" src={q.image} alt="Question" />}
-            {q.options.map(
-              (o, k) =>
-                o.image && (
-                  <figure key={k}>
-                    <img className="sample" src={o.image} alt={o.text} />
-                    <figcaption>Picture {"ABCD"[k]}</figcaption>
-                  </figure>
-                ),
-            )}
-            {scored && <p>Answer · {answerText(q, q.correct)}</p>}
-            {results.map((v, k) => (
-              <div key={k} className="round-response">
-                {q.type === "anonymous" ? "Anonymous" : (v.name ?? "Anonymous")}{" "}
-                · {answerText(q, v.answer)}
-                {scored && ` · ${v.points} pts`}
-                {scored &&
-                  v.elapsedMs !== undefined &&
-                  ` · ${formatTime(v.elapsedMs)}`}
-                {fastest !== undefined &&
-                  v.points > 0 &&
-                  v.elapsedMs === fastest && (
-                    <strong className="fastest-correct">
-                      {" "}
-                      Fastest correct
-                    </strong>
-                  )}
-              </div>
-            ))}
-          </details>
-        );
-      })}
+      {report.rounds.map((round, index) => (
+        <ReportRound key={index} round={round} number={index + 1} />
+      ))}
     </>
   );
 }
+
+function ReportRound({
+  round,
+  number,
+}: {
+  round: Report["rounds"][number];
+  number: number;
+}) {
+  const { question } = round;
+  const { summary, answer, responses } = describeRound(round);
+  return (
+    <details>
+      <summary>
+        {number}. {question.prompt}
+        <span className="stats">{summary}</span>
+      </summary>
+      {question.image && (
+        <img className="sample" src={question.image} alt="Question" />
+      )}
+      {question.options.map(
+        (option, index) =>
+          option.image && (
+            <figure key={index}>
+              <img className="sample" src={option.image} alt={option.text} />
+              <figcaption>Picture {"ABCD"[index]}</figcaption>
+            </figure>
+          ),
+      )}
+      {answer !== undefined && <p>Answer · {answer}</p>}
+      {responses.map(({ text, fastest }, index) => (
+        <div key={index} className="round-response">
+          {text}
+          {fastest && (
+            <strong className="fastest-correct"> Fastest correct</strong>
+          )}
+        </div>
+      ))}
+    </details>
+  );
+}
+
 function Reports({ reports }: { reports: Library["reports"] }) {
   const [expanded, setExpanded] = useState<string | null>();
   const open = expanded === undefined ? reports[0]?.id : expanded;
