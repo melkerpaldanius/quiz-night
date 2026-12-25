@@ -78,8 +78,11 @@ export function room(
       handlers.get(event)!(body, (ack) => (reply = ack));
       return reply;
     }
+    // A message from a client that does not wait for a reply.
+    const tell = (event: string, body: object) =>
+      (handlers.get(event) as (body: object) => void)(body);
     const drop = () => handlers.get("disconnect")!({}, () => {});
-    return { screen, send, drop };
+    return { screen, send, tell, drop };
   }
   return { device, reports, start };
 }

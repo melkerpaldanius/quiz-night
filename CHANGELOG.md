@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Let the game move on by itself, so that the host can play too.
 - Play without a time limit. A question ends when everyone has answered, and every correct answer earns 1,000 points.
 - Accept up to ten other spellings of a typed answer.
+- Approve a typed answer afterwards, on the results. The points, places and report follow, and it can be undone until the next question.
 - Let the closest guess win a number question.
 - Golden questions, which are worth twice as much and announced by the owl.
 - Keep the standings secret until the podium.
