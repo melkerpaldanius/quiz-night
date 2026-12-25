@@ -170,7 +170,11 @@ Several stars make a multiple select question. Empty cells at the end of a row a
 
 **Copy quiz** in the editor shows the quiz with its photos as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
 
-**Local AI** optionally generates five draft questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one. Check the answers before inserting questions.
+**Local AI** drafts questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one.
+
+Enter a topic (up to 500 characters), paste a source text (up to 10,000 characters), or do both. Choose 1–20 questions, the difficulty and a language. You can ask for true or false and typed answers alongside single choice. The True and False buttons stay in English.
+
+Select **Generate**. The model may miss instructions or give fewer usable questions than requested. The editor skips malformed entries and shows how many came through. Check the marked answers against your source, tick the questions you want and select **Insert questions**. You can edit them before saving. If generation fails, check that Ollama is running with a local model and try a shorter request.
 
 ### Other ways to play
 

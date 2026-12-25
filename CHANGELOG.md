@@ -23,6 +23,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Remove a player from the lobby.
 - Stop new players from joining, before or during a game.
 - Play a quiz again with the questions and answers in a new order.
+- Ask the local AI for questions in your language, at your difficulty, from your own text. Choose how many to request and review single choice, true or false and typed answers before adding them.
 
 ### Changed
 
