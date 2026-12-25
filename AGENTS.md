@@ -24,6 +24,27 @@ Identify coverage gaps before adding tests. Check which failures could still pas
 - Use integration tests for persistence, server behavior, simultaneous votes and reconnects. Cover a typical room of 16 players and a load case with 100 concurrent voters.
 - Use focused browser tests for interaction, accessibility, layout and recovery. Keep the end-to-end release rehearsal representative with 20 mobile browser sessions and native launcher checks on Windows and macOS. Avoid repeating each unit case in a full game.
 
+### Regression tests
+
+Every confirmed bug gets a regression test, whether it came from Ephyra, mutation analysis, a player or a review.
+
+- Reduce it to the smallest input that still fails, then test it at the lowest level that reproduces it:
+
+  | The bug is in | Level | Put the test in |
+  | --- | --- | --- |
+  | Scoring, validation, drafts, text or CSV | Unit | A pure module's test file, listed in `test:unit` |
+  | Saved quizzes, photos or reports | Integration | A test that opens `Store` on a temporary folder, as in `test/photo-storage.test.ts` |
+  | Joining, voting, phases or reconnects | Integration | A test that calls `games()` directly, as in `test/game-rules.test.ts`. Use sockets only when the network matters |
+  | HTTP access, versions or assignments | Integration | `test/server.test.ts` |
+  | Layout, focus or browser behavior | Browser | The matching Playwright test |
+
+- List new integration test files in `test:integration`.
+- Run the test on the unchanged code and confirm that it fails for the intended reason. A setup error is not a reproduction.
+- If the fix comes later, mark the test `{ todo: true }`. It keeps running and is reported without failing the suite. Whoever fixes the bug removes `todo` first and sees it fail.
+- Cover the kind of bug as well as the reported case. Extend the matching property in `test/ephyra` when its rule should have caught it.
+- Never delete or weaken a regression test to make a change pass. If the intended behavior changed, update the guide and the test together.
+- Before calling a red check flaky, read its log and annotations. A cancelled job may never have started.
+
 When closing a gap, verify that the test detects the missing or incorrect behavior, then run the relevant suite. Report remaining gaps by scenario and distinguish simulated devices from native platform runs.
 
 ## Low coupling and testability
@@ -65,6 +86,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Fast unit tests without a browser, database or server | `npm run test:unit` |
 | Build, game, server and storage integration | `npm run test:integration` |
 | Weekly mutation analysis of pure modules | `npm run test:mutation` |
+| Weekly property tests with Ephyra (needs Rust) | `npm run test:properties` |
 | Quiz validation and imports | `node --test test/editor.test.ts` |
 | Library and editing flows after building | `node --test test/library.test.ts test/collaboration.test.ts` |
 | Mobile editor, pictures and export | `node test/editor.browser.mjs` |
@@ -73,6 +95,8 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Packaged release and multiplayer rehearsal | `npm run package` then `npm run verify:release` |
 
 Include new unit test files in the `test:unit` script. Use `*.test.ts` names so the full suite also discovers them.
+
+When Ephyra reports a failure, triage it as [test/ephyra/README.md](test/ephyra/README.md) describes, then add a [regression test](#regression-tests) with the smallest failing input before fixing the code. When you add a rule, a question type, a message or a saved field, extend the matching property and model. Run the property tests before merging larger changes to `src/game.ts`, `src/scoring.ts`, `src/quiz.ts`, `src/store.ts` or `src/server.ts`.
 
 Run units after each change and integration checks for pull requests. Review the weekly mutation report for missing behavior checks. Treat 85% as a goal. Run the browser and multiplayer rehearsal before releases.
 
