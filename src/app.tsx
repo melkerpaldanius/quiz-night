@@ -26,6 +26,7 @@ import {
   ArrowLeft,
   RefreshCw,
 } from "lucide-react";
+import { Picture } from "./Picture.tsx";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
 import { downloadFile } from "./download.ts";
@@ -282,13 +283,17 @@ function ReportRound({
         <span className="stats">{summary}</span>
       </summary>
       {question.image && (
-        <img className="sample" src={question.image} alt="Question" />
+        <Picture className="sample" src={question.image} alt="Question" />
       )}
       {question.options.map(
         (option, index) =>
           option.image && (
             <figure key={index}>
-              <img className="sample" src={option.image} alt={option.text} />
+              <Picture
+                className="sample"
+                src={option.image}
+                alt={option.text}
+              />
               <figcaption>Picture {"ABCD"[index]}</figcaption>
             </figure>
           ),
@@ -391,7 +396,7 @@ function StudyAnswer({
         q.correct.map(
           (i) =>
             q.options[i].image && (
-              <img key={i} className="sample" src={q.options[i].image} />
+              <Picture key={i} className="sample" src={q.options[i].image} />
             ),
         )}
     </>
@@ -520,7 +525,7 @@ function StudyRound({ session }: { session: StudySession }) {
         </p>
       )}
       <h1>{q.prompt}</h1>
-      {q.image && <img className="sample" src={q.image} />}
+      {q.image && <Picture className="sample" src={q.image} />}
       {!answered &&
         (cards ? (
           <button onClick={() => record([])}>Show answer</button>

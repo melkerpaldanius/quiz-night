@@ -184,7 +184,7 @@ test("a golden question with a photo is announced, then asked with its pictures"
     await p.getByText("Golden question").waitFor();
     // The announcement must not lose the picture that was loaded before it.
     const src = await p.getByAltText("Question").getAttribute("src");
-    assert.match(src!, /^data:image\/gif/);
+    assert.match(src!, /^data:image\//);
   }
   await phone.locator("button.vote-tile").first().click();
   await click(page, "Reveal answers");

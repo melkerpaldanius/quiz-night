@@ -20,6 +20,7 @@ import {
   wordCounts,
 } from "./scoring.ts";
 import "./live.css";
+import { Picture } from "./Picture.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
 import { Door, EndGame, FullScreen, RemovableNames } from "./HostTools.tsx";
@@ -136,7 +137,10 @@ function ChoiceGrid({
               <b>{order && chosen >= 0 ? chosen + 1 : label(index)}</b>
             )}
             {image && (
-              <img src={image} alt={text ? "" : "Picture " + label(index)} />
+              <Picture
+                src={image}
+                alt={text ? "" : "Picture " + label(index)}
+              />
             )}
             <span>{text}</span>
             {chosen >= 0 && <Check aria-hidden />}
@@ -294,7 +298,7 @@ function Bar({
         ) : (
           <Check aria-label={q.type === "popular" ? "Most votes" : "Correct"} />
         ))}
-      {image && <img src={image} alt={"Picture " + label(index)} />}
+      {image && <Picture src={image} alt={"Picture " + label(index)} />}
       <span>{text}</span>
       {!order && <b>{count}</b>}
     </div>
@@ -1017,7 +1021,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           className="live-prompt"
           data-long={q.prompt.length > 80 || undefined}
         >
-          {q.image && <img src={q.image} alt="Question" />}
+          {q.image && <Picture src={q.image} alt="Question" />}
           <h1>{q.prompt}</h1>
         </div>
       )}

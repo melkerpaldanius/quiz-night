@@ -148,14 +148,17 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 
 Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`, then `npm start`. Open the printed host URL. Rebuild after client changes because the server serves compiled assets.
 
-- `src/app.tsx` contains the host library, study modes and reports. `src/standings.ts` formats standings for CSV export. `src/Editor.tsx` and `src/editor.css` implement quiz editing.
+- `src/app.tsx` contains the host library, study modes and reports. `src/standings.ts` formats standings and answers for CSV export. `src/Editor.tsx` and `src/editor.css` implement quiz editing. `src/QuestionPicker.tsx` copies questions from other quizzes and `src/spreadsheet.ts` reads pasted cells.
 - `src/verdicts.ts` chooses the words of the reveal.
-- `src/popular.ts` decides who wins a popular vote.
+- `src/popular.ts` decides who wins a popular vote, and `src/closest.ts` who made the closest guess.
+- `src/mix.ts` changes the order of questions and answers. A game, an assignment and a practice each use one mixed copy from start to end.
+- `src/secrecy.ts` holds what the screens get while the standings are secret. `withoutAnswer` in `src/answers.ts` strips a question before its answer is out. Add every new field that gives something away to the matching one.
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
 - `src/practice.ts` scores practice and counts streaks.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
-- `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play.
+- `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/HostTools.tsx` has the host's buttons beside the next question.
+- `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion.
 - `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses and `src/generate.ts` talks to the local AI. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
 ## Verification

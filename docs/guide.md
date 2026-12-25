@@ -107,7 +107,11 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
 - Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds.
 
-**Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and converts them to still JPEGs with a maximum edge of 1,200 pixels.
+**Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and scales them down to a maximum edge of 1,200 pixels. Most become JPEGs.
+
+- A moving GIF of up to 1 MB is kept as it is. A larger one stands still, and the editor says so under the photo.
+- A picture with a see-through background keeps it. On the dark shared screen, pictures in questions and answers get a white background so that a dark drawing stays visible. Memes do not.
+- On a device set to reduce motion, a GIF stands still.
 
 **Memes** are optional. A picture with a speech bubble moves across the shared screen once the results of a question are up. Select **Add meme**, choose a photo and write a quote of up to 120 characters, or leave the quote empty to show only the picture. Choose **Glide past**, **Pop up** or **Bounce around**, and select **Play preview** to see it.
 
@@ -116,7 +120,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Questions without a meme work as before. A meme that you leave empty is ignored when you save.
 - Practice, assignments and reports leave it out. Export and import include it.
 - On a computer set to reduce motion, the picture and the quote stand still.
-- Photos become JPEGs, so a transparent background turns white. Only use photos of people who are fine with it.
+- A cut-out with a see-through background moves without a frame around it. Only use photos of people who are fine with it.
 
 **Paste quiz** accepts exported JSON, rows from a spreadsheet or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
 
@@ -209,7 +213,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/mutation-gaps.test.ts test/nicknames.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animation.test.ts test/answers.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/mutation-gaps.test.ts test/nicknames.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.

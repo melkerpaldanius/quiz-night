@@ -130,7 +130,7 @@ test("a live game serves the photo of a meme from a random address", () => {
   // item() has placeholders for photos, which no saved quiz contains.
   const plain = { ...item(0, "rating", []), image: undefined };
   const shown = photos.present({ ...plain, meme }).meme!;
-  assert.match(shown.image!, /^\/photos\/[a-z0-9-]+$/);
+  assert.match(shown.image!, /^\/photos\/[a-z0-9-]{36}(\.gif)?$/);
   assert.deepEqual(shown, { ...meme, image: shown.image });
   const file = photos.get(shown.image!.split("/")[2])!;
   assert.equal(file.type, "image/gif");

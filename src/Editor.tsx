@@ -704,6 +704,17 @@ function Answers({ state }: { state: AnswerFields }) {
           Add answer
         </button>
       )}
+      {typeof q.correct === "string" && <TypedKey state={state} />}
+    </>
+  );
+}
+
+// The answer to a question without choices.
+function TypedKey({ state }: { state: AnswerFields }) {
+  const { q, update, feedback } = state;
+  const { type } = q;
+  return (
+    <>
       {type === "number" && (
         <select
           aria-label="Who earns points"
@@ -716,16 +727,14 @@ function Answers({ state }: { state: AnswerFields }) {
           <option value="closest">Closest wins</option>
         </select>
       )}
-      {typeof q.correct === "string" && (
-        <input
-          aria-label="Correct answer"
-          {...feedback("correct")}
-          placeholder="Correct answer"
-          maxLength={180}
-          value={q.correct}
-          onChange={(e) => update({ correct: e.target.value })}
-        />
-      )}
+      <input
+        aria-label="Correct answer"
+        {...feedback("correct")}
+        placeholder="Correct answer"
+        maxLength={180}
+        value={String(q.correct)}
+        onChange={(e) => update({ correct: e.target.value })}
+      />
       {type === "text" && (
         <label className="qe-stack">
           Also accept

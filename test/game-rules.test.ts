@@ -677,6 +677,13 @@ test("secret standings reach no screen before the podium, however it connects", 
   }
   for (const { screen } of [game.host, ...game.phones, ...extra])
     assert.deepEqual(standingsHeard(screen), []);
+  revealsEverything(game, cohost);
+});
+
+function revealsEverything(
+  game: ReturnType<typeof party>,
+  cohost: ReturnType<typeof game.device>,
+) {
   game.next();
   for (const { screen } of [game.host, cohost, game.phones[0]]) {
     const { ranks, secret } = screen.state!;
@@ -692,7 +699,7 @@ test("secret standings reach no screen before the podium, however it connects", 
   }
   assert.equal(game.phones[1].screen.state!.me!.score, 3000);
   assert.equal(game.reports[0].ranks[0].score, 3000);
-});
+}
 
 test("the order of the other votes gives no player away when the standings are secret", async () => {
   const quiz = { secret: true };

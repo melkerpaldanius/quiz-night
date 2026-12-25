@@ -349,6 +349,10 @@ button:disabled {
   max-height: 24vh;
   border-radius: 14px;
 }
+/* A dark drawing with a see-through background would vanish on the TV. */
+.live-tv :is(.live-prompt, .vote-tile) img {
+  background: white;
+}
 .live fieldset {
   border: 0;
   padding: 0;
