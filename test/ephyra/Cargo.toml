@@ -1,0 +1,19 @@
+[package]
+name = "quiz-night-properties"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Property-based tests that drive the TypeScript code through worker.ts.
+# See README.md in this folder.
+[dependencies]
+ephyra = "=0.0.1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+unicode-normalization = "0.1"
+
+[workspace]
+
+[profile.dev]
+opt-level = 1

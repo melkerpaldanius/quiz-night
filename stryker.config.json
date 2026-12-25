@@ -4,7 +4,14 @@
   "commandRunner": { "command": "npm run test:unit" },
   "coverageAnalysis": "off",
   "mutate": ["src/answers.ts", "src/draft.ts", "src/quiz.ts", "src/scoring.ts"],
-  "ignorePatterns": ["dist", "release", "docs", "reports", "*.sqlite*"],
+  "ignorePatterns": [
+    "dist",
+    "release",
+    "docs",
+    "reports",
+    "test/ephyra",
+    "*.sqlite*"
+  ],
   "concurrency": 2,
   "reporters": ["clear-text", "progress-append-only", "html", "json"],
   "thresholds": { "high": 85, "low": 75, "break": 0 }
