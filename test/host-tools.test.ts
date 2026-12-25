@@ -368,3 +368,67 @@ test("a host who plays along on a phone gets from the lobby to the podium in two
     await screen.getByText("Final scores").waitFor();
   assert.equal((await api("library")).reports.length, 1);
 });
+
+test("a host approves a typed answer on the results, and takes it back", async (t) => {
+  const typed = question({
+    type: "text",
+    prompt: "Who wrote the ninth symphony?",
+    options: [],
+    correct: "Beethoven",
+  });
+  const { host, player, open, api } = await evening(
+    t,
+    browser,
+    draft({ samePoints: true, questions: [typed] }),
+  );
+  const { page, pin } = await host("Draft");
+  const phones = [];
+  for (const name of ["Ari", "Bo", "Cy"]) phones.push(await player(pin, name));
+  await page.getByText("3 joined").waitFor();
+  await click(page, "Start quiz");
+  const answers = ["Bethoven", "Beethoven", "bethoven"];
+  for (const [i, phone] of phones.entries()) {
+    await phone.locator("input").fill(answers[i]);
+    await click(phone, "Submit");
+  }
+  await page.getByText("3 / 3 answered").waitFor();
+  await click(page, "Reveal answers");
+  const chip = page.getByRole("button", {
+    name: "bethoven ×2, count as right",
+  });
+  await chip.waitFor();
+  const [ari, bo] = phones;
+  await ari.getByText("Wrong · 0 points").waitFor();
+  await page.getByText("1 correct · 2 wrong · 0 skipped").waitFor();
+  assert.equal(await chip.getAttribute("aria-pressed"), "false");
+  // Once with the keyboard, without losing the place on the page.
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  await ari.getByText("Correct · +1000 points").waitFor();
+  await page.getByText("3 correct · 0 wrong · 0 skipped").waitFor();
+  await page.locator(".live-cloud [aria-pressed=true]:enabled").waitFor();
+  await page.keyboard.press("Enter");
+  await ari.getByText("Wrong · 0 points").waitFor();
+  await page.locator(".live-cloud [aria-pressed=false]:enabled").waitFor();
+  await chip.click();
+  await ari.getByText("Correct · +1000 points").waitFor();
+  // The right answer has no button, and a phone has none at all.
+  assert.equal(await page.locator(".live-cloud button").count(), 1);
+  for (const phone of [ari, bo]) {
+    await phone.locator(".live-cloud").waitFor();
+    assert.equal(await phone.locator(".live-cloud button").count(), 0);
+    assert.equal(await phone.getByText(/count it as right/).count(), 0);
+  }
+  await page.locator(".live-cloud button:enabled").waitFor();
+  await click(page, "Show podium");
+  await ari.getByText("1,000 pts").waitFor();
+  const { reports } = await api("library");
+  assert.deepEqual(
+    reports[0].ranks.map((r: { score: number }) => r.score),
+    [1000, 1000, 1000],
+  );
+  const reading = await open("/", 1280);
+  await click(reading, "Reports");
+  await reading.getByText(/3 votes · 3 correct · 0 wrong/).click();
+  await reading.getByText(/Ari · Bethoven · 1000 pts/).waitFor();
+});

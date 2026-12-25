@@ -1873,3 +1873,128 @@ test("a host chooses in the lobby how long the results stay up", async (t) => {
   await p.evaluate("window.tv('lobby',{},false)");
   assert.equal(await p.getByLabel("Next question").count(), 0);
 });
+
+const typedRound = (words: string[], right = "Beethoven") => ({
+  question: { type: "text", prompt: "Who?", options: [], correct: right },
+  participants: words.length,
+  results: words.map((answer, i) => ({
+    answer,
+    name: "Player " + i,
+    points: answer === right ? 1000 : 0,
+  })),
+});
+
+test("a host's choices for typed answers say what they do, and fit the screen", async (t) => {
+  const p = await setup(t);
+  const long = "A very long answer without an end ".repeat(5).trim();
+  const words = ["Beethoven", "Bethoven", "Bethoven", long];
+  for (let i = 0; i < 96; i++) words.push("Composer " + i);
+  const ranks = words.map((_, i) => ({ name: "Player " + i, score: 0 }));
+  for (const [width, height] of [
+    [1280, 720],
+    [800, 600],
+    [375, 667],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate((data) => (window as any).tv("results", data), {
+      ...typedRound(words),
+      ranks,
+    });
+    const chips = p.locator(".live-cloud button");
+    assert.equal(await chips.count(), 98);
+    assert.equal(
+      await p.locator(".live-cloud [data-verdict=right]").innerText(),
+      "beethoven ×1",
+    );
+    assert.equal(
+      await p.evaluate(() => document.body.scrollWidth),
+      width,
+      "sideways scrolling at " + width,
+    );
+    const next = p.getByRole("button", { name: "Next question" });
+    if (width === 1280) {
+      const box = (await next.boundingBox())!;
+      assert.ok(box.y + box.height <= height, "the next step is out of view");
+    }
+  }
+  await p
+    .getByRole("button", { name: "bethoven ×2, count as right", exact: true })
+    .click();
+  assert.deepEqual(await p.evaluate("window.calls.at(-1)"), {
+    event: "approve",
+    params: {
+      pin: "123456",
+      index: 0,
+      phase: "results",
+      answer: "bethoven",
+      approved: true,
+    },
+  });
+});
+
+test("an approved answer can be taken back, and nothing is offered without wrong answers", async (t) => {
+  const p = await setup(t);
+  const show = (data: object, host = true) =>
+    p.evaluate(([data, host]) => (window as any).tv("results", data, host), [
+      data,
+      host,
+    ] as const);
+  const hint = p.getByText("Select an answer to count it as right");
+  const round = typedRound(["Beethoven", "Bethoven"]);
+  round.results[1].points = 1000;
+  await show({ ...round, approved: ["bethoven"] });
+  await hint.waitFor();
+  const chip = p.locator(".live-cloud button");
+  assert.equal(await chip.getAttribute("aria-pressed"), "true");
+  await chip.click();
+  const { params } = (await p.evaluate("window.calls.at(-1)")) as {
+    params: { approved: boolean };
+  };
+  assert.equal(params.approved, false);
+  // Offline there is nobody to tell.
+  await p.evaluate("window.fire('disconnect')");
+  assert.equal(await chip.isDisabled(), true);
+  await show(typedRound(["Beethoven"]));
+  assert.equal(await hint.count(), 0);
+  assert.equal(await chip.count(), 0);
+  await show(typedRound([]));
+  assert.equal(await hint.count(), 0);
+  // A word cloud has no right answer, and a phone no say.
+  const cloud = typedRound(["Sunny"]);
+  cloud.question.type = "cloud";
+  await show(cloud);
+  await p.getByText("sunny ×1").waitFor();
+  assert.equal(await chip.count(), 0);
+  await show(
+    { ...typedRound(["Bethoven"]), me: { name: "Player 0", score: 0 } },
+    false,
+  );
+  await p.getByText("bethoven ×1").waitFor();
+  assert.equal(await chip.count(), 0);
+  assert.equal(await hint.count(), 0);
+});
+
+test("approving an answer does not play the meme again", async (t) => {
+  const p = await setup(t);
+  const round = typedRound(["Bethoven"]);
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const question = {
+    ...round.question,
+    meme: { image, text: "", motion: "pop" },
+  };
+  const show = (points: number, approved?: string[]) =>
+    p.evaluate((data) => (window as any).tv("results", data), {
+      ...round,
+      question,
+      results: [{ ...round.results[0], points }],
+      approved,
+    });
+  await show(0);
+  await p.locator(".meme[data-playing]").waitFor();
+  await p.evaluate(() => {
+    document.querySelector<HTMLElement>(".meme")!.dataset.same = "yes";
+  });
+  await show(1000, ["bethoven"]);
+  await p.locator(".live-cloud [aria-pressed=true]").waitFor();
+  assert.equal(await p.locator(".meme[data-same]").count(), 1);
+});

@@ -130,10 +130,18 @@ enum Step {
         dev: u8,
         paused: bool,
     },
+    /// The room agrees that a typed answer should count, or no longer.
+    Approve {
+        #[ephyra(gen = host())]
+        dev: u8,
+        #[ephyra(gen = gens::int(0usize..=3))]
+        answer: usize,
+        approved: bool,
+    },
     /// A phone that sends a host's messages.
     Sneak(
         #[ephyra(gen = phone())] u8,
-        #[ephyra(gen = gens::int(0u8..=8))] u8,
+        #[ephyra(gen = gens::int(0u8..=9))] u8,
     ),
 }
 
@@ -141,7 +149,12 @@ enum Step {
 fn step(g: &mut Source) -> Step {
     let dev = g.int(2u8..=6);
     match g.int(0u32..=99) {
-        0..=26 => Step::Next {
+        0..=2 => Step::Approve {
+            dev: g.draw(&host()),
+            answer: *g.pick(&[0, 0, 0, 0, 1, 2, 3]),
+            approved: g.bool_with(0.7),
+        },
+        3..=26 => Step::Next {
             dev: g.draw(&host()),
             stale: g.bool_with(0.04),
             disk_full: g.bool_with(0.1),
@@ -205,7 +218,7 @@ fn step(g: &mut Source) -> Step {
                 dev: g.draw(&host()),
                 seconds: *g.pick(&[0, 5, 10, 60]),
             },
-            _ => Step::Sneak(dev, g.int(0..=8)),
+            _ => Step::Sneak(dev, g.int(0..=9)),
         },
     }
 }
@@ -281,6 +294,8 @@ struct Vote {
     answer: Value,
     points: i64,
     elapsed: Option<u64>,
+    /// The points for a right answer at that moment.
+    worth: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -325,8 +340,9 @@ impl Phase {
     }
 }
 
-/// A closed round: its question, votes with their voter, attendance.
-type Round = (usize, Vec<(usize, Vote)>, usize);
+/// A closed round: its question, votes with their voter, attendance, and the
+/// answers that a host approved.
+type Round = (usize, Vec<(usize, Vote)>, usize, Vec<&'static str>);
 
 /// guide.md: "Everyone who voted for the answer with the most votes earns 1,000
 /// points. If answers tie for the most votes, all of them win."
@@ -374,6 +390,8 @@ struct Game {
     /// Players who had joined when voting closed.
     roster: usize,
     before: Option<Vec<String>>,
+    /// The players as they were before the latest round was counted.
+    standing: Vec<Player>,
     rounds: Vec<Round>,
     rules: Rules,
     /// guide.md: "Clear New players can join ... to let nobody new in."
@@ -541,11 +559,19 @@ impl Game {
                 self.players[*player].vote = Some(vote.clone());
             }
         }
-        self.rounds.push((self.index, votes, self.roster));
+        self.rounds
+            .push((self.index, votes, self.roster, Vec::new()));
         self.phase = Phase::Locked;
         self.deadline = now + LOCKED_MS;
     }
     fn award(&mut self) {
+        self.standing = self.players[..self.roster].to_vec();
+        self.count();
+    }
+    fn count(&mut self) {
+        for (p, old) in self.players.iter_mut().zip(&self.standing) {
+            (p.score, p.streak, p.place) = (old.score, old.streak, old.place);
+        }
         let graded = self.item().scored();
         let mut ranked: Vec<&Player> = self.players[..self.roster]
             .iter()
@@ -570,6 +596,36 @@ impl Game {
             p.movement = p.place.map(|old| old - now);
             p.place = Some(now);
         }
+    }
+    /// guide.md: "Everyone who typed the same gets the points that a right
+    /// answer would have earned at that moment", and "Select it again to undo".
+    fn approve(&mut self, answer: &'static str, approved: bool, now: u64) -> bool {
+        if self.phase != Phase::Results || self.item().kind != Kind::Text {
+            return false;
+        }
+        let key = self.item().json();
+        let accepted = [&json!([key["correct"]]), &key["accept"]]
+            .into_iter()
+            .filter_map(Value::as_array)
+            .any(|list| list.contains(&json!(answer)));
+        let (_, votes, _, list) = self.rounds.last_mut().unwrap();
+        let typed = votes.iter().any(|(_, v)| v.answer == answer);
+        if approved && (accepted || !typed) {
+            return false;
+        }
+        list.retain(|other| *other != answer);
+        if approved {
+            list.push(answer);
+        }
+        for (player, vote) in votes.iter_mut() {
+            if vote.answer == answer && !accepted {
+                vote.points = if approved { vote.worth } else { 0 };
+                self.players[*player].vote = Some(vote.clone());
+            }
+        }
+        self.count();
+        self.schedule(now);
+        true
     }
     fn leave(&mut self, dev: u8, now: u64) {
         if self.waiting.remove(&dev) && self.waiting.is_empty() {
@@ -808,6 +864,21 @@ impl Model {
                     Some(ok),
                 )
             }
+            Step::Approve {
+                dev,
+                answer,
+                approved,
+            } => {
+                // Wrong, right for some, accepted by some, and never typed.
+                let answer = ["something else", "Sthlm", "another way", "unheard of"][answer];
+                let ok = self.game.as_mut().is_some_and(|g| {
+                    g.seats.get(&dev) == Some(&None) && g.approve(answer, approved, now)
+                });
+                (
+                    json!({"do": "approve", "dev": dev, "index": index, "phase": phase.name(), "answer": answer, "approved": approved}),
+                    Some(ok),
+                )
+            }
             Step::Pause { dev, paused } => {
                 let ok = self.game.as_mut().is_some_and(|g| {
                     let ok = g.seats.get(&dev) == Some(&None) && g.auto.is_some();
@@ -825,9 +896,10 @@ impl Model {
             Step::Sneak(dev, what) => {
                 let what = [
                     "next", "end", "start", "resume", "podium", "remove", "door", "pace", "pause",
+                    "approve",
                 ][what as usize];
                 (
-                    json!({"do": what, "dev": dev, "index": index, "phase": phase.name(), "id": "a", "name": "Al", "closed": true, "seconds": 5, "paused": true}),
+                    json!({"do": what, "dev": dev, "index": index, "phase": phase.name(), "id": "a", "name": "Al", "closed": true, "seconds": 5, "paused": true, "answer": "something else", "approved": true}),
                     Some(false),
                 )
             }
@@ -878,6 +950,7 @@ impl Model {
             waiting: BTreeSet::new(),
             roster: 0,
             before: None,
+            standing: Vec::new(),
             rounds: Vec::new(),
             rules: self.rules,
             closed: false,
@@ -961,16 +1034,14 @@ impl Model {
         } else {
             left as f64 / total as f64
         };
-        let points = if item.scored() && pick == Pick::Right {
-            item.worth() * (500.0 + 500.0 * share).round() as i64
-        } else {
-            0
-        };
+        let worth = item.worth() * (500.0 + 500.0 * share).round() as i64;
+        let right = item.scored() && pick == Pick::Right;
         let elapsed = (item.scored() && !same).then_some(total - left);
         g.players[player].vote = Some(Vote {
             answer: answer.clone(),
-            points,
+            points: if right { worth } else { 0 },
             elapsed,
+            worth,
         });
         g.answered_at = Some(now);
         true
@@ -1028,11 +1099,16 @@ fn report(g: &Game) -> Value {
     json!({
         "title": g.title,
         "ranks": g.ranks(),
-        "rounds": g.rounds.iter().map(|(index, votes, attended)| {
+        "rounds": g.rounds.iter().map(|(index, votes, attended, approved)| {
             let item = &g.quiz[*index];
             let results = votes.iter().map(|(p, v)| result(g, item, *p, v)).collect::<Value>();
             let mut question = item.plain();
             question["correct"] = revealed_key(item, votes);
+            if !approved.is_empty() {
+                let mut accept = question["accept"].as_array().cloned().unwrap_or_default();
+                accept.extend(approved.iter().map(|text| json!(text.to_lowercase())));
+                question["accept"] = json!(accept);
+            }
             json!({"question": question, "results": normal(item, &results), "participants": attended})
         }).collect::<Vec<_>>(),
     })
@@ -1084,6 +1160,10 @@ fn nothing_leaks(message: &Value, phone: bool) {
     assert!(
         !phone || message["problem"].is_null(),
         "a phone hears of a full disk"
+    );
+    assert!(
+        !phone || message["approved"].is_null(),
+        "a phone hears what a host can undo"
     );
     if !revealed {
         for text in SPELLINGS {
@@ -1203,6 +1283,15 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
             g.auto,
             "pace on device {dev}"
         );
+        if g.phase == Phase::Results {
+            let approved = g.rounds.last().map_or(Vec::new(), |round| round.3.clone());
+            let shown = view["approved"].as_array().cloned().unwrap_or_default();
+            assert_eq!(
+                json!(shown),
+                json!(approved),
+                "approved answers on device {dev}"
+            );
+        }
     }
     assert_eq!(
         view["count"],
@@ -1367,11 +1456,17 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     let mut early_podium = false;
     let mut all_in = false;
     let mut lost = false;
+    let mut approvals = 0;
+    let mut undone = false;
     for (i, step) in steps.iter().enumerate() {
         let (_, accept) = model.apply(step);
         if let Some(g) = model.game.as_ref().filter(|g| g.due() != g.deadline) {
             all_in |= !g.untimed;
             lost |= g.untimed && g.players.iter().any(|p| p.vote.is_none());
+        }
+        if let (Step::Approve { approved, .. }, Some(true)) = (step, accept) {
+            approvals += u32::from(*approved);
+            undone |= !approved && approvals > 0;
         }
         early_podium |= matches!(step, Step::Podium { .. }) && accept == Some(true);
         let shot = &out["log"][i];
@@ -1460,6 +1555,8 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     ephyra::cover(rounds >= 2, "two rounds were closed");
     ephyra::cover(!reports.is_empty(), "a report was saved");
     ephyra::cover(early_podium, "an evening ended early");
+    ephyra::cover(approvals > 0, "a host approved an answer");
+    ephyra::cover(undone, "a host took an approval back");
     ephyra::cover(all_in, "everyone answered before the time was up");
     ephyra::cover(
         lost,
