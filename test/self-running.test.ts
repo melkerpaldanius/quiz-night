@@ -468,3 +468,17 @@ test("a player who lets a question pass is still waited for in the next one", (t
   game.wait(1);
   assert.deepEqual(game.at(), ["locked", 1]);
 });
+
+test("someone who joins just before the early end still gets the time that is left", (t) => {
+  const game = evening(t, [item()]);
+  game.next();
+  game.wait(5_000);
+  game.vote();
+  game.wait(500);
+  const cleo = game.device();
+  cleo.send("join", { pin: game.pin, name: "Cleo" });
+  game.wait(14_499);
+  assert.deepEqual(game.at(), ["question", 0]);
+  game.wait(1);
+  assert.deepEqual(game.at(), ["locked", 0]);
+});
