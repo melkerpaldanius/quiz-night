@@ -1052,3 +1052,81 @@ button[data-waiting] {
   display: block;
   width: min(14em, 70vw);
 }
+
+.focus-photo {
+  animation-name: focus-photo;
+  animation-timing-function: linear;
+}
+@keyframes focus-photo {
+  from {
+    filter: blur(12px);
+  }
+  to {
+    filter: blur(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-photo {
+    animation-timing-function: steps(4, end);
+  }
+}
+
+.cheer-buttons {
+  justify-content: center;
+}
+.cheer-buttons button {
+  padding: 6px 14px;
+}
+.cheer-display {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+.cheer-display strong,
+.cheer-flight span {
+  color: white;
+  background: #092a30;
+  border: 2px solid #96e3cf;
+  padding: 0.2em 0.5em;
+  border-radius: 2em;
+}
+.cheer-display strong {
+  display: none;
+  position: absolute;
+  right: 1%;
+  top: 20%;
+}
+.cheer-flight {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  top: 55%;
+  animation: cheer-pass 1.4s linear forwards;
+}
+.cheer-flight span {
+  display: flex;
+  align-items: center;
+}
+.cheer-flight .show-owl {
+  width: 5em;
+}
+@keyframes cheer-pass {
+  from {
+    transform: translate(-100%, 0);
+  }
+  to {
+    transform: translate(100vw, -25vh);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheer-display strong {
+    display: block;
+  }
+  .cheer-flight {
+    display: none;
+    animation: none;
+  }
+}

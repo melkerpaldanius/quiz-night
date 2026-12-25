@@ -20,12 +20,14 @@ Free and open source, for macOS, Windows and Linux.
 
 ![First, second and third place on the host and phone podiums](docs/screens/podium.png)
 
+- **Guess the photo.** Let a blurred picture come into focus as the clock runs down. How early can you name it?
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **No rush.** Turn off the clock, and each question waits until everyone has answered. Slow readers get to shine too.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
+- **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
 - **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.

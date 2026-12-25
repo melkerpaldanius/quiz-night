@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAnimatedGif, isGif } from "../src/animation.ts";
+import { isAnimatedGif, isGif, photoSharpness } from "../src/animation.ts";
 import { gif } from "./gif.ts";
 
 test("a GIF moves when it has more than one frame", () => {
@@ -30,4 +30,14 @@ test("a GIF is known by its data or by its address in a live game", () => {
   assert.equal(isGif("/photos/0b6e.gif"), true);
   for (const src of ["data:image/png;base64,iVBO", "/photos/0b6e", undefined])
     assert.equal(isGif(src), false);
+});
+
+test("the question photo is sharp for the last quarter, even on a short timer", () => {
+  for (const length of [5000, 20000, 300000]) {
+    assert.equal(photoSharpness(length + 1, length), 0);
+    assert.equal(photoSharpness(length, length), 0);
+    assert.equal(photoSharpness(length * 0.625, length), 0.5);
+    assert.equal(photoSharpness(length / 4, length), 1);
+    assert.equal(photoSharpness(-1, length), 1);
+  }
 });

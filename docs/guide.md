@@ -57,6 +57,8 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 - The countdown also waits while you decide under **End game**.
 - If the report cannot be saved, the game stops and waits. The shared screen says why.
 
+On the results and podium screens, tap the heart, star or owl on your phone to cheer. Each player gets one cheer every half second. When five or more arrive together, the owl joins in. With reduced motion, the shared screen counts cheers instead. The host can select **Cheers on** in the lobby, during results or on the podium to switch them off for this game.
+
 For a bright room, select **High contrast** (the half-filled circle) on the shared screen. Answers get solid colors and thicker borders. The host browser remembers your choice on this site. By default, the shared screen and each phone follow their own device’s contrast preference.
 
 **End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The full screen button shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
@@ -137,6 +139,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 
 **Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and scales them down to a maximum edge of 1,200 pixels. Most become JPEGs.
 
+- For a question photo, select **Show the photo step by step** to start with a blur. The shared screen and phones use the same timer. The photo is sharp for the last quarter and at the reveal, even if voting ends early. Devices set to reduce motion use four steps. Without a timer, including in practice, the photo starts sharp.
 - A moving GIF of up to 1 MB is kept as it is. A larger one stands still, and the editor says so under the photo.
 - A picture with a see-through background keeps it. On the dark shared screen, pictures in questions and answers get a white background so that a dark drawing stays visible. Memes do not.
 - On a device set to reduce motion, a GIF stands still.
