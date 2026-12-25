@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
-import { generate } from "./generate.ts";
+import { generate, generateDraft } from "./generate.ts";
 import { withoutMeme } from "./meme.ts";
 import { mixOrderings } from "./mix.ts";
 import { addresses } from "./network.ts";
@@ -232,6 +232,8 @@ function library({ db, store, port }: ApiOptions, laptop: boolean) {
 
 async function generateQuestions({ body }: Call) {
   try {
+    if ("settings" in body)
+      return reply({ questions: await generateDraft(body.settings) });
     const text = await generate(String(body.topic).slice(0, 500));
     return reply({ text });
   } catch {

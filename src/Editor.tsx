@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import "./editor.css";
+import { Generator, type Generate } from "./Generator.tsx";
 import { kinds, type Kind, type Quiz, type Question } from "./types.ts";
 import {
   kindNames,
@@ -54,7 +55,7 @@ type Props = {
   library?: Quiz[];
   onSave: (q: Quiz) => Promise<void>;
   onCancel: () => void;
-  generate: (topic: string) => Promise<string>;
+  generate: Generate;
 };
 
 function useDraftFeedback() {
@@ -248,7 +249,7 @@ function QuizTools({
 }) {
   const { panel, setPanel, draft, edit, questions, q, setIndex, run } = state;
   const [paste, setPaste] = useState("");
-  const [topic, setTopic] = useState("");
+
   async function importQuiz(source: Blob) {
     const incoming = await readQuiz(source);
     if (
@@ -278,18 +279,12 @@ function QuizTools({
           importQuiz={importQuiz}
         />
       )}
-      {panel === "ai" && (
-        <Generator
-          topic={topic}
-          setTopic={setTopic}
-          onGenerate={() =>
-            run("Generating…", async () => {
-              setPaste(await generate(topic));
-              setPanel("paste");
-            })
-          }
-        />
-      )}
+      <Generator
+        hidden={panel !== "ai"}
+        generate={generate}
+        run={run}
+        insert={(items) => insertQuestions(state, items)}
+      />
     </>
   );
 }
@@ -450,6 +445,18 @@ function CopyPanel({ draft }: { draft: Quiz }) {
   );
 }
 
+function insertQuestions(
+  { questions, edit, setIndex, setPanel }: Draft,
+  incoming: Question[],
+) {
+  const keep = isUntouched(questions) ? [] : questions;
+  if (keep.length + incoming.length > 100)
+    throw Error("A quiz can have up to 100 questions.");
+  edit({ questions: [...keep, ...incoming] });
+  setIndex(keep.length);
+  setPanel(null);
+}
+
 function PastePanel({
   state,
   paste,
@@ -461,20 +468,14 @@ function PastePanel({
   setPaste: (value: string) => void;
   importQuiz: (source: Blob) => Promise<void>;
 }) {
-  const { run, questions, q, edit, setIndex, setError, setPanel } = state;
+  const { run, setError } = state;
   function insert() {
     try {
       if (paste.trimStart().startsWith("{")) {
         run("Importing…", () => importQuiz(new Blob([paste])));
         return;
       }
-      const incoming = parsePaste(paste);
-      const keep = isUntouched(questions) ? [] : questions;
-      if (keep.length + incoming.length > 100)
-        throw Error("A quiz can have up to 100 questions.");
-      edit({ questions: [...keep, ...incoming] });
-      setIndex(keep.length);
-      setPanel(null);
+      insertQuestions(state, parsePaste(paste));
       setPaste("");
     } catch (e) {
       setError((e as Error).message);
@@ -498,36 +499,6 @@ function PastePanel({
         onChange={(e) => setPaste(e.target.value)}
       />
       <button onClick={insert}>Insert questions</button>
-    </div>
-  );
-}
-
-function Generator({
-  topic,
-  setTopic,
-  onGenerate,
-}: {
-  topic: string;
-  setTopic: (value: string) => void;
-  onGenerate: () => void;
-}) {
-  return (
-    <div className="qe-panel">
-      <p>
-        Generate a draft with Ollama running on the laptop. Verify every answer
-        before playing.
-      </p>
-      <div className="row">
-        <input
-          placeholder="Topic"
-          aria-label="Topic"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-        />
-        <button disabled={!topic.trim()} onClick={onGenerate}>
-          Generate
-        </button>
-      </div>
     </div>
   );
 }

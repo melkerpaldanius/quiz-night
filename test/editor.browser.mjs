@@ -11,7 +11,13 @@ const compiled = await build({
  import {Editor} from './src/Editor.tsx';
  import {exportQuiz} from './src/quiz.ts';
  const quiz={title:"",id:"one",music:false,theme:"#5436B8",questions:[]};
- createRoot(document.getElementById("editor")).render(<Editor quiz={quiz} generate={async()=>"2 + 2?\\n* 4\\n5"} onSave={async q=>exportQuiz(q)} onCancel={()=>{}}/>)
+ createRoot(document.getElementById("editor")).render(<Editor quiz={quiz} generate={async(settings)=>{
+   window.request=settings;
+   return [
+     {type:"single",prompt:"2 + 2?",options:[{text:"4"},{text:"5"}],correct:[0],seconds:20},
+     {type:"text",prompt:"3 + 3?",options:[],correct:"6",seconds:20},
+   ];
+ }} onSave={async q=>exportQuiz(q)} onCancel={()=>{}}/>)
  `,
     resolveDir: process.cwd(),
     loader: "tsx",
@@ -44,7 +50,27 @@ try {
   await label("Quiz title").fill("My Quiz");
   await click("Local AI");
   await label("Topic").fill("addition");
+  await label("Source text").fill("Addition facts");
+  await label("Language").fill("Swedish");
+  await page.getByRole("combobox", { name: "Difficulty" }).selectOption("Easy");
+  await label("Number of questions").fill("10");
+  await label("Include typed answers").check();
   await click("Generate");
+  await page.getByText(/2 of 10/).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.request), {
+    topic: "addition",
+    source: "Addition facts",
+    language: "Swedish",
+    difficulty: "Easy",
+    count: 10,
+    text: true,
+    boolean: false,
+  });
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+  assert.ok(
+    await page.getByRole("button", { name: "Insert questions" }).isDisabled(),
+  );
+  await page.getByRole("checkbox", { name: /2 \+ 2/ }).check();
   await click("Insert questions");
   await click("Add answer");
   await label("Answer 3").fill("7");
@@ -80,6 +106,7 @@ try {
     await page.getByRole("img", { name: "Answer " + i + " photo" }).waitFor();
   }
   const first = await save();
+  assert.equal(first.questions.length, 1);
   assert.equal(first.questions[0].options.length, 3);
   assert.deepEqual(first.questions[0].correct, [0]);
   for (const item of [

@@ -708,7 +708,9 @@ function LibraryEditor({
         }
         editor(undefined);
       }}
-      generate={async (topic) => (await api("generate", { topic })).text}
+      generate={async (settings) =>
+        (await api("generate", { settings })).questions
+      }
     />
   );
 }
