@@ -12,6 +12,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Keep the standings secret until the podium.
 - Choose the same points for everyone, instead of more for faster answers.
 - Paste questions straight from a spreadsheet.
+- Download every answer of a game or assignment as a CSV file.
 - End the evening after any question with a podium and a saved report.
 - Remove a player from the lobby.
 - Stop new players from joining, before or during a game.

@@ -257,7 +257,7 @@ summary {
   padding: 10px 0;
 }
 .standings-download {
-  margin-bottom: 16px;
+  margin: 0 10px 16px 0;
   max-width: 100%;
 }
 .sheet details {

@@ -510,7 +510,7 @@ test("active navigation stays readable on hover and the cover has an opaque fall
   );
 });
 
-test("the selected report downloads only standings with tied places on phone and desktop", async (t) => {
+test("the selected report downloads standings with tied places, or every answer, on phone and desktop", async (t) => {
   const reports = [
     {
       id: "1",
@@ -566,5 +566,15 @@ test("the selected report downloads only standings with tied places on phone and
       readFileSync(await file.path(), "utf8"),
       '\uFEFFPlace,Player,Points\r\n1,"Åsa",900\r\n1,"Bo",900\r\n3,"Liv",450\r\n',
     );
+    const second = page.waitForEvent("download");
+    await click("Download answers (CSV)");
+    const answers = await second;
+    assert.equal(answers.suggestedFilename(), "quiz-night-answers-2.csv");
+    const [header, row, end] = readFileSync(await answers.path(), "utf8").split(
+      "\r\n",
+    );
+    assert.equal(header, "\uFEFFQuestion,Player,Answer,Points,Seconds");
+    assert.match(row, /^"Which city.*","Anonymous","[^"]+",,$/);
+    assert.equal(end, "");
   }
 });
