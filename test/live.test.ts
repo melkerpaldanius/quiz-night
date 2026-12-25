@@ -2104,17 +2104,21 @@ test("the choice to end holds a game that moves on by itself", async (t) => {
   };
   const press = (name: string) =>
     p.getByRole("button", { name, exact: true }).click();
-  const paused = async () =>
-    ((await p.evaluate("window.calls.at(-1)")) as any).params.paused;
+  // The browser reports a closed dialog a moment later.
+  const paused = (paused: boolean) =>
+    p.waitForFunction((paused) => {
+      const { event, params } = (window as any).calls.at(-1);
+      return event === "pause" && params.paused === paused;
+    }, paused);
   await show("results", results);
   await press("End game");
-  assert.deepEqual([(await sent()).at(-1), await paused()], ["pause", true]);
+  await paused(true);
   await press("Keep playing");
-  assert.deepEqual([(await sent()).at(-1), await paused()], ["pause", false]);
+  await paused(false);
   await press("End game");
+  await paused(true);
   await p.keyboard.press("Escape");
-  await p.locator("dialog:not([open])").waitFor({ state: "attached" });
-  assert.equal(await paused(), false);
+  await paused(false);
   await press("End game");
   await p.locator("dialog").getByText("Show podium").click();
   assert.equal((await sent()).at(-1), "podium");
