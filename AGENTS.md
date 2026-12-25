@@ -193,6 +193,6 @@ Versions follow [Semantic Versioning](https://semver.org/), written `MAJOR.MINOR
 
 - Do not raise the version in every pull request. Add a line to `CHANGELOG.md` under `## Unreleased` when a host would notice the change. Tests, refactoring and CI need no line.
 - To release, open a pull request that renames `## Unreleased` to the new version and date, and run `npm version <major|minor|patch> --no-git-tag-version`.
-- After it is merged, tag that commit on `main` as `v` and the version. The tag starts the release rehearsal, including the Mac launcher. Share its ZIP only when every job is green.
+- After it is merged, tag that commit on `main` as `v` and the version. The tag starts the release rehearsal, including the Mac launcher. Share its ZIP only when every job is green. Then link to it from `README.md`, which says that there is no ready-made download.
 - Never move or reuse a tag. Release a new patch instead.
 - `test/version.test.ts` checks that the files, the changelog and the tag agree.
