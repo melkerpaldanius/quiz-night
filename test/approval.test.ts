@@ -452,3 +452,49 @@ test("a meme stays on the shared screen and out of the report after an approval"
   game.next();
   assert.equal("meme" in game.reports[0].rounds[0].question, false);
 });
+
+for (const secret of [true, false])
+  test("hosts moderate a cloud across reconnects, secret=" + secret, (t) => {
+    const game = evening(
+      t,
+      [text({ type: "cloud", correct: [] })],
+      ["Ari", "Bo", "Cy"],
+      { quiz: { secret } },
+    );
+    const [ari, bo] = game.phones;
+    const other = game.device(true);
+    const pin = game.pin;
+    other.send("resume", { pin });
+    game.round("Mint", "mint", "Tea");
+    const hide = { word: "mint" };
+    assert.equal(game.control("moderate", hide, bo).error, "Host only");
+    assert.ok(game.control("moderate", {}).error);
+    assert.ok(game.control("moderate", { word: "unknown" }).error);
+    assert.equal(game.control("moderate", hide, other).error, undefined);
+    ari.drop();
+    const back = game.device();
+    back.send("join", { pin, token: ari.token });
+    for (const view of [game.host, other, bo, back]) {
+      assert.deepEqual(
+        view.screen.state!.results?.map((r) => r.answer),
+        ["Tea"],
+      );
+      assert.doesNotMatch(JSON.stringify(view.screen.state), /mint/i);
+    }
+    assert.equal(
+      game.control("moderate", { word: null }, bo).error,
+      "Host only",
+    );
+    assert.equal(game.control("moderate", { word: null }).error, undefined);
+    assert.equal(back.screen.state!.results?.length, 3);
+    assert.equal(game.control("moderate", hide).error, undefined);
+    game.next();
+    assert.deepEqual(
+      game.reports[0].rounds[0].results.map((r) => [r.answer, !!r.hidden]),
+      [
+        ["Mint", true],
+        ["mint", true],
+        ["Tea", false],
+      ],
+    );
+  });

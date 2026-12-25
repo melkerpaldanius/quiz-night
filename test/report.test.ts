@@ -93,3 +93,11 @@ test("a popular vote lists its winners and points without times or a right answe
     "Answer",
   );
 });
+
+test("the report marks hidden words without losing them", () => {
+  const round = {
+    question: item(0, "cloud", ""),
+    results: [{ name: "Ari", answer: "mint", points: 0, hidden: true }],
+  };
+  assert.equal(describeRound(round).responses[0].text, "Ari · mint (hidden)");
+});

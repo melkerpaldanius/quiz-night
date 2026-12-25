@@ -129,7 +129,7 @@ function describe(g: Session): State {
   if (phase === "locked") state.participants = g.rounds[index].participants;
   if (phase === "results" || phase === "spotlight") {
     state.question = g.displayed;
-    state.results = g.rounds[index].results;
+    state.results = g.rounds[index].results.filter((result) => !result.hidden);
     state.participants = g.rounds[index].participants;
   }
   return state;
@@ -149,13 +149,21 @@ function publish(g: Session, only?: Socket) {
       "state",
       player
         ? {
-            ...forPlayer(state, player.rank, player.vote),
+            ...forPlayer(
+              state,
+              player.rank,
+              player.vote?.hidden ? undefined : player.vote,
+            ),
             question,
             ...voteStatus(g, player),
           }
         : {
             ...state,
             problem: g.problem,
+            hasHiddenWords:
+              (state.phase === "results" &&
+                g.rounds[g.index].results.some((result) => result.hidden)) ||
+              undefined,
             approved: g.approved.length ? g.approved : undefined,
           },
     );
@@ -233,6 +241,26 @@ function approve(room: Room, g: Session, message: Message): Reply {
   countRound(g);
   // Leave time to see the new standings.
   schedule(room, g);
+  publish(g);
+  return {};
+}
+
+// Only the saved round keeps hidden answers. A null word restores the cloud.
+function moderate(g: Session, { word }: Message): Reply {
+  if (g.phase !== "results" || g.quiz.questions[g.index].type !== "cloud")
+    return { error: "Wait for a word cloud." };
+  const results = g.rounds[g.index].results;
+  if (word === null) {
+    for (const result of results) delete result.hidden;
+  } else {
+    if (typeof word !== "string" || word.length > 160)
+      return { error: "Invalid message" };
+    const matches = results.filter(
+      (result) => readAs(String(result.answer)) === word,
+    );
+    if (!matches.length) return { error: "Nobody gave that answer." };
+    for (const result of matches) result.hidden = true;
+  }
   publish(g);
   return {};
 }
@@ -769,7 +797,15 @@ function listen(
 }
 
 type HostEvent =
-  "next" | "end" | "podium" | "remove" | "door" | "pace" | "pause" | "approve";
+  | "next"
+  | "end"
+  | "podium"
+  | "remove"
+  | "door"
+  | "pace"
+  | "pause"
+  | "approve"
+  | "moderate";
 
 function hostControls(room: Room, socket: Socket) {
   function control(
@@ -802,6 +838,7 @@ function hostControls(room: Room, socket: Socket) {
     },
     true,
   );
+  control("moderate", moderate);
   control("approve", (g, body) => approve(room, g, body));
   control("next", (g) => advance(room, g, socket));
   // Ends the evening early. Only results have been counted and recorded.

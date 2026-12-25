@@ -341,12 +341,37 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
     );
   return (
     <div className="live-cloud">
+      {host && s.hasHiddenWords && (
+        <button
+          disabled={!online}
+          onClick={() =>
+            session.request("moderate", { ...expected(s), word: null })
+          }
+        >
+          Show all
+        </button>
+      )}
       {wordCounts(results).map(([word, n]) => (
         <span
           key={word}
           style={{ fontSize: 1 + Math.min(n - 1, 8) * 0.16 + "em" }}
         >
-          {word} ×{n}
+          {host && q.type === "cloud" ? (
+            <button
+              className="secondary"
+              disabled={!online}
+              aria-label={`Hide ${word} ×${n}`}
+              onClick={() =>
+                session.request("moderate", { ...expected(s), word })
+              }
+            >
+              {word} ×{n}
+            </button>
+          ) : (
+            <>
+              {word} ×{n}
+            </>
+          )}
         </span>
       ))}
     </div>

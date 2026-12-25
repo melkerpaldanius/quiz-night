@@ -1,4 +1,4 @@
-import { answerText } from "./answers.ts";
+import { reportedAnswer, answerText } from "./answers.ts";
 import {
   awardsPoints,
   breakdown,
@@ -24,17 +24,19 @@ export function describeRound({
   // Older reports have no attendance snapshot.
   if (participants !== undefined) summary.push(stats.skipped + " skipped");
 
-  const responses = results.map(({ name, answer, elapsedMs, points }) => {
-    const player =
-      question.type === "anonymous" ? "Anonymous" : (name ?? "Anonymous");
-    const parts = [player, answerText(question, answer)];
-    if (awardsPoints(question)) parts.push(points + " pts");
-    if (scored && elapsedMs !== undefined) parts.push(formatTime(elapsedMs));
-    return {
-      text: parts.join(" · "),
-      fastest: fastest !== undefined && points > 0 && elapsedMs === fastest,
-    };
-  });
+  const responses = results.map(
+    ({ name, answer, hidden, elapsedMs, points }) => {
+      const player =
+        question.type === "anonymous" ? "Anonymous" : (name ?? "Anonymous");
+      const parts = [player, reportedAnswer(question, answer, hidden)];
+      if (awardsPoints(question)) parts.push(points + " pts");
+      if (scored && elapsedMs !== undefined) parts.push(formatTime(elapsedMs));
+      return {
+        text: parts.join(" · "),
+        fastest: fastest !== undefined && points > 0 && elapsedMs === fastest,
+      };
+    },
+  );
 
   return {
     summary: summary.join(" · "),

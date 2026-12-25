@@ -370,12 +370,16 @@ test("a host who plays along on a phone gets from the lobby to the podium in two
 });
 
 // A phone for each answer to one typed question, up to the results.
-async function typedResults(t: TestContext, ...answers: string[]) {
+async function typedResults(
+  t: TestContext,
+  type: "cloud" | "text",
+  ...answers: string[]
+) {
   const typed = question({
-    type: "text",
+    type,
     prompt: "Who wrote the ninth symphony?",
     options: [],
-    correct: "Beethoven",
+    correct: type === "text" ? "Beethoven" : [],
   });
   const quiz = draft({ samePoints: true, questions: [typed] });
   const game = await evening(t, browser, quiz);
@@ -399,6 +403,7 @@ async function typedResults(t: TestContext, ...answers: string[]) {
 test("a host approves a typed answer on the results, and takes it back", async (t) => {
   const { page, phones, open, api } = await typedResults(
     t,
+    "text",
     "Bethoven",
     "Beethoven",
     "bethoven",
@@ -507,4 +512,21 @@ test("a start that fails keeps what the host had chosen", async (t) => {
   await page.getByText("A game is already running.").waitFor();
   for (const name of choices)
     assert.equal(await page.getByLabel(name).isChecked(), true, name);
+});
+
+test("only hosts can hide and restore cloud words", async (t) => {
+  const {
+    page,
+    phones: [phone],
+  } = await typedResults(t, "cloud", "Mint", "mint", "Tea");
+  const chip = page.getByRole("button", { name: "Hide mint ×2" });
+  await chip.waitFor({ timeout: 5000 });
+  const mint = phone.getByText("mint ×2");
+  await mint.waitFor();
+  assert.equal(await phone.locator(".live-cloud button").count(), 0);
+  await chip.click();
+  await mint.waitFor({ state: "detached" });
+  await phone.getByText("tea ×1").waitFor();
+  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  await mint.waitFor();
 });

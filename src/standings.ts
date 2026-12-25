@@ -1,4 +1,4 @@
-import { answerText } from "./answers.ts";
+import { reportedAnswer } from "./answers.ts";
 import { awardsPoints, place } from "./scoring.ts";
 import type { Rank, Report } from "./types.ts";
 
@@ -23,11 +23,11 @@ export function standingsCsv(ranks: Rank[]) {
 // Sort them here as well, so that the file never depends on that.
 function answerRows({ question, results }: Report["rounds"][number]) {
   const anonymous = question.type === "anonymous";
-  const rows = results.map(({ name, answer, points, elapsedMs }) =>
+  const rows = results.map(({ name, answer, hidden, points, elapsedMs }) =>
     [
       textCell(question.prompt),
       textCell(anonymous ? "Anonymous" : (name ?? "Anonymous")),
-      textCell(answerText(question, answer)),
+      textCell(reportedAnswer(question, answer, hidden)),
       awardsPoints(question) ? points : "",
       // Older reports, open votes and games without speed points have no time.
       anonymous || elapsedMs === undefined ? "" : elapsedMs / 1000,

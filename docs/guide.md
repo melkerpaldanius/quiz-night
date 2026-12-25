@@ -87,6 +87,7 @@ The reveal shows the right answer, how many people got it right, wrong or skippe
 - **Closest wins** is a choice for number questions. When voting closes, whoever is nearest to the right number earns 1,000 points. Equally near guesses all win, whether they are above or below it. Speed does not count, and streaks stay as they are. The phones say that the guess is in, not whether it was right. The reveal shows the right number, the winner and how far off the guess was.
 - **Golden questions** are worth twice as much, whether the points come from speed, a popular vote or the closest guess. The owl announces one for a moment on the shared screen and the phones, before the question and its timer start. Practice and assignments count it twice too, and reports show the points that were given.
 - **Open questions** include polls, anonymous polls, ratings and word clouds. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
+- On the word cloud results screen, a host can select a word to hide every matching response on all screens. **Show all** brings them back. Words appear before a host can hide them. The report and its answers CSV keep the original responses marked **(hidden)**.
 
 ### Mixing a quiz
 
