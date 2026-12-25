@@ -176,7 +176,7 @@ function assign(db: DatabaseSync, store: Store, id: string) {
   if (!quiz) return fail("Quiz missing");
   if (quiz.questions.some(isLiveOnly))
     return fail(
-      "Anonymous polls and popular votes are live only. Remove them before assigning.",
+      "Anonymous polls, popular votes and Closest wins are live only. Remove them before assigning.",
     );
   const key = randomUUID();
   // Answers are graded by their place, so mix once for everyone.

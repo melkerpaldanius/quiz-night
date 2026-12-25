@@ -311,13 +311,17 @@ test("a paired administrator cannot issue new pairing keys and unused keys expir
   t.mock.restoreAll();
 });
 
-for (const type of ["anonymous", "popular"])
-  test(`a quiz with a question of type ${type} cannot become an assignment`, async (t) => {
+for (const [type, patch] of [
+  ["anonymous", { correct: [] }],
+  ["popular", { correct: [] }],
+  ["number", { correct: "7", closest: true, options: [] }],
+] as const)
+  test(`a quiz with a question of type ${type} that needs a room cannot become an assignment`, async (t) => {
     const { post, data } = await fixture(t);
     await data("save", {
       quiz: {
         ...photoQuiz,
-        questions: [{ ...photoQuiz.questions[0], type, correct: [] }],
+        questions: [{ ...photoQuiz.questions[0], type, ...patch }],
       },
     });
     const response = await post("assign", { id: photoQuiz.id });

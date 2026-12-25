@@ -1,18 +1,29 @@
+import { isClosest, isComparable } from "./closest.ts";
 import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
 
-// Graded against an answer key as soon as a player answers.
-export function isScored(q: Question) {
+// The host knows the answer. Opinions have none.
+export function hasKey(q: Question) {
   return !["poll", "anonymous", "popular", "cloud", "rating"].includes(q.type);
 }
 
+// Decided by comparing everyone's answers, once voting has closed.
+export function isContest(q: Question) {
+  return q.type === "popular" || isClosest(q);
+}
+
+// Graded against an answer key as soon as a player answers.
+export function isScored(q: Question) {
+  return hasKey(q) && !isContest(q);
+}
+
 export function awardsPoints(q: Question) {
-  return isScored(q) || q.type === "popular";
+  return isScored(q) || isContest(q);
 }
 
 // Needs a room of players, so it cannot be answered alone.
 export function isLiveOnly(q: Question) {
-  return q.type === "anonymous" || q.type === "popular";
+  return q.type === "anonymous" || isContest(q);
 }
 
 export function breakdown(
@@ -78,7 +89,8 @@ export function valid(q: Question, a: unknown): a is Answer {
       a.length > (q.type === "cloud" ? 40 : 180)
     )
       return false;
-    return q.type !== "number" || validNumber(a);
+    if (q.type !== "number") return true;
+    return validNumber(a) && (!isClosest(q) || isComparable(a));
   }
   if (!Array.isArray(a) || !a.length || !a.every(Number.isInteger))
     return false;

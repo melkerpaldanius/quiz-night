@@ -37,6 +37,8 @@ const hint: Record<Kind, string> = {
   cloud: "Players submit a word or short phrase. No points.",
 };
 
+const closestHint = `Enter the right number. Whoever is nearest earns ${popularReward}, and equally near guesses all win.`;
+
 type Props = {
   initialPaste?: boolean;
   quiz: Quiz;
@@ -611,7 +613,7 @@ function QuestionPrompt({
         Add a picture beside the question or any answer. Click the photo button,
         drop an image on it or focus it and paste.
       </small>
-      <p>{hint[q.type]}</p>
+      <p>{q.closest ? closestHint : hint[q.type]}</p>
     </>
   );
 }
@@ -638,6 +640,18 @@ function Answers({ state }: { state: AnswerFields }) {
         >
           Add answer
         </button>
+      )}
+      {type === "number" && (
+        <select
+          aria-label="Who earns points"
+          value={q.closest ? "closest" : "exact"}
+          onChange={(e) =>
+            update({ closest: e.target.value === "closest" || undefined })
+          }
+        >
+          <option value="exact">Exact number</option>
+          <option value="closest">Closest wins</option>
+        </select>
       )}
       {typeof q.correct === "string" && (
         <input

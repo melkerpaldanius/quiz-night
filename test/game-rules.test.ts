@@ -428,3 +428,67 @@ test("a game keeps the order of the quiz unless the host asks to mix it", () => 
     });
   }
 });
+
+const steps = (patch: Partial<Question> = {}): Question => ({
+  type: "number",
+  prompt: "How many steps?",
+  options: [],
+  correct: "1665",
+  closest: true,
+  seconds: 20,
+  ...patch,
+});
+
+test("the closest guesses win when voting closes, and tell nothing before", async () => {
+  const game = party(room([item(), steps()]), "Ari", "Bo", "Cleo", "Dani");
+  await game.play([0], [0], [1], [0]);
+  const before = game.phones.map(({ screen }) => screen.state!.me!.score);
+  game.next();
+  const vote = (i: number, answer: string) =>
+    game.phones[i].send("vote", { index: 1, answer });
+  assert.deepEqual(vote(0, "1700"), { myCorrect: undefined });
+  assert.deepEqual(vote(1, "1630"), { myCorrect: undefined });
+  assert.equal(vote(2, "1e999999").error, "Invalid answer");
+  assert.deepEqual(vote(2, "1"), { myCorrect: undefined });
+  const again = game.device();
+  again.send("join", { pin: game.pin, token: game.phones[0].token });
+  game.next();
+  for (const { screen } of [game.host, again, ...game.phones])
+    for (const state of screen.log.filter(({ index }) => index === 1)) {
+      if (["spotlight", "results"].includes(state.phase)) continue;
+      assert.deepEqual(state.question!.correct, []);
+      assert.equal(state.myCorrect, undefined);
+      assert.equal(state.results, undefined);
+      // The rule itself is no secret.
+      assert.equal(state.question!.closest, true);
+    }
+  while (game.state().phase !== "results") await delay(1);
+  const gained = game.phones.map(
+    ({ screen }, i) => screen.state!.me!.score - before[i],
+  );
+  assert.deepEqual(gained, [1000, 1000, 0, 0]);
+  // Being near is not being right, so streaks stay as they were.
+  assert.deepEqual(
+    game.phones.map(({ screen }) => screen.state!.me!.streak),
+    [1, 1, 0, 1],
+  );
+  game.next();
+  const round = game.reports[0].rounds[1];
+  assert.deepEqual(round.question, steps());
+  assert.deepEqual(round.results, [
+    { answer: "1700", points: 1000, name: "Ari" },
+    { answer: "1630", points: 1000, name: "Bo" },
+    { answer: "1", points: 0, name: "Cleo" },
+  ]);
+});
+
+test("one guess wins alone, and no guesses give nobody points", async () => {
+  const game = party(room([steps(), steps()]), "Ari", "Bo");
+  await game.play("999999", undefined);
+  await game.play(undefined, undefined);
+  assert.deepEqual(
+    game.phones.map(({ screen }) => screen.state!.me!.score),
+    [1000, 0],
+  );
+  assert.deepEqual(game.state().results, []);
+});
