@@ -6,6 +6,9 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Turn on high contrast for live questions in a bright room.
+- Choose a local voice to read questions and answer choices aloud on the shared screen.
+- Hide a word on every screen and restore the whole word cloud with **Show all**.
 - Let the game move on by itself, so that the host can play too.
 - Play without a time limit. A question ends when everyone has answered, and every correct answer earns 1,000 points.
 - Accept up to ten other spellings of a typed answer.

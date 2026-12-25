@@ -26,6 +26,7 @@ import {
   wordCounts,
 } from "./scoring.ts";
 import "./live.css";
+import { Reader, useReader } from "./Reader.tsx";
 import { Picture } from "./Picture.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
@@ -33,6 +34,8 @@ import {
   Door,
   EndGame,
   FullScreen,
+  HighContrast,
+  useContrast,
   Pace,
   PauseGame,
   RemovableNames,
@@ -338,12 +341,37 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
     );
   return (
     <div className="live-cloud">
+      {host && s.hasHiddenWords && (
+        <button
+          disabled={!online}
+          onClick={() =>
+            session.request("moderate", { ...expected(s), word: null })
+          }
+        >
+          Show all
+        </button>
+      )}
       {wordCounts(results).map(([word, n]) => (
         <span
           key={word}
           style={{ fontSize: 1 + Math.min(n - 1, 8) * 0.16 + "em" }}
         >
-          {word} ×{n}
+          {host && q.type === "cloud" ? (
+            <button
+              className="secondary"
+              disabled={!online}
+              aria-label={`Hide ${word} ×${n}`}
+              onClick={() =>
+                session.request("moderate", { ...expected(s), word })
+              }
+            >
+              {word} ×{n}
+            </button>
+          ) : (
+            <>
+              {word} ×{n}
+            </>
+          )}
         </span>
       ))}
     </div>
@@ -530,9 +558,11 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     exit,
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
-  useMusic({ state, audio, muted, expired, online });
+  const reader = useReader(host, state, muted || expired || !online);
+  useMusic({ state, audio, muted: muted || reader.reading, expired, online });
   return {
     host,
+    contrast: useContrast(host),
     state,
     update,
     pin,
@@ -545,6 +575,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     busy,
     expired,
     setExpired,
+    reader,
     muted,
     mute,
     audio,
@@ -955,12 +986,31 @@ const isShow = ({ phase }: State) =>
 // The server refuses a button that was pressed on an outdated screen.
 const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
 
+function SoundControls({ session, s }: StageProps) {
+  const { reader, muted, mute } = session;
+  const voice = s.phase !== "finished" && reader.voice;
+  const sound = voice ? (s.music ? "music and voice" : "voice") : "music";
+  return (
+    <>
+      {s.phase !== "finished" && <Reader {...reader} />}
+      {(s.music || voice) && (
+        <button
+          className="secondary"
+          aria-label={(muted ? "Enable " : "Mute ") + sound}
+          onClick={() => mute(!muted)}
+        >
+          {muted ? <VolumeX /> : <Volume2 />}
+        </button>
+      )}
+    </>
+  );
+}
+
 function LiveHeader({ session, s }: StageProps) {
-  const { host, muted, mute, online, busy } = session;
+  const { host, online } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
     asking = s.phase === "question";
-  const revealing = isShow(s);
   return (
     <header className="row">
       <strong>
@@ -977,7 +1027,7 @@ function LiveHeader({ session, s }: StageProps) {
           {s.index + 1} / {s.total}
         </span>
       )}
-      {s.me && !revealing && !s.secret && (
+      {s.me && !isShow(s) && !s.secret && (
         <strong>
           {s.me.score.toLocaleString()} pts
           {!lobby && !asking && (
@@ -987,15 +1037,8 @@ function LiveHeader({ session, s }: StageProps) {
           )}
         </strong>
       )}
-      {host && s.music && (
-        <button
-          className="secondary"
-          aria-label={muted ? "Enable music" : "Mute music"}
-          onClick={() => mute(!muted)}
-        >
-          {muted ? <VolumeX /> : <Volume2 />}
-        </button>
-      )}
+      {host && <SoundControls session={session} s={s} />}
+      {host && <HighContrast {...session.contrast} />}
       {host && <FullScreen />}
       {host && !finished && (
         <EndGame
@@ -1254,6 +1297,7 @@ export function Live(props: Props) {
     <main
       className={"live " + (host ? "live-tv" : "live-phone")}
       data-phase={s.phase}
+      data-contrast={session.contrast.high || undefined}
       style={{ "--stage": s.theme } as React.CSSProperties}
     >
       <LiveHeader session={session} s={s} />

@@ -26,9 +26,11 @@ Free and open source, for macOS, Windows and Linux.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
+- **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
 - **Nothing but the quiz.** Go full screen with one button, from the lobby to the podium.
+- **Bright room?** Turn on high contrast for solid answer colors and thicker borders. Each phone follows its own contrast setting.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
 
 ### Memes, starring your friends
@@ -102,7 +104,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
-| **Word cloud** | Send a word or short phrase | None |
+| **Word cloud** | Send a word or short phrase. Hosts can hide words | None |
 
 Faster correct answers earn more points in a live game, unless the quiz gives the same points to everyone. Practice and assignments give 1,000 points per correct answer. A **Golden question** counts twice everywhere. See [what players see](docs/guide.md#what-players-see) for the details.
 

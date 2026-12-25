@@ -50,6 +50,7 @@ export type Rank = {
   streak?: number;
 };
 export type Result = {
+  hidden?: boolean;
   answer: Answer;
   name?: string;
   points: number;
@@ -97,6 +98,7 @@ export type State = {
   problem?: string;
   // Answers that a host has approved since the results came up. Hosts only.
   approved?: string[];
+  hasHiddenWords?: boolean;
   results?: Result[];
   participants?: number;
   voted?: boolean;

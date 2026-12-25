@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Maximize, Minimize, Pause, Play, Plus, X } from "lucide-react";
+import {
+  Contrast,
+  Check,
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  Plus,
+  X,
+} from "lucide-react";
 import { typedAnswers } from "./award.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
 import type { Rank, Result } from "./types.ts";
@@ -257,5 +266,51 @@ export function PauseGame({
       <Icon size={18} aria-hidden />
       {paused ? "Continue" : "Pause"}
     </SteadyButton>
+  );
+}
+
+const contrastKey = "host-high-contrast";
+
+export function useContrast(host: boolean) {
+  const [media] = useState(() => matchMedia("(prefers-contrast: more)"));
+  const [automatic, setAutomatic] = useState(media.matches);
+  const [override, setOverride] = useState(() => {
+    try {
+      const value = localStorage.getItem(contrastKey);
+      if (value === "true" || value === "false") return value === "true";
+    } catch {
+      // Storage may be blocked. Fall back to the device preference.
+    }
+  });
+  useEffect(() => {
+    const changed = () => setAutomatic(media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, [media]);
+  const high = host ? (override ?? automatic) : automatic;
+  function toggle() {
+    const next = high === automatic ? !high : undefined;
+    setOverride(next);
+    try {
+      if (next === undefined) localStorage.removeItem(contrastKey);
+      else localStorage.setItem(contrastKey, String(next));
+    } catch {
+      // Keep the choice for this game.
+    }
+  }
+  return { high, toggle };
+}
+
+export function HighContrast({ high, toggle }: ReturnType<typeof useContrast>) {
+  return (
+    <button
+      className="secondary contrast"
+      aria-label="High contrast"
+      title="High contrast"
+      aria-pressed={high}
+      onClick={toggle}
+    >
+      <Contrast />
+    </button>
   );
 }

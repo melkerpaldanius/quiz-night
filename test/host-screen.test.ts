@@ -95,7 +95,9 @@ test("an approved answer can be taken back, and nothing is offered without wrong
   cloud.question.type = "cloud";
   await show(cloud);
   await p.getByText("sunny ×1").waitFor();
-  assert.equal(await chip.count(), 0);
+  assert.equal(await chip.getAttribute("aria-label"), "Hide sunny ×1");
+  assert.equal(await chip.getAttribute("aria-pressed"), null);
+  assert.equal(await hint.count(), 0);
   await show(
     { ...typedRound(["Bethoven"]), me: { name: "Player 0", score: 0 } },
     false,
@@ -391,4 +393,104 @@ test("the results under a meme can be used while it plays", async (t) => {
   assert.equal(blocked, false);
   await p.locator(".live-cloud button").click();
   assert.deepEqual(await sent(), ["approve"]);
+});
+
+test("high contrast keeps questions and answers legible on light and dark themes", async (t) => {
+  const { p, show } = await hostScreen(t);
+  const toggle = p.getByRole("button", { name: "High contrast" });
+  for (const theme of ["#ffffff", "#000000"]) {
+    await show("question", { theme });
+    assert.equal(await toggle.count(), 1);
+    for (const high of [false, true]) {
+      assert.equal(await toggle.getAttribute("aria-pressed"), String(high));
+      const rows = await p.evaluate(() => {
+        // Composite the translucent tiles over the actual themed backdrop.
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        return Array.from(
+          document.querySelectorAll(".live-prompt h1,.vote-tile,.vote-tile b"),
+          (el) => {
+            const { color, backgroundColor, borderWidth } =
+              getComputedStyle(el);
+            const parents: Element[] = [];
+            for (let node: Element | null = el; node; node = node.parentElement)
+              parents.unshift(node);
+            for (const node of parents) {
+              ctx.fillStyle = getComputedStyle(node).backgroundColor;
+              ctx.fillRect(0, 0, 1, 1);
+            }
+            return {
+              color,
+              background: ctx.getImageData(0, 0, 1, 1).data.join(","),
+              backgroundColor,
+              borderWidth,
+              tile: el.matches(".vote-tile"),
+            };
+          },
+        );
+      });
+      assert.equal(rows.length, 9);
+      for (const row of rows)
+        assert.ok(
+          contrast(row.color, row.background) >= (high ? 7 : 4.5),
+          JSON.stringify(row),
+        );
+      const tiles = rows.filter((row) => row.tile);
+      if (high) {
+        assert.equal(new Set(tiles.map((row) => row.background)).size, 4);
+        for (const row of tiles) {
+          assert.match(row.backgroundColor, /^rgb\(/);
+          assert.ok(parseFloat(row.borderWidth) >= 3);
+        }
+      }
+      await toggle.click();
+    }
+  }
+});
+
+test("contrast follows the device, with a remembered override on the host alone", async (t) => {
+  const { p, show } = await hostScreen(t);
+  const toggle = p.getByRole("button", { name: "High contrast" });
+  await show("lobby");
+  await toggle.click();
+  await p.evaluate("window.show('single')");
+  await show("question");
+  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+  await p.setViewportSize({ width: 360, height: 640 });
+  await show("question", { me: { name: "Flo", score: 0 } }, false);
+  assert.equal(await toggle.count(), 0);
+  const width = () =>
+    p
+      .locator(".vote-tile")
+      .first()
+      .evaluate((el) => parseFloat(getComputedStyle(el).borderWidth));
+  assert.equal(await width(), 1);
+  await p.emulateMedia({ contrast: "more" });
+  await p.waitForFunction(
+    () =>
+      parseFloat(
+        getComputedStyle(document.querySelector(".vote-tile")!).borderWidth,
+      ) >= 3,
+  );
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
+  await p.evaluate("window.show('single');localStorage.clear()");
+  await show("question");
+  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+  await toggle.click();
+  assert.equal(await width(), 1);
+});
+
+test("the host can adjust contrast even if storage is blocked", async (t) => {
+  const { p, show } = await hostScreen(t);
+  await p.evaluate(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+  });
+  await show("lobby");
+  const button = p.getByRole("button", { name: "High contrast" });
+  await button.click();
+  await show("question");
+  assert.equal(await button.getAttribute("aria-pressed"), "true");
 });
