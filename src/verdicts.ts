@@ -59,6 +59,15 @@ export function voteRule(q: Question) {
     };
 }
 
+// What players should know before the first question.
+export function lobbyRules({ samePoints }: State) {
+  return [
+    samePoints
+      ? "Same points for everyone. No need to rush."
+      : "Faster answers earn more points.",
+  ];
+}
+
 const distance = (off: string) => (off === "0" ? "Spot on!" : off + " off");
 
 // Who was nearest, and by how much.

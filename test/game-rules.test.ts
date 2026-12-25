@@ -492,3 +492,35 @@ test("one guess wins alone, and no guesses give nobody points", async () => {
   );
   assert.deepEqual(game.state().results, []);
 });
+
+test("with the same points for everyone, time decides nothing and is not kept", async (t) => {
+  const start = Date.now();
+  for (const [samePoints, early, late] of [
+    [true, 1000, 1000],
+    [undefined, 1000, 500],
+  ] as const) {
+    let now = start;
+    t.mock.method(Date, "now", () => now);
+    const game = party(room([item()], { quiz: { samePoints } }), "Ari", "Bo");
+    assert.equal(!!game.state().samePoints, !!samePoints);
+    game.next();
+    const vote = { index: 0, answer: [0] };
+    assert.equal(game.phones[0].send("vote", vote).myCorrect, true);
+    now += 20 * 1000 - 1;
+    assert.equal(game.phones[1].send("vote", vote).myCorrect, true);
+    game.next();
+    while (game.state().phase !== "results") await delay(1);
+    const results = game.state().results!;
+    assert.deepEqual(
+      results.map(({ points }) => points),
+      [early, late],
+    );
+    assert.deepEqual(
+      results.map(({ elapsedMs }) => elapsedMs),
+      samePoints ? [undefined, undefined] : [0, 19999],
+    );
+    // Streaks do not depend on speed.
+    assert.equal(game.phones[1].screen.state!.me!.streak, 1);
+    t.mock.restoreAll();
+  }
+});

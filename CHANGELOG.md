@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 - Accept up to ten other spellings of a typed answer.
 - Let the closest guess win a number question.
+- Choose the same points for everyone, instead of more for faster answers.
 - End the evening after any question with a podium and a saved report.
 - Remove a player from the lobby.
 - Stop new players from joining, before or during a game.

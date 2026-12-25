@@ -243,7 +243,7 @@ function QuizTools({
       !confirm("Replace this draft with the imported quiz?")
     )
       return;
-    edit({ ...incoming, id: draft.id });
+    edit({ ...noSettings, ...incoming, id: draft.id });
     setPanel(null);
     setIndex(0);
     setPaste("");
@@ -307,6 +307,7 @@ function QuizToolbar({
         />{" "}
         Music
       </label>
+      <GameSettings state={state} />
       <ToolButtons state={state} />
       <button className="secondary" onClick={() => file.current?.click()}>
         Import quiz
@@ -326,6 +327,25 @@ function QuizToolbar({
     </div>
   );
 }
+
+function GameSettings({ state }: { state: Pick<Draft, "draft" | "edit"> }) {
+  const { draft, edit } = state;
+  return (
+    <select
+      aria-label="Points"
+      value={draft.samePoints ? "same" : "speed"}
+      onChange={(e) =>
+        edit({ samePoints: e.target.value === "same" || undefined })
+      }
+    >
+      <option value="speed">Faster answers earn more</option>
+      <option value="same">Same points for everyone</option>
+    </select>
+  );
+}
+
+// An imported quiz brings its own settings, also when it has none.
+const noSettings = { samePoints: undefined };
 
 function ToolButtons({
   state,

@@ -21,7 +21,7 @@ Free and open source, for macOS, Windows and Linux.
 ![First, second and third place on the host and phone podiums](docs/screens/podium.png)
 
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
-- **Points for speed.** Faster answers earn more. Streaks, speed awards and places gained are celebrated.
+- **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
@@ -90,7 +90,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Rating** | Give 1 to 5 | None |
 | **Word cloud** | Send a word or short phrase | None |
 
-Faster correct answers earn more points in a live game. Practice and assignments give 1,000 points per correct answer. See [what players see](docs/guide.md#what-players-see) for the details.
+Faster correct answers earn more points in a live game, unless the quiz gives the same points to everyone. Practice and assignments give 1,000 points per correct answer. See [what players see](docs/guide.md#what-players-see) for the details.
 
 ## Run from source
 

@@ -35,6 +35,8 @@ export type Quiz = {
   title: string;
   theme: string;
   music: boolean;
+  // Every correct answer earns the same, however fast it was.
+  samePoints?: boolean;
   questions: Question[];
 };
 export type Rank = {
@@ -61,6 +63,7 @@ export type State = {
   title: string;
   theme: string;
   music: boolean;
+  samePoints?: boolean;
   phase:
     | "lobby"
     | "loading"
