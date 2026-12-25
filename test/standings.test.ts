@@ -35,7 +35,6 @@ test("spreadsheet formula prefixes are treated as text even after whitespace", (
     "-3",
     "@name",
     "  =1",
-    "\t=2",
     "\rtext",
     "\ntext",
     "＋2",
@@ -47,6 +46,26 @@ test("spreadsheet formula prefixes are treated as text even after whitespace", (
       name,
     );
   }
+});
+
+// Excel splits at semicolons in Swedish, Finnish and German, and does not see
+// that the quotes belong to a cell which began after a comma.
+test("a formula cannot hide behind another separator", () => {
+  const cell = (name: string) =>
+    standingsCsv([{ name, score: 0 }]).slice(header.length + 3, -5);
+  for (const [name, safe] of [
+    ["a;=1+1;", "a;'=1+1;"],
+    ["a; +1", "a;' +1"],
+    ["a\t@SUM(1)", "a\t'@SUM(1)"],
+    ["a\n-1", "a\n'-1"],
+    ["\t=2", "'\t'=2"],
+    ["a;＝1;=2", "a;'＝1;'=2"],
+    // Nothing to calculate here.
+    ["Bo ;-)", "Bo ;-)"],
+    ["a;b = c", "a;b = c"],
+    ["5-3", "5-3"],
+  ])
+    assert.equal(cell(name), safe);
 });
 
 const answersHeader = "\uFEFFQuestion,Player,Answer,Points,Seconds\r\n";

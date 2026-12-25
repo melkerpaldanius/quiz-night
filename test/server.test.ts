@@ -52,7 +52,14 @@ test("host pairing, assignment isolation, conflict protection and restart", asyn
   const { versions } = await (await api("library", {}, token)).json();
   const payload = { quiz, version: versions[quiz.id] };
   assert.equal((await api("save", payload, token)).status, 200);
-  assert.equal((await api("save", payload, token)).status, 409);
+  // The reply can get lost on the Wi-Fi, so the same save again is no conflict.
+  const saved = await (await api("save", payload, token)).json();
+  assert.equal(saved.id, quiz.id);
+  const other = { ...payload, quiz: { ...quiz, title: "Changed as well" } };
+  assert.equal((await api("save", other, token)).status, 409);
+  assert.equal((await api("delete", { ...payload, id: quiz.id })).status, 403);
+  const old = { id: quiz.id, version: payload.version };
+  assert.equal((await api("delete", old, token)).status, 409);
   const { id } = await (await api("assign", { id: quiz.id }, token)).json();
   const assigned = await (await api("task", { id })).json();
   assert.deepEqual(assigned.questions[0].correct, []);
@@ -674,6 +681,69 @@ test("save confirmation includes its persisted version and single assignments ha
     id: (await data("library")).reports[0].id,
   });
   assert.equal(report.rounds[0].participants, 1);
+});
+
+test("deleting a quiz again after a lost reply is no conflict", async (t) => {
+  const app = await launch(mkdtempSync(tmpdir() + "/quiz-gone-"), 0);
+  t.after(() => app.close());
+  const post = (action: string, body: object = {}) =>
+    fetch(app.url + "/api/" + action, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer " + app.secret,
+      },
+      body: JSON.stringify(body),
+    });
+  const { quizzes, versions } = await (await post("library")).json();
+  const [{ id }] = quizzes;
+  const gone = { id, version: versions[id] };
+  for (let i = 0; i < 2; i++)
+    assert.equal((await post("delete", gone)).status, 200);
+  const left = (await (await post("library")).json()).quizzes;
+  assert.equal(left.length, quizzes.length - 1);
+  // Someone who still edits it has to hear that it is gone.
+  const edit = {
+    quiz: { ...quizzes[0], title: "Late" },
+    version: gone.version,
+  };
+  assert.equal((await post("save", edit)).status, 409);
+});
+
+test("a damaged report or assignment leaves the rest of the library usable", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/quiz-damaged-");
+  const app = await launch(dir, 0);
+  t.after(() => app.close());
+  const post = async (action: string, body: object = {}) => {
+    const response = await fetch(app.url + "/api/" + action, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer " + app.secret,
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 200, action);
+    return response.json();
+  };
+  const [quiz] = starters;
+  const answers = quiz.questions.map((q) => q.correct);
+  const { id } = await post("assign", { id: quiz.id });
+  for (const name of ["Ari", "Bo"]) await post("submit", { id, name, answers });
+  await post("assign", { id: quiz.id });
+  const db = new DatabaseSync(dir + "/sessions.sqlite");
+  db.exec("UPDATE reports SET body=substr(body,1,200) WHERE rowid=1");
+  db.exec("UPDATE tasks SET body=substr(body,1,200) WHERE rowid=2");
+  db.close();
+  const library = await post("library");
+  assert.equal(library.quizzes.length, starters.length);
+  assert.deepEqual(
+    library.reports.map((r: { ranks: { name: string }[] }) => r.ranks[0].name),
+    ["Bo"],
+  );
+  assert.equal(library.tasks.length, 1);
+  assert.match(library.warnings.join("\n"), /Report 1 is damaged/);
+  assert.match(library.warnings.join("\n"), /assignment is damaged/);
 });
 
 test("a new quiz creation ID survives retries, conflicts and restart", async (t) => {
