@@ -294,7 +294,10 @@ test("phone worksheet matches the scoring rules for every group size from one th
     JSON.parse(readFileSync(join(phoneDir, "Phone check.json"), "utf8")),
   );
   const page = await browser.newPage();
-  await page.goto(pathToFileURL(join(phoneDir, "Run the check.html")).href);
+  const worksheet = join(phoneDir, "Run the check.html");
+  if (process.env.QUIZ_TEST_LOOPBACK === "1")
+    await page.setContent(readFileSync(worksheet, "utf8"));
+  else await page.goto(pathToFileURL(worksheet).href);
   const actual = await page.evaluate(() => {
     const sizes = [];
     const field = document.querySelector<HTMLInputElement>("#count")!;
