@@ -640,3 +640,33 @@ test("save confirmation includes its persisted version and single assignments ha
   });
   assert.equal(report.rounds[0].participants, 1);
 });
+
+test("a new quiz creation ID survives retries, conflicts and restart", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-create-"));
+  let app = await launch(dir, 0);
+  t.after(() => app.close());
+  const create = (creationId: string, title = "New copy") =>
+    fetch(app.url + "/api/save", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer " + app.secret,
+      },
+      body: JSON.stringify({
+        quiz: { ...starters[0], id: "", title },
+        creationId,
+      }),
+    });
+  const key = "1".repeat(32);
+  const [first, second] = await Promise.all([create(key), create(key)]);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  const saved = await first.json();
+  assert.deepEqual(await second.json(), saved);
+  await app.close();
+  app = await launch(dir, 0);
+  assert.deepEqual(await (await create(key)).json(), saved);
+  assert.equal((await create(key, "Changed")).status, 409);
+  assert.equal((await create("")).status, 400);
+  assert.notEqual((await (await create("2".repeat(32))).json()).id, saved.id);
+});
