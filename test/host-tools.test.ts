@@ -102,3 +102,67 @@ test("a host closes the door and opens it again without disturbing the phones", 
   await bo.locator("button.vote-tile").first().waitFor();
   await page.getByText("0 / 2 answered").waitFor();
 });
+
+test("a host starts a mixed game, and the choice is off for the next quiz", async (t) => {
+  const questions = Array.from({ length: 30 }, (_, i) =>
+    question({ prompt: "Question " + i }),
+  );
+  const { open } = await evening(
+    t,
+    browser,
+    draft({ questions }),
+    draft({ id: "b", title: "Other" }),
+  );
+  const page = await open("/", 1280);
+  const started: object[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      const [, sent] = String(payload).match(/\["start",(\{.*?\})\]/) ?? [];
+      if (sent) started.push(JSON.parse(sent));
+    }),
+  );
+  await page.reload();
+  const pick = (title: string) =>
+    page.locator(".pack").filter({ hasText: title }).click();
+  const mix = page.getByLabel("Mix the questions and answers");
+  await pick("Draft");
+  assert.equal(await mix.isChecked(), false);
+  await mix.check();
+  await pick("Other");
+  assert.equal(await mix.isChecked(), false);
+  page.on("dialog", (dialog) => dialog.accept());
+  for (const mixed of [true, false]) {
+    await pick("Draft");
+    await mix.setChecked(mixed);
+    await click(page, "Start game");
+    await page.getByText("0 joined").waitFor();
+    await click(page, "End game");
+    await page.getByRole("heading", { name: "My quizzes" }).waitFor();
+  }
+  assert.deepEqual(started, [
+    { id: "a", mix: true },
+    { id: "a", mix: false },
+  ]);
+});
+
+test("practice mixes an ordering question, and flashcards show the right order", async (t) => {
+  const texts = ["One", "Two", "Three", "Four"];
+  const options = texts.map((text) => ({ text }));
+  const ordering = question({ type: "order", options, correct: [0, 1, 2, 3] });
+  const { open } = await evening(t, browser, draft({ questions: [ordering] }));
+  const page = await open();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Practice");
+  const tiles = page.locator(".vote-tile span");
+  const shown = await tiles.allInnerTexts();
+  assert.notDeepEqual(shown, texts);
+  for (const text of texts)
+    await page.locator(".vote-tile").filter({ hasText: text }).click();
+  await click(page, "Submit");
+  await page.getByText("+1000 pts").waitFor();
+  await page.getByText("One → Two → Three → Four").waitFor();
+  await click(page, "Library");
+  await click(page, "Flashcards");
+  await click(page, "Show answer");
+  await page.getByText("One → Two → Three → Four").waitFor();
+});

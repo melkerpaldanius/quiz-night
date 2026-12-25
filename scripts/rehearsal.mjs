@@ -44,7 +44,7 @@ export const rounds = [
     "Smallest to largest",
     ["10", "1", "5"],
     [1, 2, 0],
-    "BCA BCA CBA ABC BAC CAB ACB ABC",
+    "1,5,10 1,5,10 5,1,10 10,1,5 1,10,5 5,10,1 10,5,1 10,1,5",
     2,
   ],
   [
@@ -130,6 +130,15 @@ export const rounds = [
   steps: steps.split(" "),
   right,
 }));
+
+// The places of the buttons that a cell of the worksheet stands for. Letters
+// name a button by its place. Every game mixes the answers of an ordering
+// question, so its cells name the answers instead.
+export function picks({ type, options }, step) {
+  if (type !== "order") return Array.from(step, (c) => "ABCD".indexOf(c));
+  const shown = options.map(({ text }) => text);
+  return step.split(",").map((text) => shown.indexOf(text));
+}
 
 // Whether players hear that an answer was right or wrong. The winners of a
 // popular vote earn points, but its summary counts votes like a poll.

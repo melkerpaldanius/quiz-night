@@ -358,6 +358,8 @@ test("phone worksheet matches the scoring rules for every group size from one th
   const { chromium } = await import("playwright");
   const { pathToFileURL } = await import("node:url");
   const { points } = await import("../src/scoring.ts");
+  // @ts-expect-error A plain script without types.
+  const { picks } = await import("../scripts/rehearsal.mjs");
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(() => browser.close());
   const phoneDir = resolve("release", "Quiz Night", "Phone test");
@@ -392,7 +394,7 @@ test("phone worksheet matches the scoring rules for every group size from one th
           q.type === "rating"
             ? [Number(code)]
             : q.options.length
-              ? Array.from(code, (c) => "ABCD".indexOf(c))
+              ? picks(q, code)
               : code;
         if (points(q, answer, 1) > 0) right++;
       }

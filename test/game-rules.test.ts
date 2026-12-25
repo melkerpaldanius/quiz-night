@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
+import { answerText } from "../src/answers.ts";
+import { awardsPoints, isScored } from "../src/scoring.ts";
 import type { Question, State } from "../src/types.ts";
 import { item } from "./question.ts";
-import { position, room } from "./room.ts";
+import { party, position, room } from "./room.ts";
 
 // One host and a phone per vote. A missing vote is a player who skips.
 function popularRoom(choices: (number | undefined)[], questions: Question[]) {
@@ -307,4 +309,122 @@ test("no accepted spelling reaches a phone before the reveal, also after a recon
       ["Oslo", false],
     ],
   );
+});
+
+const ordering = (): Question => ({
+  type: "order",
+  prompt: "Smallest to largest",
+  options: ["1", "5", "10", "20"].map((text) => ({ text })),
+  correct: [0, 1, 2, 3],
+  seconds: 20,
+});
+const shown = (q?: Question) => q!.options.map(({ text }) => text);
+
+test("an ordering question is mixed once for the room, and the right order still scores", async () => {
+  for (let game = 0; game < 10; game++) {
+    const { device, host, pin, phones, state, next, reports } = party(
+      room([ordering()]),
+      "Ari",
+      "Bo",
+    );
+    next();
+    const order = shown(state().question);
+    assert.notDeepEqual(order, ["1", "5", "10", "20"]);
+    const again = device();
+    again.send("join", { pin, token: phones[1].token });
+    for (const { screen } of [host, again, ...phones]) {
+      assert.deepEqual(shown(screen.state!.question), order);
+      assert.deepEqual(screen.state!.question!.correct, []);
+    }
+    const right = ["1", "5", "10", "20"].map((text) => order.indexOf(text));
+    const top = [0, 1, 2, 3];
+    const vote = { index: 0, answer: right };
+    assert.equal(phones[0].send("vote", vote).myCorrect, true);
+    const tapped = again.send("vote", { index: 0, answer: top });
+    assert.equal(tapped.myCorrect, false);
+    next();
+    while (state().phase !== "results") await delay(1);
+    next();
+    const [{ question, results }] = reports[0].rounds;
+    assert.equal(answerText(question, question.correct), "1 → 5 → 10 → 20");
+    assert.equal(answerText(question, results[0].answer), "1 → 5 → 10 → 20");
+    assert.ok(results[0].points > 0 && !results[1].points);
+  }
+});
+
+test("a mixed quiz plays to the end with every right answer still right", async () => {
+  const questions: Question[] = [
+    ordering(),
+    ...["single", "multi", "picture", "boolean"].map((type, i) => ({
+      ...item(
+        i === 3 ? 2 : 4,
+        type as Question["type"],
+        i === 1 ? [1, 3] : [1],
+      ),
+      prompt: type,
+    })),
+    { ...item(4, "popular", []), prompt: "popular" },
+    { ...item(4, "poll", []), prompt: "poll" },
+    { ...item(0, "text", "Blue"), prompt: "text" },
+  ];
+  const before = structuredClone(questions);
+  const orders = new Set<string>();
+  for (let game = 0; game < 12; game++) {
+    const { device, reports } = room(questions);
+    const host = device(true);
+    const { pin } = host.send("start", { id: "rules", mix: true });
+    const phone = device();
+    phone.send("join", { pin, name: "Ari" });
+    const next = () =>
+      host.send("next", { pin, ...position(host.screen.state!) });
+    for (let index = 0; index < questions.length; index++) {
+      next();
+      const asked = phone.screen.state!.question!;
+      const saved = questions.find(({ prompt }) => prompt === asked.prompt)!;
+      // Answers by their words, as a player who knows the quiz would.
+      const answer =
+        typeof saved.correct === "string"
+          ? saved.correct
+          : (saved.correct.length ? saved.correct : [2]).map((i) =>
+              shown(asked).indexOf(saved.options[i].text),
+            );
+      const { error } = phone.send("vote", { index, answer });
+      assert.equal(error, undefined);
+      next();
+      while (host.screen.state!.phase !== "results") await delay(1);
+    }
+    next();
+    const { rounds, ranks } = reports[0];
+    orders.add(rounds.map(({ question }) => question.prompt).join());
+    for (const { question, results } of rounds) {
+      const saved = questions.find(({ prompt }) => prompt === question.prompt)!;
+      if (awardsPoints(saved)) assert.ok(results[0].points, question.prompt);
+      if (isScored(saved))
+        assert.equal(
+          answerText(question, results[0].answer).split(" + ").sort().join(),
+          answerText(saved, saved.correct).split(" + ").sort().join(),
+        );
+      if (saved.type === "boolean")
+        assert.deepEqual(question.options, saved.options);
+    }
+    assert.ok(ranks[0].score > 0);
+  }
+  assert.ok(orders.size > 6, "the questions change places");
+  assert.deepEqual(questions, before, "the saved quiz is never changed");
+});
+
+test("a game keeps the order of the quiz unless the host asks to mix it", () => {
+  const prompts = Array.from({ length: 12 }, (_, i) => "Question " + i);
+  const questions = prompts.map((prompt) => ({ ...item(4), prompt }));
+  for (const mix of [undefined, false, "yes", 1]) {
+    const { device } = room(questions);
+    const host = device(true);
+    const { pin } = host.send("start", { id: "rules", mix });
+    device().send("join", { pin, name: "Ari" });
+    host.send("next", { pin, ...position(host.screen.state!) });
+    assert.deepEqual(host.screen.state!.question, {
+      ...questions[0],
+      correct: [],
+    });
+  }
 });

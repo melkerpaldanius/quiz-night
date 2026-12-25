@@ -4,6 +4,7 @@ import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { withoutAnswer } from "./answers.ts";
 import { withoutMeme } from "./meme.ts";
+import { mixOrderings, mixQuiz } from "./mix.ts";
 import { favorites, popularScore } from "./popular.ts";
 import { awardsPoints, valid, points, place, isScored } from "./scoring.ts";
 import { readAs } from "./text.ts";
@@ -314,7 +315,7 @@ function close(room: Room) {
   room.current = undefined;
 }
 
-function start(room: Room, socket: Socket, { id }: Message): Reply {
+function start(room: Room, socket: Socket, { id, mix }: Message): Reply {
   const game = room.current;
   if (!socket.data.host) return { error: "Host only" };
   if (game && game.phase !== "finished")
@@ -334,7 +335,9 @@ function start(room: Room, socket: Socket, { id }: Message): Reply {
   close(room);
   const pin = String(randomInt(100000, 1000000));
   room.current = {
-    quiz,
+    // One mixed copy lasts the whole game, so that a phone that comes back, the
+    // reveal and the report all agree. The saved quiz is never changed.
+    quiz: mix === true ? mixQuiz(quiz) : mixOrderings(quiz),
     pin,
     index: 0,
     phase: "lobby",

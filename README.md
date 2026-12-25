@@ -24,6 +24,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Points for speed.** Faster answers earn more. Streaks, speed awards and places gained are celebrated.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
+- **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
 
 ### Memes, starring your friends
@@ -80,7 +81,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Picture choice** | Pick the correct photo | 500–1,000 |
 | **Text** | Type the answer. Capitals do not matter, and you decide which other spellings count | 500–1,000 |
 | **Number** | Type the exact number | 500–1,000 |
-| **Ordering** | Put the answers in the right order | 500–1,000 |
+| **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |

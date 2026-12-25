@@ -20,6 +20,7 @@ import { loadPlayers } from "./load-players.mjs";
 import {
   isGraded,
   memeQuote,
+  picks,
   rounds as groups,
   rehearsal,
 } from "../scripts/rehearsal.mjs";
@@ -168,11 +169,14 @@ async function vote(page, q, step) {
   if (!q.options.length && q.type !== "rating") {
     await page.getByLabel("Your answer").fill(step);
   } else {
-    for (const letter of step)
-      await page
-        .locator(".vote-tile")
-        .nth(q.type === "rating" ? Number(letter) - 1 : "ABCD".indexOf(letter))
-        .tap();
+    const tiles = page.locator(".vote-tile");
+    const texts = await tiles.locator("> span").allInnerTexts();
+    const options = texts.map((text) => ({ text }));
+    const places =
+      q.type === "rating"
+        ? [Number(step) - 1]
+        : picks({ type: q.type, options }, step);
+    for (const place of places) await tiles.nth(place).tap();
   }
   if (["multi", "order", "cloud", "text", "number"].includes(q.type))
     await click(page, "Submit");

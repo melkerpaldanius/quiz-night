@@ -10,6 +10,11 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - End the evening after any question with a podium and a saved report.
 - Remove a player from the lobby.
 - Stop new players from joining, before or during a game.
+- Play a quiz again with the questions and answers in a new order.
+
+### Changed
+
+- The answers of an ordering question are mixed for the players. Tapping from top to bottom no longer gives full points.
 
 ## 1.1.0 - 2026-12-25
 

@@ -823,3 +823,41 @@ test("an open assignment holds no accepted spelling, and any of them earns full 
   assert.equal(round.question.correct, "Stockholm");
   assert.equal(round.results[0].answer, "tukholma");
 });
+
+test("an assignment mixes an ordering question once, and the right order scores", async (t) => {
+  const { data } = await fixture(t);
+  const texts = ["1", "5", "10", "20"];
+  const question = {
+    type: "order",
+    prompt: "Smallest to largest",
+    options: texts.map((text) => ({ text })),
+    correct: [0, 1, 2, 3],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, id: "ordering", questions: [question] };
+  await data("save", { quiz });
+  for (let i = 0; i < 10; i++) {
+    const { id } = await data("assign", { id: quiz.id });
+    const task = async () => (await data("task", { id })).questions[0];
+    const { options, correct } = await task();
+    const shown = options.map(({ text }: { text: string }) => text);
+    assert.notDeepEqual(shown, texts);
+    assert.deepEqual(correct, []);
+    assert.deepEqual((await task()).options, options, "the same for everyone");
+    const right = texts.map((text) => shown.indexOf(text));
+    const submit = (name: string, answer: number[]) =>
+      data("submit", { id, name, answers: [answer] });
+    assert.equal((await submit("Ari", right)).score, 1000);
+    assert.equal((await submit("Bo", [0, 1, 2, 3])).score, 0);
+  }
+  const { quizzes, reports } = await data("library");
+  assert.deepEqual(
+    quizzes.find((q: { id: string }) => q.id === quiz.id).questions[0],
+    question,
+  );
+  const [round] = (await data("report", { id: reports.at(-1).id })).rounds;
+  const key = round.question.correct.map(
+    (i: number) => round.question.options[i].text,
+  );
+  assert.deepEqual(key, texts);
+});
