@@ -209,7 +209,7 @@ function PhoneVerdict({
         ) : null}
       </div>
       <PersonalBadges me={me} mine={mine} streaks={isScored(q)} />
-      {s.ranks.length > 1 && (
+      {s.ranks.length > 1 && !s.secret && (
         <p className="place-caption">
           #{place(s.ranks, me.score)} of {s.ranks.length}
         </p>

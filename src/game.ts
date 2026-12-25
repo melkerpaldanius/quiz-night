@@ -15,6 +15,7 @@ import {
   valid,
   worth,
 } from "./scoring.ts";
+import { forPlayer, namesOnly } from "./secrecy.ts";
 import { readAs } from "./text.ts";
 
 type Player = {
@@ -56,6 +57,15 @@ function ranks(g: Session) {
     .sort((a, b) => b.score - a.score);
 }
 
+const isSecret = (g: Session) => !!g.quiz.secret && g.phase !== "finished";
+
+// The ranks as every screen may see them now.
+function shownRanks(g: Session) {
+  return isSecret(g)
+    ? namesOnly([...g.players.values()].map((p) => p.rank))
+    : ranks(g);
+}
+
 function voteStatus(g: Session, player?: Player | null) {
   const vote = player?.vote;
   const privateAnswer =
@@ -91,7 +101,8 @@ function publish(g: Session, only?: Socket) {
     deadline,
     serverTime: Date.now(),
     total: questions.length,
-    ranks: ranks(g),
+    ranks: shownRanks(g),
+    secret: isSecret(g) || undefined,
     count: [...g.players.values()].filter((p) => p.vote).length,
     closed: g.closed,
   };
@@ -101,7 +112,8 @@ function publish(g: Session, only?: Socket) {
   }
   if ((phase === "question" || phase === "locked") && g.displayed)
     state.question = withoutAnswer(g.displayed);
-  if (phase === "results") state.previousOrder = g.previousOrder;
+  if (phase === "results" && !state.secret)
+    state.previousOrder = g.previousOrder;
   if (phase === "locked") state.participants = g.rounds[index].participants;
   if (phase === "results" || phase === "spotlight") {
     state.question = g.displayed;
@@ -114,7 +126,11 @@ function publish(g: Session, only?: Socket) {
     socket.emit(
       "state",
       player
-        ? { ...state, question, me: player.rank, ...voteStatus(g, player) }
+        ? {
+            ...forPlayer(state, player.rank, player.vote),
+            question,
+            ...voteStatus(g, player),
+          }
         : state,
     );
   }
@@ -128,7 +144,7 @@ function queueUpdate(g: Session, rosterChanged = false) {
   g.update ??= setTimeout(() => {
     if (g.phase === "lobby") return publish(g);
     const count = [...g.players.values()].filter((p) => p.vote).length;
-    const changed = g.rosterChanged ? { ranks: ranks(g) } : {};
+    const changed = g.rosterChanged ? { ranks: shownRanks(g) } : {};
     for (const [socket, player] of g.viewers)
       socket.emit("progress", {
         count,

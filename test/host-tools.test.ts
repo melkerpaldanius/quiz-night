@@ -199,3 +199,44 @@ test("a golden question with a photo is announced, then asked with its pictures"
   await alone.locator(".vote-tile").first().click();
   await alone.getByText("+2000 pts").waitFor();
 });
+
+test("secret standings show each round's points but no total or place until the podium", async (t) => {
+  const quiz = draft({
+    secret: true,
+    samePoints: true,
+    questions: [question(), question()],
+  });
+  const { host, player } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const ari = await player(pin, "Ari");
+  const bo = await player(pin, "Bo");
+  await page.getByText("2 joined").waitFor();
+  await page.getByText("The standings are secret until the podium.").waitFor();
+  const heard = /#\d|\d+ pts|Leaderboard|place|2,?000/;
+  await click(page, "Start quiz");
+  for (let round = 0; round < 2; round++) {
+    await ari.locator("button.vote-tile").nth(0).click();
+    await bo.locator("button.vote-tile").nth(1).click();
+    await page.getByText("2 / 2 answered").waitFor();
+    await click(page, "Reveal answers");
+    await ari.locator("[data-phase=spotlight]").waitFor();
+    assert.doesNotMatch(await ari.locator("main").innerText(), heard);
+    for (const screen of [page, ari, bo]) {
+      await screen.locator(".live-results").waitFor();
+      const text = await screen.locator("main").innerText();
+      assert.doesNotMatch(text, heard);
+      assert.match(text, /1 correct · 1 wrong · 0 skipped/);
+      assert.match(text, /secret until the podium/);
+      assert.equal(await screen.locator(".live-board").count(), 0);
+    }
+    await ari.getByText("Correct · +1000 points").waitFor();
+    await bo.getByText("Wrong · 0 points").waitFor();
+    await click(page, round ? "Show podium" : "Next question");
+  }
+  for (const screen of [page, ari, bo]) {
+    await screen.getByText("Final scores").waitFor();
+    const podium = await screen.locator(".live-podium").innerText();
+    assert.match(podium, /Ari\s+2,000/);
+  }
+  await ari.getByText("2,000 pts").waitFor();
+});

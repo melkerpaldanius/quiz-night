@@ -32,7 +32,7 @@ import {
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
 import { isClosest } from "./closest.ts";
-import { lobbyRules, voteRule } from "./verdicts.ts";
+import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { readAs } from "./text.ts";
 
 function tiles(q: Question) {
@@ -309,7 +309,10 @@ function Results({ s, q }: { s: State; q: Question }) {
   return (
     <>
       <Summary s={s} q={q} />
-      <div className={"live-results" + (wordy ? " wordy" : "")}>
+      <div
+        className={"live-results" + (wordy ? " wordy" : "")}
+        data-secret={s.secret}
+      >
         <div>
           {typeof correct === "string" && correct && (
             <h2>Answer · {correct}</h2>
@@ -333,15 +336,19 @@ function Results({ s, q }: { s: State; q: Question }) {
             ))}
           </div>
         </div>
-        <div>
-          <h2>Leaderboard</h2>
-          <Board
-            ranks={s.ranks}
-            finished={false}
-            me={s.me}
-            previousOrder={s.previousOrder}
-          />
-        </div>
+        {s.secret ? (
+          <p className="live-secret">{secretRule}</p>
+        ) : (
+          <div>
+            <h2>Leaderboard</h2>
+            <Board
+              ranks={s.ranks}
+              finished={false}
+              me={s.me}
+              previousOrder={s.previousOrder}
+            />
+          </div>
+        )}
       </div>
     </>
   );
@@ -863,7 +870,7 @@ function LiveHeader({ session, s }: StageProps) {
           {s.index + 1} / {s.total}
         </span>
       )}
-      {s.me && !revealing && (
+      {s.me && !revealing && !s.secret && (
         <strong>
           {s.me.score.toLocaleString()} pts
           {!lobby && !asking && (

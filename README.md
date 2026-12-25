@@ -23,6 +23,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **Golden questions.** Make any question worth twice as much. The owl announces it before the answers appear, and the evening can turn on the last one.
+- **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.

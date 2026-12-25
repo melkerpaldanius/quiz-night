@@ -332,21 +332,33 @@ function QuizToolbar({
 function GameSettings({ state }: { state: Pick<Draft, "draft" | "edit"> }) {
   const { draft, edit } = state;
   return (
-    <select
-      aria-label="Points"
-      value={draft.samePoints ? "same" : "speed"}
-      onChange={(e) =>
-        edit({ samePoints: e.target.value === "same" || undefined })
-      }
-    >
-      <option value="speed">Faster answers earn more</option>
-      <option value="same">Same points for everyone</option>
-    </select>
+    <>
+      <select
+        aria-label="Points"
+        value={draft.samePoints ? "same" : "speed"}
+        onChange={(e) =>
+          edit({ samePoints: e.target.value === "same" || undefined })
+        }
+      >
+        <option value="speed">Faster answers earn more</option>
+        <option value="same">Same points for everyone</option>
+      </select>
+      <select
+        aria-label="Standings"
+        value={draft.secret ? "secret" : "open"}
+        onChange={(e) =>
+          edit({ secret: e.target.value === "secret" || undefined })
+        }
+      >
+        <option value="open">Standings after every question</option>
+        <option value="secret">Standings secret until the podium</option>
+      </select>
+    </>
   );
 }
 
 // An imported quiz brings its own settings, also when it has none.
-const noSettings = { samePoints: undefined };
+const noSettings = { samePoints: undefined, secret: undefined };
 
 function ToolButtons({
   state,

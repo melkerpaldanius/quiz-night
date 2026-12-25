@@ -80,9 +80,13 @@ test("a host chooses the rules of a quiz, and an import brings its own", async (
   const points = page.getByLabel("Points", { exact: true });
   assert.equal(await points.inputValue(), "speed");
   await points.selectOption("Same points for everyone");
-  assert.deepEqual(await save("Draft"), { ...quiz, samePoints: true });
+  const standings = page.getByLabel("Standings", { exact: true });
+  await standings.selectOption("Standings secret until the podium");
+  const chosen = { ...quiz, samePoints: true, secret: true };
+  assert.deepEqual(await save("Draft"), chosen);
   await open("Draft");
   assert.equal(await points.inputValue(), "same");
+  assert.equal(await standings.inputValue(), "secret");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByLabel("Import quiz", { exact: true }).setInputFiles({
     name: "quiz.json",
@@ -95,6 +99,7 @@ test("a host chooses the rules of a quiz, and an import brings its own", async (
       "Imported",
   );
   assert.equal(await points.inputValue(), "speed");
+  assert.equal(await standings.inputValue(), "open");
   assert.deepEqual(await save("Imported"), { ...quiz, title: "Imported" });
 });
 

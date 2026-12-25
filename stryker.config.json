@@ -14,6 +14,7 @@
     "src/quiz.ts",
     "src/report.ts",
     "src/scoring.ts",
+    "src/secrecy.ts",
     "src/text.ts",
     "src/verdicts.ts"
   ],

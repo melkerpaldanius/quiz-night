@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { item } from "./question.ts";
-import { party, room } from "./room.ts";
+import { party, room, settled } from "./room.ts";
 
 // What a host can do beside asking the next question.
 
@@ -98,7 +98,6 @@ test("a phone cannot end the evening", async () => {
 
 const names = (game: ReturnType<typeof party>) =>
   game.state().ranks.map(({ name }) => name);
-const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 test("a removed player is told on every screen, and the name is free at once", async () => {
   const game = party(room(), "Ari", "Bo");

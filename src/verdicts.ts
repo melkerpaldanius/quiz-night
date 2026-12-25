@@ -66,12 +66,12 @@ export function voteRule(q: Question) {
 }
 
 // What players should know before the first question.
-export function lobbyRules({ samePoints }: State) {
-  return [
-    samePoints
-      ? "Same points for everyone. No need to rush."
-      : "Faster answers earn more points.",
-  ];
+export const secretRule = "The standings are secret until the podium.";
+export function lobbyRules({ samePoints, secret }: State) {
+  const speed = samePoints
+    ? "Same points for everyone. No need to rush."
+    : "Faster answers earn more points.";
+  return secret ? [speed, secretRule] : [speed];
 }
 
 const distance = (off: string) => (off === "0" ? "Spot on!" : off + " off");
