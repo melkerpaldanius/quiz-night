@@ -165,8 +165,7 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
             Step::Assign(slot) => {
                 if !saved.is_empty() {
                     let draft = saved[slot % saved.len()].now.clone();
-                    // guide.md: "Anonymous polls are live only."
-                    if draft.items.iter().any(|i| i.kind == Kind::Anonymous) {
+                    if draft.items.iter().any(|i| i.kind.live_only()) {
                         answer = Some((400, None));
                     } else {
                         tasks.push(Task {

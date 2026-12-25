@@ -311,18 +311,19 @@ test("a paired administrator cannot issue new pairing keys and unused keys expir
   t.mock.restoreAll();
 });
 
-test("a quiz with an anonymous question cannot become an assignment", async (t) => {
-  const { post, data } = await fixture(t);
-  await data("save", {
-    quiz: {
-      ...photoQuiz,
-      questions: [
-        { ...photoQuiz.questions[0], type: "anonymous", correct: [] },
-      ],
-    },
+for (const type of ["anonymous", "popular"])
+  test(`a quiz with a question of type ${type} cannot become an assignment`, async (t) => {
+    const { post, data } = await fixture(t);
+    await data("save", {
+      quiz: {
+        ...photoQuiz,
+        questions: [{ ...photoQuiz.questions[0], type, correct: [] }],
+      },
+    });
+    const response = await post("assign", { id: photoQuiz.id });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /live only/);
   });
-  assert.equal((await post("assign", { id: photoQuiz.id })).status, 400);
-});
 
 async function photoRoom(
   t: test.TestContext,

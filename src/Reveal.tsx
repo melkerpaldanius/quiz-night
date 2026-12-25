@@ -9,12 +9,24 @@ import {
   Timer,
   Zap,
 } from "lucide-react";
-import { fastestMs, formatTime, isScored, place } from "./scoring.ts";
+import {
+  awardsPoints,
+  fastestMs,
+  formatTime,
+  isScored,
+  place,
+} from "./scoring.ts";
 import type { Question, Rank, Result, State } from "./types.ts";
 import "./reveal.css";
 
 import { answerText } from "./answers.ts";
-import { openHeadline, praise, roomVerdict } from "./verdicts.ts";
+import {
+  openHeadline,
+  playerVerdict,
+  popularCount,
+  popularHeadline,
+  roomVerdict,
+} from "./verdicts.ts";
 
 import { Owl } from "./Owl.tsx";
 
@@ -64,7 +76,15 @@ function BiggestClimb({ ranks }: { ranks: Rank[] }) {
   );
 }
 
-export function PersonalBadges({ me, mine }: { me: Rank; mine?: Result }) {
+export function PersonalBadges({
+  me,
+  mine,
+  streaks,
+}: {
+  me: Rank;
+  mine?: Result;
+  streaks: boolean;
+}) {
   const change = me.movement;
   return (
     <div className="round-badges">
@@ -80,7 +100,7 @@ export function PersonalBadges({ me, mine }: { me: Rank; mine?: Result }) {
           {move(change)}
         </span>
       )}
-      {(me.streak ?? 0) > 1 && (
+      {streaks && (me.streak ?? 0) > 1 && (
         <span className="streak">
           <Flame />
           {me.streak} in a row
@@ -161,19 +181,15 @@ function PhoneVerdict({
 }) {
   const won = !!mine?.points;
   const answer = answerText(q, q.correct);
-  const consolation = mine
-    ? "Keep going!"
-    : s.index + 1 === s.total
-      ? "Round over"
-      : "Next one’s yours";
+  const { kicker, title } = playerVerdict(s, q, mine);
   return (
     <>
-      <p className="show-kicker">{won ? praise(s, q, mine) : consolation}</p>
-      <h1>{won ? "Correct!" : mine ? "Not quite!" : "No answer"}</h1>
+      <p className="show-kicker">{kicker}</p>
+      <h1>{title}</h1>
       <div className="stage-points">
         {won ? (
           <Points value={mine.points} />
-        ) : (
+        ) : answer ? (
           <span
             className={
               answer.length > 65 ? "right-answer long-answer" : "right-answer"
@@ -182,9 +198,9 @@ function PhoneVerdict({
             <Check />
             <span className="answer-words">{answer}</span>
           </span>
-        )}
+        ) : null}
       </div>
-      <PersonalBadges me={me} mine={mine} />
+      <PersonalBadges me={me} mine={mine} streaks={isScored(q)} />
       {s.ranks.length > 1 && (
         <p className="place-caption">
           #{place(s.ranks, me.score)} of {s.ranks.length}
@@ -196,25 +212,35 @@ function PhoneVerdict({
 
 // What everyone sees on the shared screen.
 function RoomResult({ s, q, right }: { s: State; q: Question; right: number }) {
-  const answer = answerText(q, q.correct);
+  const players = s.participants ?? s.ranks.length;
+  const popular = q.type === "popular";
+  const { kicker, title } = popular
+    ? popularHeadline(q)
+    : {
+        kicker:
+          q.type === "order"
+            ? "Correct order"
+            : q.type === "multi"
+              ? "Correct choices"
+              : "Correct answer",
+        title: answerText(q, q.correct),
+      };
   const snapshot =
     Array.isArray(q.correct) && q.correct.length === 1
       ? q.options[q.correct[0]]?.image
       : undefined;
   return (
     <>
-      <p className="show-kicker">
-        {q.type === "order"
-          ? "Correct order"
-          : q.type === "multi"
-            ? "Correct choices"
-            : "Correct answer"}
-      </p>
-      <h1 className={answer.length > 24 ? "long-answer" : ""}>
+      <p className="show-kicker">{kicker}</p>
+      <h1 className={title.length > 24 ? "long-answer" : ""}>
         {snapshot && <img src={snapshot} alt="" />}
-        {answer}
+        {title}
       </h1>
-      <p>{roomVerdict(s.count, right, s.participants ?? s.ranks.length)}</p>
+      <p>
+        {popular
+          ? popularCount(s.results ?? [], players)
+          : roomVerdict(s.count, right, players)}
+      </p>
       <RoomKudos s={s} />
     </>
   );
@@ -235,7 +261,7 @@ function Sparks() {
 
 export function Reveal({ s, q }: { s: State; q: Question }) {
   const locked = s.phase === "locked";
-  const scored = isScored(q);
+  const scored = awardsPoints(q);
   const mine = s.me && s.results?.find((v) => v.name === s.me?.name);
   const right = s.results?.filter((v) => v.points > 0).length ?? 0;
   const won = scored && (s.me ? !!mine?.points : right > 0);
@@ -278,7 +304,7 @@ export function Receipt({ s, q }: { s: State; q: Question }) {
         <Icon aria-hidden strokeWidth={3} />
       </div>
       {verdict === undefined ? (
-        <h2>Answer received</h2>
+        <h2>{q.type === "popular" ? "Vote" : "Answer"} received</h2>
       ) : (
         <>
           <h2>{verdict ? "Correct!" : "Not quite!"}</h2>

@@ -4,7 +4,7 @@
   "license": "MIT",
   "description": "Local multiplayer quiz night",
   "scripts": {
-    "test:unit": "node --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/practice.test.ts test/quality.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts",
+    "test:unit": "node --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts",
     "test:integration": "npm run build && node --test --test-concurrency=2 test/game-rules.test.ts test/game.test.ts test/photo-storage.test.ts test/server.test.ts test/store.test.ts",
     "test:mutation": "stryker run stryker.config.json",
     "quality": "node scripts/quality.ts",

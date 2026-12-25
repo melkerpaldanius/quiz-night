@@ -104,6 +104,15 @@ try {
   );
   await click("Insert questions");
   assert.deepEqual(await save(), { ...first, title: "Pasted" });
+  await label("Question type").selectOption("popular");
+  await page.getByText(/most votes earns 1,000 points/i).waitFor();
+  assert.equal(await page.getByLabel(/^Correct answer/).count(), 0);
+  const popular = (await save()).questions[0];
+  assert.deepEqual(popular, {
+    ...first.questions[0],
+    type: "popular",
+    correct: [],
+  });
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
   console.log(
     "Passed browser edit, generate (stub), photos via upload, paste and drop, export and re-import",

@@ -1,8 +1,18 @@
 import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
 
+// Graded against an answer key as soon as a player answers.
 export function isScored(q: Question) {
-  return !["poll", "anonymous", "cloud", "rating"].includes(q.type);
+  return !["poll", "anonymous", "popular", "cloud", "rating"].includes(q.type);
+}
+
+export function awardsPoints(q: Question) {
+  return isScored(q) || q.type === "popular";
+}
+
+// Needs a room of players, so it cannot be answered alone.
+export function isLiveOnly(q: Question) {
+  return q.type === "anonymous" || q.type === "popular";
 }
 
 export function breakdown(
@@ -10,12 +20,12 @@ export function breakdown(
   results: Result[],
   participants: number,
 ) {
-  const correct = isScored(question)
+  const correct = awardsPoints(question)
     ? results.filter((r) => r.points > 0).length
     : 0;
   return {
     correct,
-    wrong: isScored(question) ? results.length - correct : 0,
+    wrong: awardsPoints(question) ? results.length - correct : 0,
     skipped: Math.max(0, participants - results.length),
   };
 }
