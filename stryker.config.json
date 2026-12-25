@@ -3,7 +3,13 @@
   "testRunner": "command",
   "commandRunner": { "command": "npm run test:unit" },
   "coverageAnalysis": "off",
-  "mutate": ["src/answers.ts", "src/draft.ts", "src/quiz.ts", "src/scoring.ts"],
+  "mutate": [
+    "src/answers.ts",
+    "src/draft.ts",
+    "src/quiz.ts",
+    "src/scoring.ts",
+    "src/text.ts"
+  ],
   "ignorePatterns": [
     "dist",
     "release",
