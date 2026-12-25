@@ -48,19 +48,20 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 
 **To play along as the host**, scan the code in the lobby with your own phone and join like everyone else. Your phone gets no more than the others do. Then choose how long the results stay up under **Next question**, from 5 to 60 seconds, and select **Start quiz**. The game can move on by itself from there to the podium, where it stops.
 
-- A question ends a moment after everyone has answered. A phone that has lost its connection keeps its chance until the time is up, or for a minute in a game without a time limit. If it stays away for a whole question, the next ones do not wait for it until it is back.
+- A question ends a moment after everyone has answered. A phone that has lost its connection keeps its chance until the time is up, or for a minute in a game without a time limit. If it stays away for a whole question, or for a minute of one, the next ones do not wait for it until it is back.
 - The shared screen counts down to the next question. **Pause** stops the countdown and **Continue** starts it again. **Next question** works at any time.
 - A meme plays to its end first, even if that takes longer.
 - If you approve a typed answer, the countdown starts over so that everyone can see the new standings. Select **Pause** first if the room needs to talk about it.
 - Pictures get 20 seconds to load. After that the question starts anyway, so a phone that is stuck does not stop the evening.
 - The countdown waits while no host screen is open, and starts again when one is back.
+- The countdown also waits while you decide under **End game**.
 - If the report cannot be saved, the game stops and waits. The shared screen says why.
 
 **End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The button beside it shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
 
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls say **Anonymous** and are sorted by answer, so neither file tells who voted for what. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
 
-One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. Saved quizzes, assignments and reports survive a restart.
+One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. After a restart, pages that are open on the host computer go on by themselves, also with a draft in the editor. Paired devices have to pair again. Saved quizzes, assignments and reports survive a restart.
 
 ### Good to know
 
@@ -73,7 +74,7 @@ One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the 
 
 ### What players see
 
-A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Names that look the same count as the same nickname, whatever the capitals or the style of apostrophes and dashes. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
+A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Names that look the same count as the same nickname, whatever the capitals, the style of apostrophes and dashes, extra spaces or invisible characters. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
 
 The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. If the standings are secret, the screens show the results of the question and each phone its player's own points for the round. Totals and places are not sent to any screen before the podium. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
 
@@ -94,7 +95,7 @@ Select **No time limit** beside **Start game** when a clock would shut someone o
 - No screen shows a clock. A question ends a moment after everyone has answered. **Reveal answers** ends it at any time, for example when someone has left the table.
 - Every correct answer earns 1,000 points, as with **Same points for everyone**. Response times and speed awards are left out. Golden questions, popular votes and **Closest wins** give what they always do.
 - Someone who joins while a question is open gets to answer it.
-- If everyone else has answered, a phone that has lost its connection gets a minute to come back. Then the question ends without it. A question that nobody has answered stays open until you end it.
+- If everyone else has answered, a phone that has lost its connection gets a minute to come back. If it was gone before the question opened, as phones that fell asleep are, the minute starts then. After that the question ends without it. A question that nobody has answered stays open until you end it.
 - The game can still move on by itself between the questions. Choose how long the results stay up under **Next question** in the lobby.
 
 ### Starter library
@@ -118,7 +119,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Choose **Faster answers earn more** or **Same points for everyone** beside the theme and the music. The second suits a room where children and grandparents play together. Choose **Standings secret until the podium** to keep everyone in the game to the end.
 - Select **Edit quiz** in the library to change any quiz, including the ready-made ones. The bin deletes the selected quiz for good after you confirm. A deleted ready-made quiz does not come back, so choose **Export** first if you may want it again.
 - Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
-- Switching between single choice, multiple select and picture choice keeps a compatible answer. If several correct answers become one, select the intended answer before saving. Poll choices and ordering positions never become a correct answer automatically.
+- Switching between single choice, multiple select and picture choice keeps a compatible answer. If several correct answers become one, select the intended answer before saving. Poll choices and ordering positions never become a correct answer automatically. If you pass a type that cannot hold the choices, such as **Text** or true/false, they come back when you choose one that can, until you leave the question.
 - Select **Golden question** beside the timer to make a question worth twice as much. It is there for every question that gives points.
 - For a **Number** question, choose **Exact number** or **Closest wins**. With **Closest wins**, exponents above 100 are refused, such as `1e999`.
 - For an **Ordering** question, type the answers in the right order. Players get them mixed.
@@ -127,7 +128,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
 - Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
-- Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds.
+- Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds. If the reply gets lost, save again. The browser asks before a reload would lose your changes.
 
 **Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and scales them down to a maximum edge of 1,200 pixels. Most become JPEGs.
 
