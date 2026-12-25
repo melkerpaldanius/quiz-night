@@ -1048,3 +1048,7 @@ button[data-waiting] {
   color: black;
   border: 3px solid black;
 }
+.live-reader select {
+  display: block;
+  width: min(14em, 70vw);
+}

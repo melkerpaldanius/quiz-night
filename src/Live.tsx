@@ -26,6 +26,7 @@ import {
   wordCounts,
 } from "./scoring.ts";
 import "./live.css";
+import { Reader, useReader } from "./Reader.tsx";
 import { Picture } from "./Picture.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
@@ -532,7 +533,8 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     exit,
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
-  useMusic({ state, audio, muted, expired, online });
+  const reader = useReader(host, state, muted || expired || !online);
+  useMusic({ state, audio, muted: muted || reader.reading, expired, online });
   return {
     host,
     contrast: useContrast(host),
@@ -548,6 +550,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     busy,
     expired,
     setExpired,
+    reader,
     muted,
     mute,
     audio,
@@ -958,8 +961,28 @@ const isShow = ({ phase }: State) =>
 // The server refuses a button that was pressed on an outdated screen.
 const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
 
+function SoundControls({ session, s }: StageProps) {
+  const { reader, muted, mute } = session;
+  const voice = s.phase !== "finished" && reader.voice;
+  const sound = voice ? (s.music ? "music and voice" : "voice") : "music";
+  return (
+    <>
+      {s.phase !== "finished" && <Reader {...reader} />}
+      {(s.music || voice) && (
+        <button
+          className="secondary"
+          aria-label={(muted ? "Enable " : "Mute ") + sound}
+          onClick={() => mute(!muted)}
+        >
+          {muted ? <VolumeX /> : <Volume2 />}
+        </button>
+      )}
+    </>
+  );
+}
+
 function LiveHeader({ session, s }: StageProps) {
-  const { host, muted, mute, online } = session;
+  const { host, online } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
     asking = s.phase === "question";
@@ -989,15 +1012,7 @@ function LiveHeader({ session, s }: StageProps) {
           )}
         </strong>
       )}
-      {host && s.music && (
-        <button
-          className="secondary"
-          aria-label={muted ? "Enable music" : "Mute music"}
-          onClick={() => mute(!muted)}
-        >
-          {muted ? <VolumeX /> : <Volume2 />}
-        </button>
-      )}
+      {host && <SoundControls session={session} s={s} />}
       {host && <HighContrast {...session.contrast} />}
       {host && <FullScreen />}
       {host && !finished && (
