@@ -268,10 +268,12 @@ button:disabled {
   background: #ffffff13;
   border: 1px solid #ffffff3b;
 }
-.live-roster span:has(button) {
+.live-roster span:has(button),
+.live-cloud span:has(button) {
   padding: 0;
 }
-.live-roster button.secondary {
+.live-roster button.secondary,
+.live-cloud button.secondary {
   min-height: 0;
   padding: 0.25em 0.8em;
   border: 0;
@@ -280,12 +282,32 @@ button:disabled {
   background: none;
 }
 @media (pointer: coarse) {
-  .live-roster button.secondary {
+  .live-roster button.secondary,
+  .live-cloud button.secondary {
     min-height: 44px;
   }
 }
 .live-roster svg {
   opacity: 0.65;
+}
+.typed-answers span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.typed-answers svg {
+  flex: none;
+}
+/* Not right yet, but a host can change that. */
+.typed-answers [data-verdict="wrong"] {
+  color: #effaf6;
+  background: #ffffff13;
+  box-shadow: inset 0 0 0 2px #ffffff5c;
+}
+.approve-hint {
+  margin: 0 0 0.6em;
+  font-size: 0.8em;
 }
 .live .door {
   display: flex;

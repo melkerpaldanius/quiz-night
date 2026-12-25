@@ -3,24 +3,20 @@ import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { withoutAnswer } from "./answers.ts";
+import { award, withApproved, type Standing } from "./award.ts";
 import { memeTime, withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
-import {
-  awardsPoints,
-  isScored,
-  place,
-  points,
-  valid,
-  worth,
-} from "./scoring.ts";
+import { awardsPoints, isScored, points, valid, worth } from "./scoring.ts";
 import { forPlayer, namesOnly } from "./secrecy.ts";
 import { readAs } from "./text.ts";
 
 type Player = {
   rank: Rank;
   vote?: Result;
+  // The share of the time that was left. It decides what the vote can be worth.
+  left?: number;
   joinKey?: string;
   lastPlace?: number;
   // Let the latest question pass without an answer or even a connection.
@@ -41,6 +37,10 @@ type Session = {
   viewers: Map<Socket, Player | null>;
   pendingHostId?: string;
   rounds: Report["rounds"];
+  // Who took part in the latest round, and where they stood before it.
+  counted: { player: Player; before: Standing }[];
+  // Wrong answers that a host has approved for it, as people read them.
+  approved: string[];
   closed?: boolean;
   // Questions stay open until everyone has answered, or until a host ends them.
   untimed?: boolean;
@@ -152,7 +152,11 @@ function publish(g: Session, only?: Socket) {
             question,
             ...voteStatus(g, player),
           }
-        : { ...state, problem: g.problem },
+        : {
+            ...state,
+            problem: g.problem,
+            approved: g.approved.length ? g.approved : undefined,
+          },
     );
   }
   if (only) send(only, g.viewers.get(only));
@@ -179,24 +183,57 @@ function queueUpdate(g: Session, rosterChanged = false) {
 }
 
 function awardPoints(g: Session, players: Player[]) {
-  const prior = players.filter((p) => p.lastPlace !== undefined);
-  g.previousOrder = prior.length
-    ? prior.sort((a, b) => b.rank.score - a.rank.score).map((p) => p.rank.name)
-    : undefined;
-  const graded = isScored(g.quiz.questions[g.index]);
-  for (const player of players) {
-    const points = player.vote?.points ?? 0;
-    player.rank.score += points;
-    // A streak counts correct answers. Agreeing with the room is not one.
-    if (graded) player.rank.streak = points ? (player.rank.streak ?? 0) + 1 : 0;
-  }
-  const current = ranks(g);
-  for (const player of players) {
-    const position = place(current, player.rank.score);
-    if (player.lastPlace !== undefined)
-      player.rank.movement = player.lastPlace - position;
-    player.lastPlace = position;
-  }
+  g.counted = players.map((player) => ({
+    player,
+    before: { ...player.rank, place: player.lastPlace },
+  }));
+  countRound(g);
+}
+
+// Can be called again when the votes of the round are worth something else.
+function countRound(g: Session) {
+  const { after, previousOrder } = award(
+    g.counted.map(({ before }) => before),
+    g.counted.map(({ player }) => player.vote?.points ?? 0),
+    isScored(g.quiz.questions[g.index]),
+  );
+  g.previousOrder = previousOrder;
+  after.forEach(({ place, ...rank }, i) => {
+    const { player } = g.counted[i];
+    Object.assign(player.rank, rank);
+    player.lastPlace = place;
+  });
+}
+
+// The room agrees that a typed answer should count. Grade the round again as if
+// the quiz had accepted it from the start, so that undoing leaves no trace.
+function approve(room: Room, g: Session, message: Message): Reply {
+  const { answer, approved } = message;
+  if (typeof answer !== "string" || typeof approved !== "boolean")
+    return { error: "Invalid message" };
+  if (g.phase !== "results") return { error: "Wait for the results." };
+  const question = g.quiz.questions[g.index];
+  if (question.type !== "text")
+    return { error: "Only typed answers can be approved." };
+  const word = readAs(answer);
+  const wasWrong = g.rounds[g.index].results.some(
+    (vote) =>
+      readAs(String(vote.answer)) === word && !points(question, vote.answer, 1),
+  );
+  if (approved && !wasWrong) return { error: "Nobody gave that answer." };
+  // Another host may have done the same just now.
+  g.approved = g.approved.filter((other) => other !== word);
+  if (approved) g.approved.push(word);
+  const regraded = withApproved(question, g.approved);
+  g.rounds[g.index].question = withoutMeme(regraded);
+  for (const { player } of g.counted)
+    if (player.vote)
+      player.vote.points = points(regraded, player.vote.answer, player.left!);
+  countRound(g);
+  // Leave time to see the new standings.
+  schedule(room, g);
+  publish(g);
+  return {};
 }
 
 // Only when voting has closed is it known which guess was nearest.
@@ -415,6 +452,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
   g.paused = g.problem = undefined;
   g.index = index;
   g.previousOrder = undefined;
+  g.approved = [];
   for (const p of g.players.values()) {
     delete p.vote;
     delete p.rank.movement;
@@ -506,6 +544,8 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     // the live screen on resume or when that host advances the game.
     pendingHostId: socket.id,
     rounds: [],
+    counted: [],
+    approved: [],
     removed: new Set(),
   };
   publish(room.current);
@@ -633,6 +673,7 @@ function castVote(
   if (isScored(q) && !samePoints)
     vote.elapsedMs = Math.max(0, now - (g.deadline - timeFor(g)));
   player.vote = vote;
+  player.left = left;
   g.answeredAt = now;
   queueUpdate(g);
   endVotingInTime(room, g);
@@ -707,9 +748,12 @@ function listen(
   });
 }
 
+type HostEvent =
+  "next" | "end" | "podium" | "remove" | "door" | "pace" | "pause" | "approve";
+
 function hostControls(room: Room, socket: Socket) {
   function control(
-    event: "next" | "end" | "podium" | "remove" | "door" | "pace" | "pause",
+    event: HostEvent,
     apply: (g: Session, body: Message) => Reply,
     anytime = false,
   ) {
@@ -738,6 +782,7 @@ function hostControls(room: Room, socket: Socket) {
     },
     true,
   );
+  control("approve", (g, body) => approve(room, g, body));
   control("next", (g) => advance(room, g, socket));
   // Ends the evening early. Only results have been counted and recorded.
   control("podium", (g) =>

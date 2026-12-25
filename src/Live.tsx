@@ -36,6 +36,7 @@ import {
   Pace,
   PauseGame,
   RemovableNames,
+  TypedAnswers,
 } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import {
@@ -318,7 +319,38 @@ function Bar({
   );
 }
 
-function Results({ s, q }: { s: State; q: Question }) {
+// What people wrote, as buttons where the host has a say.
+function Words({ session, s, q }: StageProps & { q: Question }) {
+  const { host, online } = session;
+  const results = s.results ?? [];
+  if (host && q.type === "text")
+    return (
+      <TypedAnswers
+        results={results}
+        approved={s.approved}
+        // Stays enabled while waiting for the reply. Disabling a button takes the
+        // focus from people who use a keyboard, and asking twice does no harm.
+        disabled={!online}
+        approve={(answer, approved) =>
+          session.request("approve", { ...expected(s), answer, approved })
+        }
+      />
+    );
+  return (
+    <div className="live-cloud">
+      {wordCounts(results).map(([word, n]) => (
+        <span
+          key={word}
+          style={{ fontSize: 1 + Math.min(n - 1, 8) * 0.16 + "em" }}
+        >
+          {word} ×{n}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Results({ session, s, q }: StageProps & { q: Question }) {
   const responses = s.results ?? [];
   const { correct } = q;
   const options = tiles(q);
@@ -344,16 +376,7 @@ function Results({ s, q }: { s: State; q: Question }) {
               responses={responses}
             />
           ))}
-          <div className="live-cloud">
-            {wordCounts(responses).map(([word, n]) => (
-              <span
-                key={word}
-                style={{ fontSize: 1 + Math.min(n - 1, 8) * 0.16 + "em" }}
-              >
-                {word} ×{n}
-              </span>
-            ))}
-          </div>
+          <Words session={session} s={s} q={q} />
         </div>
         {s.secret ? (
           <p className="live-secret">{secretRule}</p>
@@ -1110,7 +1133,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           </fieldset>
         )
       ) : (
-        <Results s={s} q={q} />
+        <Results session={session} s={s} q={q} />
       )}
     </>
   );
