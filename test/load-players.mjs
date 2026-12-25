@@ -12,6 +12,7 @@ import {
   workerData,
   parentPort,
 } from "node:worker_threads";
+import { picks } from "../scripts/rehearsal.mjs";
 
 // Keep bulk client socket cleanup off the driver that measures server shutdown.
 export function loadPlayers(names, startIndex, dir) {
@@ -107,7 +108,7 @@ async function castVote(player, index, steps) {
       ? [Number(step)]
       : !q.options.length
         ? step
-        : Array.from(step, (c) => "ABCD".indexOf(c));
+        : picks(q, step);
   const reply = await player.socket
     .timeout(8000)
     .emitWithAck("vote", { index, answer });

@@ -32,6 +32,7 @@ import { downloadFile } from "./download.ts";
 import { standingsCsv } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
+import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
 import { place } from "./scoring.ts";
 import { describeRound } from "./report.ts";
@@ -376,7 +377,11 @@ function StudyAnswer({
   );
 }
 
-function useStudy(quiz: Quiz, mode: string) {
+function useStudy(source: Quiz, mode: string) {
+  // An assignment was mixed when it was created. Flashcards show no choices.
+  const [quiz] = useState(() =>
+    mode === "Practice" ? mixOrderings(source) : source,
+  );
   const [answers, set] = useState<Answer[]>([]);
   const [attemptId] = useState(operationId);
   const [name, rename] = useState("");
@@ -913,12 +918,15 @@ function QuizShelf({
 
 function FeaturedQuiz({ state }: { state: HomeState }) {
   const { q, show, resume, play, run } = state;
+  // Off for every new choice of quiz, because some answers need their place.
+  const [mixed, setMixed] = useState<string>();
+  const mix = mixed === q.id;
   async function startGame() {
     show("Starting");
     try {
       const result = await socket
         .timeout(5000)
-        .emitWithAck("start", { id: q.id });
+        .emitWithAck("start", { id: q.id, mix });
       if (result.error) {
         resume(result.pin || "");
         throw Error(result.error);
@@ -942,6 +950,14 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
             <Play fill="currentColor" size={20} />
             Start game
           </button>
+          <label className="mix">
+            <input
+              type="checkbox"
+              checked={mix}
+              onChange={(e) => setMixed(e.target.checked ? q.id : undefined)}
+            />
+            Mix the questions and answers
+          </label>
         </div>
       </div>
       <div className="controls">

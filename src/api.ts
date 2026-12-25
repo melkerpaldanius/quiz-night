@@ -4,6 +4,7 @@ import { withoutAnswer } from "./answers.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate } from "./generate.ts";
 import { withoutMeme } from "./meme.ts";
+import { mixOrderings } from "./mix.ts";
 import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
 import { UnreadableSnapshot, type Store } from "./store.ts";
@@ -178,7 +179,11 @@ function assign(db: DatabaseSync, store: Store, id: string) {
       "Anonymous polls and popular votes are live only. Remove them before assigning.",
     );
   const key = randomUUID();
-  const copy = { ...quiz, questions: quiz.questions.map(withoutMeme) };
+  // Answers are graded by their place, so mix once for everyone.
+  const copy = mixOrderings({
+    ...quiz,
+    questions: quiz.questions.map(withoutMeme),
+  });
   db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(copy));
   return reply({ id: key });
 }
