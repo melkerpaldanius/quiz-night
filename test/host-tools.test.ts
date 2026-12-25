@@ -321,8 +321,8 @@ test("a host who plays along on a phone gets from the lobby to the podium in two
   await page.locator(".pace select:enabled").waitFor();
   assert.equal(await pace.inputValue(), "5");
   await click(page, "Start quiz");
+  // The only player has answered, so the question ends without a click.
   await phone.locator("button.vote-tile").first().click();
-  await click(page, "Reveal answers");
   await page.getByText(/Podium in \d s/).waitFor();
   await click(page, "Pause");
   await page.getByText("Paused").waitFor();
