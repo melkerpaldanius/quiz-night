@@ -18,11 +18,24 @@ Use test-driven development (TDD) for features and bug fixes. Work in a red, gre
 
 ### Test pyramid
 
+Tests are part of every change, without being asked for. Verify each feature, fix and refactoring with automated tests at the levels below, and say which level covers what. A change without a test needs a stated reason, such as wording in the documentation.
+
 Identify coverage gaps before adding tests. Check which failures could still pass the existing suite, including missing results and partial updates. Automate each scenario at the lowest level that can reproduce the failure. Keep a regression test for each bug fix.
 
 - Use fast, isolated unit tests for input combinations, scoring, tied ranks and group sizes from 1 to 100. Include boundaries such as 8/9 and 20/21.
 - Use integration tests for persistence, server behavior, simultaneous votes and reconnects. Cover a typical room of 16 players and a load case with 100 concurrent voters.
 - Use focused browser tests for interaction, accessibility, layout and recovery. Keep the end-to-end release rehearsal representative with 20 mobile browser sessions and native launcher checks on Windows and macOS. Avoid repeating each unit case in a full game.
+
+### What to run and when
+
+| When | Run |
+| --- | --- |
+| Every change | The new and affected tests, then `npm run test:unit` |
+| Before a pull request | `npm run test:integration`, and the browser tests for a changed screen |
+| Before a release | `npm test` and the release rehearsal |
+| Every week, automatically | Mutation testing and the Ephyra property tests |
+
+Do not run mutation testing or Ephyra for every change. They take minutes, search for unknown gaps and are not needed to verify ordinary work. Start one by hand only after a large change to the rules or files it covers, or when you doubt the tests. What they find becomes an ordinary test, which then runs every time.
 
 ### Regression tests
 
@@ -50,7 +63,6 @@ Every confirmed bug gets a regression test, whether it came from Ephyra, mutatio
 Coverage shows which lines ran. Mutation testing shows whether a test would notice if they were wrong. Stryker changes one detail at a time, such as `>` to `>=`, and runs the unit tests. A change that no test notices has survived and points to a missing check.
 
 - `npm run test:mutation` covers the pure modules listed in `stryker.config.json`. It runs every week and never fails the build, so read the report. Add new pure modules to `mutate`.
-- Run it yourself after changing scoring, validation or draft rules, or when you doubt a test.
 - Start with survivors that could change an answer, a score or a saved quiz. Close each with a unit test for the behavior, not for the changed line. Ignore survivors that only alter a message or cannot change the result.
 - Treat 85% as a goal, not a reason to add tests that check nothing useful.
 - `src/game.ts`, `src/server.ts` and `src/store.ts` are not included, because their integration tests take seconds per change. The Ephyra properties exercise them instead.
@@ -61,7 +73,7 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 
 - It sits beside the pyramid and replaces no level. What it finds becomes a regression test at the lowest level, and that test guards every push.
 - Use it for rules with many combinations or orders of events: scoring, validation, imports, live sessions, versions and storage. Leave layout and React screens to the browser tests.
-- It runs every week with a new seed. Run it yourself when you add a rule or refactor code that it covers.
+- It runs every week with a new seed.
 - A clean run means that no generated input broke a known rule, not that the code is correct. A new rule finds more than a longer search.
 
 When closing a gap, verify that the test detects the missing or incorrect behavior, then run the relevant suite. Report remaining gaps by scenario and distinguish simulated devices from native platform runs.
@@ -105,8 +117,8 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Type checking and build | `npm run build` |
 | Fast unit tests without a browser, database or server | `npm run test:unit` |
 | Build, game, server and storage integration | `npm run test:integration` |
-| Weekly mutation analysis of pure modules | `npm run test:mutation` |
-| Weekly property tests with Ephyra (needs Rust) | `npm run test:properties` |
+| Weekly mutation analysis of pure modules, not for every change | `npm run test:mutation` |
+| Weekly property tests with Ephyra, not for every change (needs Rust) | `npm run test:properties` |
 | Quiz validation and imports | `node --test test/editor.test.ts` |
 | Library and editing flows after building | `node --test test/library.test.ts test/collaboration.test.ts` |
 | Mobile editor, pictures and export | `node test/editor.browser.mjs` |
@@ -116,7 +128,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 
 Include new unit test files in the `test:unit` script. Use `*.test.ts` names so the full suite also discovers them.
 
-When Ephyra reports a failure, triage it as [test/ephyra/README.md](test/ephyra/README.md) describes, then add a [regression test](#regression-tests) with the smallest failing input before fixing the code. When you add a rule, a question type, a message or a saved field, extend the matching property and model. Run the property tests before merging larger changes to `src/game.ts`, `src/scoring.ts`, `src/quiz.ts`, `src/store.ts` or `src/server.ts`.
+When Ephyra reports a failure, triage it as [test/ephyra/README.md](test/ephyra/README.md) describes, then add a [regression test](#regression-tests) with the smallest failing input before fixing the code. When you add a rule, a question type, a message or a saved field, extend the matching property and model, and run that property once.
 
 Run units after each change and integration checks for pull requests. Review the weekly mutation report for missing behavior checks. Treat 85% as a goal. Run the browser and multiplayer rehearsal before releases.
 
