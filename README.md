@@ -56,7 +56,7 @@ Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) inste
 - Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - Pair a second device as co-host with a private code that works once.
 - Review every round and answer in Reports, and download the standings as a CSV file.
-- Quizzes, photos and reports stay on your computer.
+- Quizzes, photos and reports stay on your computer. Use a trusted private network, and see [network and saved data](docs/guide.md#network-and-saved-data) for where files are kept and how to back them up.
 - Screens respect the setting for reduced motion.
 - Runs on macOS, Windows and Linux. A ZIP with launchers for macOS and Windows makes it easy to share.
 
