@@ -202,6 +202,22 @@ test("a second tab keeps a player connected", (t) => {
   assert.deepEqual(game.at(), ["locked", 0]);
 });
 
+test("a phone that takes over another player's place leaves its own", (t) => {
+  const game = evening(t, [item()]);
+  const [ari, bo] = game.phones;
+  game.next();
+  game.vote(ari);
+  // Bo's phone now shows Ari, so nobody can answer for Bo.
+  assert.equal(
+    bo.send("join", { pin: game.pin, token: ari.token }).error,
+    undefined,
+  );
+  game.wait(59_999);
+  assert.deepEqual(game.at(), ["question", 0]);
+  game.wait(1);
+  assert.deepEqual(game.at(), ["locked", 0]);
+});
+
 test("a question that nobody has answered never ends by itself", (t) => {
   const game = evening(t, [item()]);
   game.next();

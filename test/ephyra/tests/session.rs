@@ -16,6 +16,7 @@ use unicode_normalization::UnicodeNormalization;
 const CLOCK_START: u64 = 1_700_000_000_000;
 const LOADING_MS: u64 = 20_000;
 const ALL_IN_MS: u64 = 1200;
+const LOST_MS: u64 = 60_000;
 const GOLDEN_MS: u64 = 2600;
 const LOCKED_MS: u64 = 1450;
 const SPOTLIGHT_MS: u64 = 2400;
@@ -54,7 +55,7 @@ fn rarely() -> impl Gen<Value = bool> {
 
 #[derive(Clone, Debug, PartialEq, Arbitrary)]
 enum Step {
-    Wait(#[ephyra(gen = gens::pick_from(vec![50u64, 700, 1450, 2400, 5000, 31_000]))] u64),
+    Wait(#[ephyra(gen = gens::pick_from(vec![50u64, 700, 1450, 2400, 5000, 31_000, 61_000]))] u64),
     Join {
         #[ephyra(gen = phone())]
         dev: u8,
@@ -95,6 +96,8 @@ enum Step {
     Start(
         #[ephyra(gen = host())] u8,
         #[ephyra(gen = gens::int(0usize..=1))] usize,
+        /// Without a time limit.
+        bool,
     ),
     End(#[ephyra(gen = host())] u8),
     /// Ends the evening early, with a podium and a report.
@@ -155,7 +158,9 @@ fn step(g: &mut Source) -> Step {
                 stale: g.bool_with(0.04),
             }
         }
-        49..=66 => Step::Wait(*g.pick(&[50, 50, 700, 1450, 2400, 2400, 5000, 5000, 31_000])),
+        49..=66 => {
+            Step::Wait(*g.pick(&[50, 50, 700, 1450, 2400, 2400, 5000, 5000, 31_000, 61_000]))
+        }
         67..=77 => Step::Join {
             dev,
             name: g.int(0..=8),
@@ -171,7 +176,7 @@ fn step(g: &mut Source) -> Step {
         },
         90..=91 => Step::Drop(g.int(0..=6)),
         92 => Step::Resume(g.draw(&host())),
-        93..=94 => Step::Start(g.draw(&host()), g.int(0..=1)),
+        93..=94 => Step::Start(g.draw(&host()), g.int(0..=1), g.bool()),
         95 => Step::End(g.draw(&host())),
         96 => match g.int(0u32..=2) {
             0 => Step::Podium {
@@ -218,6 +223,8 @@ struct Evening {
     /// Chosen in the lobby, so that many evenings run by themselves.
     #[ephyra(gen = gens::pick_from(vec![0u64, 0, 5, 10, 60]))]
     pace: u64,
+    #[ephyra(gen = gens::bool_with(0.4))]
+    untimed: bool,
     #[ephyra(gen = step_lists())]
     steps: Vec<Step>,
 }
@@ -287,6 +294,8 @@ struct Player {
     vote: Option<Vote>,
     /// Neither answered nor was connected when the latest question ended.
     away: bool,
+    /// When the last phone of this player lost its connection.
+    lost_at: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -372,8 +381,10 @@ struct Game {
     /// guide.md: "The game can move on by itself".
     auto: Option<u64>,
     paused: bool,
-    /// When the question ends because everyone has answered.
-    early: Option<u64>,
+    /// guide.md: "Select No time limit beside Start game".
+    untimed: bool,
+    /// When the latest answer to this question came in.
+    answered_at: Option<u64>,
     /// Join keys of players whom the host removed.
     removed: BTreeSet<u8>,
     /// A host who started the game and has not confirmed the live screen.
@@ -404,6 +415,45 @@ impl Game {
     }
     fn has_screen(&self) -> bool {
         self.seats.values().any(Option::is_none)
+    }
+    /// When this phase ends by itself. Zero waits for a host. guide.md: "A
+    /// question ends a moment after everyone has answered", and without a time
+    /// limit "a phone that has lost its connection gets a minute to come back".
+    fn due(&self) -> u64 {
+        let ends_early = self.auto.is_some() || self.untimed;
+        let (Phase::Question, true, Some(at)) = (self.phase, ends_early, self.answered_at) else {
+            return self.deadline;
+        };
+        let mut end = at + ALL_IN_MS;
+        for p in &self.players {
+            if p.vote.is_some() || p.away {
+                continue;
+            }
+            match p.lost_at {
+                Some(lost) if self.untimed => end = end.max(lost + LOST_MS),
+                _ => return self.deadline,
+            }
+        }
+        if self.untimed {
+            end
+        } else {
+            end.min(self.deadline)
+        }
+    }
+    /// Another phone can still show the same player.
+    fn vacate(&mut self, dev: u8, now: u64) {
+        let seat = self.seats.remove(&dev);
+        if let Some(Some(player)) = seat {
+            if !self.seats.values().any(|s| *s == Some(player)) {
+                self.players[player].lost_at = Some(now);
+            }
+        }
+    }
+    fn come_back(&mut self, dev: u8, player: usize, now: u64) {
+        self.vacate(dev, now);
+        self.seats.insert(dev, Some(player));
+        self.players[player].away = false;
+        self.players[player].lost_at = None;
     }
     /// guide.md: "The countdown waits while no host screen is open", and "A
     /// meme plays to its end first".
@@ -458,10 +508,14 @@ impl Game {
     }
     fn vote_now(&mut self, now: u64) {
         self.phase = Phase::Question;
-        self.deadline = now + self.item().seconds * 1000;
+        self.answered_at = None;
+        self.deadline = if self.untimed {
+            0
+        } else {
+            now + self.item().seconds * 1000
+        };
     }
     fn lock(&mut self, now: u64) {
-        self.early = None;
         self.roster = self.players.len();
         for (i, player) in self.players.iter_mut().enumerate() {
             let connected = self.seats.values().any(|seat| *seat == Some(i));
@@ -547,8 +601,7 @@ impl Model {
     fn wait(&mut self, ms: u64) {
         let end = self.now + ms;
         while let Some(g) = &mut self.game {
-            // Zero stands for a phase that waits for a host.
-            let due = g.early.unwrap_or(g.deadline);
+            let due = g.due();
             if due == 0 || due > end {
                 break;
             }
@@ -591,7 +644,7 @@ impl Model {
             }
             Step::Drop(dev) => {
                 if let Some(g) = &mut self.game {
-                    g.seats.remove(&dev);
+                    g.vacate(dev, now);
                     if g.unconfirmed == Some(dev) {
                         g.unconfirmed = None;
                     }
@@ -611,9 +664,9 @@ impl Model {
                     None,
                 )
             }
-            Step::Start(dev, which) => (
-                json!({"do": "start", "dev": dev, "id": (["a", "b"][which])}),
-                Some(self.start(dev, which)),
+            Step::Start(dev, which, untimed) => (
+                json!({"do": "start", "dev": dev, "id": (["a", "b"][which]), "untimed": untimed}),
+                Some(self.start(dev, which, untimed)),
             ),
             Step::Resume(dev) => {
                 let ok = self.game.as_mut().is_some_and(|g| {
@@ -641,8 +694,7 @@ impl Model {
                 let ok = self.game.as_mut().is_some_and(|g| {
                     let known = player < g.players.len();
                     if known {
-                        g.seats.insert(dev, Some(player));
-                        g.players[player].away = false;
+                        g.come_back(dev, player, now);
                     }
                     known
                 });
@@ -807,7 +859,7 @@ impl Model {
         self.reports.push(report(g));
     }
 
-    fn start(&mut self, dev: u8, which: usize) -> bool {
+    fn start(&mut self, dev: u8, which: usize, untimed: bool) -> bool {
         if self
             .game
             .as_ref()
@@ -831,7 +883,8 @@ impl Model {
             closed: false,
             auto: None,
             paused: false,
-            early: None,
+            untimed,
+            answered_at: None,
             removed: BTreeSet::new(),
             unconfirmed: Some(dev),
         });
@@ -839,6 +892,7 @@ impl Model {
     }
 
     fn join(&mut self, dev: u8, name: &str, key: Option<u8>) -> bool {
+        let now = self.now;
         let Some(g) = &mut self.game else {
             return false;
         };
@@ -846,8 +900,7 @@ impl Model {
         if let Some(i) = g.players.iter().position(|p| key.is_some() && p.key == key) {
             let same = g.players[i].name == name.trim();
             if same {
-                g.seats.insert(dev, Some(i));
-                g.players[i].away = false;
+                g.come_back(dev, i, now);
             }
             return same;
         }
@@ -876,6 +929,7 @@ impl Model {
             movement: None,
             vote: None,
             away: false,
+            lost_at: None,
         });
         g.seats.insert(dev, Some(g.players.len() - 1));
         true
@@ -897,10 +951,11 @@ impl Model {
         }
         let item = g.item().clone();
         let total = item.seconds * 1000;
-        let left = g.deadline - now;
+        let left = g.deadline.saturating_sub(now);
         // guide.md: "If the quiz gives the Same points for everyone, it earns
-        // 1,000 points at any time, and response times ... are left out".
-        let same = g.rules.same_points;
+        // 1,000 points at any time, and response times ... are left out". The
+        // same goes for a game without a time limit.
+        let same = g.rules.same_points || g.untimed;
         let share = if same {
             1.0
         } else {
@@ -917,10 +972,7 @@ impl Model {
             points,
             elapsed,
         });
-        // guide.md: "A question ends a moment after everyone has answered."
-        if g.auto.is_some() && g.players.iter().all(|p| p.vote.is_some() || p.away) {
-            g.early = Some(g.deadline.min(now + ALL_IN_MS));
-        }
+        g.answered_at = Some(now);
         true
     }
 
@@ -1135,6 +1187,12 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
     }
     let item = g.item();
     let secret = g.rules.secret && g.phase != Phase::Finished;
+    assert_eq!(view["untimed"] == true, g.untimed, "clock on device {dev}");
+    assert_eq!(
+        view["samePoints"] == true,
+        g.untimed || g.rules.same_points,
+        "points on device {dev}"
+    );
     assert_eq!(view["secret"] == true, secret, "secrecy on device {dev}");
     standings_match(g, dev, view, secret);
     if seat.is_none() {
@@ -1262,11 +1320,12 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         rules,
         early,
         pace,
+        untimed,
         steps,
     } = evening;
     // Every evening starts with a host and two players, whatever comes next.
     let opening = [
-        Step::Start(0, 0),
+        Step::Start(0, 0, untimed),
         Step::Join {
             dev: 2,
             name: 0,
@@ -1307,9 +1366,13 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     let mut rounds = 0;
     let mut early_podium = false;
     let mut all_in = false;
+    let mut lost = false;
     for (i, step) in steps.iter().enumerate() {
         let (_, accept) = model.apply(step);
-        all_in |= model.game.as_ref().is_some_and(|g| g.early.is_some());
+        if let Some(g) = model.game.as_ref().filter(|g| g.due() != g.deadline) {
+            all_in |= !g.untimed;
+            lost |= g.untimed && g.players.iter().any(|p| p.vote.is_none());
+        }
         early_podium |= matches!(step, Step::Podium { .. }) && accept == Some(true);
         let shot = &out["log"][i];
         let ack = &shot["ack"];
@@ -1398,6 +1461,10 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     ephyra::cover(!reports.is_empty(), "a report was saved");
     ephyra::cover(early_podium, "an evening ended early");
     ephyra::cover(all_in, "everyone answered before the time was up");
+    ephyra::cover(
+        lost,
+        "only lost phones kept a question without a clock open",
+    );
 }
 
 fn events() -> impl Gen<Value = &'static str> {

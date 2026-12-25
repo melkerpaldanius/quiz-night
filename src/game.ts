@@ -252,10 +252,19 @@ function newcomerProblem(g: Session, socket: Socket, name: string) {
     if (readAs(rank.name) === readAs(name)) return "That name is taken";
 }
 
+// Takes a screen out of the game. The same player may have another tab open.
+function vacate(g: Session, socket: Socket) {
+  const player = g.viewers.get(socket);
+  g.viewers.delete(socket);
+  if (player && ![...g.viewers.values()].includes(player))
+    player.lostAt = Date.now();
+}
+
 // Gives a player who has joined before their place back.
 function rejoin(g: Session, socket: Socket, token: string): Reply {
   const player = g.players.get(token);
   if (!player) return { error: "Please join again" };
+  vacate(g, socket);
   g.viewers.set(socket, player);
   player.away = false;
   player.lostAt = undefined;
@@ -664,14 +673,10 @@ function watchReadiness(room: Room, socket: Socket) {
   }
   socket.on("disconnect", () => {
     const game = room.current;
-    const player = game?.viewers.get(socket);
-    game?.viewers.delete(socket);
-    ready();
     if (!game) return;
+    vacate(game, socket);
+    ready();
     if (game.auto && !hasScreen(game)) schedule(room, game);
-    // Another tab of the same player may still be here.
-    if (!player || [...game.viewers.values()].includes(player)) return;
-    player.lostAt = Date.now();
     endVotingInTime(room, game);
   });
   socket.on("picturesReady", (message, ack) => {
