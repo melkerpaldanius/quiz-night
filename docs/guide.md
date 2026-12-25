@@ -48,7 +48,7 @@ One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the 
 
 ### What players see
 
-A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
+A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Names that look the same count as the same nickname, whatever the capitals or the style of apostrophes and dashes. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
 
 The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
 
