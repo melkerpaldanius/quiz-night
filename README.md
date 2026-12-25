@@ -37,6 +37,8 @@ Add a photo and a quote to any question. When the results are up, it glides, pop
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.
 
+Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
+
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
 
 ### Quizzes that are all yours
@@ -80,7 +82,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **True or false** | Decide whether a statement is true | 500–1,000 |
 | **Picture choice** | Pick the correct photo | 500–1,000 |
 | **Text** | Type the answer. Capitals do not matter, and you decide which other spellings count | 500–1,000 |
-| **Number** | Type the exact number | 500–1,000 |
+| **Number** | Type the exact number, or let the closest guess win | 500–1,000 |
 | **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
 | **Poll** | Vote and compare opinions | None |

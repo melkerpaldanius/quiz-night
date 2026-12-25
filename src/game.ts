@@ -5,7 +5,8 @@ import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 import { withoutAnswer } from "./answers.ts";
 import { withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
-import { favorites, popularScore } from "./popular.ts";
+import { isClosest, nearest } from "./closest.ts";
+import { favorites, popularPoints, popularScore } from "./popular.ts";
 import { awardsPoints, valid, points, place, isScored } from "./scoring.ts";
 import { readAs } from "./text.ts";
 
@@ -153,6 +154,14 @@ function awardPoints(g: Session, players: Player[]) {
   }
 }
 
+// Only when voting has closed is it known which guess was nearest.
+function settleClosest({ correct }: Question, results: Result[]) {
+  const guesses = results.map(({ answer }) => String(answer));
+  const winners = nearest(String(correct), guesses);
+  for (const vote of results)
+    vote.points = winners.includes(String(vote.answer)) ? popularPoints : 0;
+}
+
 // Only a closed vote has a winner. The winning answers become the round's key,
 // so the reveal and the report show them like any other correct answer.
 function settlePopularVote(g: Session, question: Question, results: Result[]) {
@@ -175,6 +184,7 @@ function recordRound(g: Session, players: Player[]) {
   }
   if (question.type === "popular")
     question = settlePopularVote(g, question, results);
+  if (isClosest(question)) settleClosest(question, results);
   g.rounds.push({
     question: withoutMeme(question),
     results,

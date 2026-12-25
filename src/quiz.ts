@@ -1,7 +1,8 @@
 import { maxSpellings, otherSpellings } from "./answers.ts";
+import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
-import { isScored, valid, normalizeNumberKey } from "./scoring.ts";
+import { hasKey, valid, normalizeNumberKey } from "./scoring.ts";
 import * as z from "zod";
 import {
   kinds,
@@ -146,6 +147,7 @@ const schema = z.object({
           z.string().trim().min(1).max(180),
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
+        closest: z.boolean().optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
       }),
@@ -160,6 +162,7 @@ function dropUnused(q: Question) {
   if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
+  if (!isClosest(q)) delete q.closest;
 }
 
 export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
@@ -197,7 +200,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
       if (type === "picture" && options.some((o) => !o.image))
         fail("Add a photo to each answer.");
     } else if (n) fail("Unexpected choices.");
-    if (isScored(q) ? !valid(q, correct) : correct.length !== 0)
+    if (hasKey(q) ? !valid(q, correct) : correct.length !== 0)
       fail(
         type === "number"
           ? "Enter a decimal number, for example 1.25."

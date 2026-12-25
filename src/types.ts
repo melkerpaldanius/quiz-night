@@ -25,6 +25,8 @@ export type Question = {
   correct: Answer;
   // Other spellings of a typed answer that are just as right.
   accept?: string[];
+  // A number where the nearest guess wins, instead of only the exact one.
+  closest?: boolean;
   seconds: number;
   meme?: Meme;
 };

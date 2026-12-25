@@ -14,7 +14,7 @@ import {
   awardsPoints,
   breakdown,
   isScored,
-  validNumber,
+  valid,
   place,
   wordCounts,
 } from "./scoring.ts";
@@ -26,7 +26,8 @@ import { LiveMeme } from "./Meme.tsx";
 import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
-import { popularReward } from "./verdicts.ts";
+import { isClosest } from "./closest.ts";
+import { voteRule } from "./verdicts.ts";
 import { readAs } from "./text.ts";
 
 function tiles(q: Question) {
@@ -72,7 +73,7 @@ function TypedAnswer({
   const answer = numeric
     ? text.trim().replace(",", ".").replace("−", "-")
     : text.trim();
-  const ready = answer.length > 0 && (!numeric || validNumber(answer));
+  const ready = valid(q, answer);
   return (
     <form
       className="row"
@@ -211,10 +212,15 @@ export function Vote({
 }
 
 function outcomeOf(q: Question, mine: Result) {
-  const popular = q.type === "popular";
+  const [won, lost] =
+    q.type === "popular"
+      ? ["Most votes", "Outvoted"]
+      : isClosest(q)
+        ? ["Closest", "Not closest"]
+        : ["Correct", "Wrong"];
   return mine.points
-    ? (popular ? "Most votes" : "Correct") + " · +" + mine.points + " points"
-    : (popular ? "Outvoted" : "Wrong") + " · 0 points";
+    ? won + " · +" + mine.points + " points"
+    : lost + " · 0 points";
 }
 
 // The player's own outcome, then how many were right, wrong or missing.
@@ -949,6 +955,7 @@ function Lobby({
 function Round({ session, s, q }: StageProps & { q: Question }) {
   const { host, update, setExpired, expired, busy, online } = session;
   const asking = s.phase === "question";
+  const rule = voteRule(q);
   function vote(answer: Answer) {
     session.request("vote", { index: s.index, answer }, (ack) =>
       update((prev) =>
@@ -979,9 +986,9 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           <h1>{q.prompt}</h1>
         </div>
       )}
-      {asking && q.type === "popular" && (
+      {asking && rule && (
         <p className="vote-rule">
-          Popular vote · <span>Most votes wins {popularReward}</span>
+          {rule.name} · <span>{rule.rule}</span>
         </p>
       )}
       {asking ? (

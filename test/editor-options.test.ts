@@ -51,3 +51,24 @@ test("a host adds other spellings, sees them again and is told when there are to
   await page.getByLabel("Question type").selectOption("number");
   assert.equal(await field.count(), 0);
 });
+
+test("a host lets the closest number win, and an absurd answer is refused", async (t) => {
+  const number = question({ type: "number", options: [], correct: "1665" });
+  const { page, open, save } = await editor(t, draft({ questions: [number] }));
+  await open("Draft");
+  const rule = page.getByLabel("Who earns points");
+  assert.equal(await rule.inputValue(), "exact");
+  await rule.selectOption("Closest wins");
+  await page.getByText(/Whoever is nearest earns 1,000 points/).waitFor();
+  await page.getByLabel("Correct answer").fill("1e999999");
+  await click(page, "Save quiz");
+  await page.getByText(/Question 1 · Enter a number/).waitFor();
+  await page.getByLabel("Correct answer").fill("1665");
+  assert.deepEqual((await save("Draft")).questions, [
+    { ...number, closest: true },
+  ]);
+  await open("Draft");
+  assert.equal(await rule.inputValue(), "closest");
+  await rule.selectOption("Exact number");
+  assert.deepEqual((await save("Draft")).questions, [number]);
+});

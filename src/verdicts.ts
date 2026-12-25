@@ -1,4 +1,5 @@
 import { answerText } from "./answers.ts";
+import { isClosest, offBy } from "./closest.ts";
 import { favorites, popularPoints } from "./popular.ts";
 import { fastestMs } from "./scoring.ts";
 import type { Question, Result, State } from "./types.ts";
@@ -47,6 +48,32 @@ export function roomVerdict(answered: number, right: number, players: number) {
 
 export const popularReward = popularPoints.toLocaleString("en-US") + " points";
 
+// The rule of a question that the room decides. Told before anyone votes.
+export function voteRule(q: Question) {
+  if (q.type === "popular")
+    return { name: "Popular vote", rule: "Most votes wins " + popularReward };
+  if (isClosest(q))
+    return {
+      name: "Closest wins",
+      rule: "The nearest guess wins " + popularReward,
+    };
+}
+
+const distance = (off: string) => (off === "0" ? "Spot on!" : off + " off");
+
+// Who was nearest, and by how much.
+export function closestVerdict(q: Question, votes: Result[]) {
+  const winners = votes.filter(({ points }) => points > 0);
+  if (!winners.length) return "No guesses this time";
+  const who =
+    winners.length > 2
+      ? winners.length + " players"
+      : winners.map(({ name }) => name).join(" and ");
+  const be = winners.length > 1 ? " were " : " was ";
+  const off = offBy(String(q.correct), String(winners[0].answer));
+  return who + be + (off === "0" ? "spot on!" : `closest · ${off} off`);
+}
+
 // What the shared screen says about a popular vote. Its key holds the winners.
 export function popularHeadline(q: Question) {
   if (!q.correct.length)
@@ -74,6 +101,11 @@ export function popularCount(votes: Result[], players: number) {
 
 // What a player reads on their own phone.
 export function playerVerdict(s: State, q: Question, mine?: Result) {
+  if (mine && isClosest(q))
+    return {
+      kicker: distance(offBy(String(q.correct), String(mine.answer))),
+      title: mine.points ? "Closest!" : "Not closest",
+    };
   const popular = q.type === "popular";
   if (mine?.points)
     return popular
@@ -86,6 +118,6 @@ export function playerVerdict(s: State, q: Question, mine?: Result) {
     };
   return {
     kicker: s.index + 1 === s.total ? "Round over" : "Next one’s yours",
-    title: popular ? "No vote" : "No answer",
+    title: popular ? "No vote" : isClosest(q) ? "No guess" : "No answer",
   };
 }

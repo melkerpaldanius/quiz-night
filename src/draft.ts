@@ -2,7 +2,7 @@ import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
 import { blank, hasChoiceKey } from "./quiz.ts";
 import { isEmptyMeme } from "./meme.ts";
-import { isScored, valid } from "./scoring.ts";
+import { hasKey, valid } from "./scoring.ts";
 
 export function duplicateQuiz(source: Quiz): Quiz {
   // The title input counts UTF-16 code units. Drop a partial surrogate pair.
@@ -30,8 +30,8 @@ export function changeQuestionType(q: Question, next: Kind): Question {
         hasChoiceKey(q.type) && valid(init, q.correct) ? q.correct : [];
     }
   }
-  // Other spellings only make sense for the typed answer they were written for.
-  const { accept: _, ...kept } = q;
+  // These only make sense for the typed answer that they were chosen for.
+  const { accept: _, closest: __, ...kept } = q;
   return { ...kept, ...init, prompt: q.prompt, seconds: q.seconds };
 }
 
@@ -68,7 +68,7 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
       if (!option.text.trim() && !option.image)
         return issue("option-" + i, `Add text or a photo to answer ${i + 1}.`);
     }
-    if (isScored(q) && !valid(q, q.correct))
+    if (hasKey(q) && !valid(q, q.correct))
       return issue(
         "correct",
         q.type === "number"

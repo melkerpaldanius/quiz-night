@@ -5,6 +5,7 @@
   "coverageAnalysis": "off",
   "mutate": [
     "src/answers.ts",
+    "src/closest.ts",
     "src/draft.ts",
     "src/meme.ts",
     "src/mix.ts",
