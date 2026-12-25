@@ -1,4 +1,5 @@
-import type { Question, Quiz } from "./types.ts";
+import type { Kind, Question, Quiz } from "./types.ts";
+import { blank } from "./quiz.ts";
 import { isScored, valid } from "./scoring.ts";
 
 export function duplicateQuiz(source: Quiz): Quiz {
@@ -7,6 +8,20 @@ export function duplicateQuiz(source: Quiz): Quiz {
     .slice(0, 100)
     .replace(/[\uD800-\uDBFF]$/, "");
   return { ...structuredClone(source), id: "", title };
+}
+
+export function changeQuestionType(q: Question, next: Kind): Question {
+  const init = blank(next);
+  if (
+    next !== "boolean" &&
+    init.options.length &&
+    q.options.length &&
+    q.type !== "boolean"
+  ) {
+    init.options = q.options;
+    if (next === "order") init.correct = q.options.map((_, i) => i);
+  }
+  return { ...q, ...init, prompt: q.prompt, seconds: q.seconds };
 }
 
 export function copyQuestion(questions: Question[], index: number) {

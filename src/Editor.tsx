@@ -4,6 +4,7 @@ import { kinds, type Kind, type Quiz, type Question } from "./types.ts";
 import { blank, parsePaste, validate, hasChoiceKey } from "./quiz.ts";
 import {
   type DraftIssue,
+  changeQuestionType,
   firstDraftIssue,
   validTimer,
   copyQuestion,
@@ -198,19 +199,6 @@ export function Editor({
         i === index ? { ...item, ...patch } : item,
       ),
     });
-  }
-  function changeType(next: Kind) {
-    const init = blank(next);
-    if (
-      next !== "boolean" &&
-      init.options.length &&
-      options.length &&
-      type !== "boolean"
-    ) {
-      init.options = options;
-      if (next === "order") init.correct = options.map((_, i) => i);
-    }
-    update({ ...init, prompt: q.prompt, seconds: q.seconds });
   }
   function setChoice(i: number, patch: Partial<Question["options"][number]>) {
     update({
@@ -512,7 +500,9 @@ export function Editor({
               <select
                 aria-label="Question type"
                 value={type}
-                onChange={(e) => changeType(e.target.value as Kind)}
+                onChange={(e) =>
+                  update(changeQuestionType(q, e.target.value as Kind))
+                }
               >
                 {kinds.map((kind) => (
                   <option key={kind} value={kind}>
