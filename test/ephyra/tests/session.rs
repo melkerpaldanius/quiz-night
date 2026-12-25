@@ -1,0 +1,1104 @@
+//! A whole quiz evening against a small reference model. Ephyra generates the
+//! evening (who joins, votes, drops out, reconnects, and what the hosts press),
+//! src/game.ts plays it on a controlled clock, and the model below says what
+//! every screen must show after each step.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ephyra::{gens, Arbitrary, BoxGen, Gen, GenExt, Source};
+use quiz_night_properties::{ask, items, quiz_json, Item, Junk, Kind};
+use serde_json::{json, Value};
+use unicode_normalization::UnicodeNormalization;
+
+/// The same instant as in worker.ts.
+const CLOCK_START: u64 = 1_700_000_000_000;
+const LOCKED_MS: u64 = 1450;
+const SPOTLIGHT_MS: u64 = 2400;
+const NAMES: [&str; 8] = [
+    "Al",
+    "Bea",
+    "AL",
+    " Bea ",
+    "Cy",
+    "Åsa",
+    "",
+    "a name of over 24 letters",
+];
+
+/// Devices 0 and 1 belong to hosts, 2 to 6 to players.
+#[derive(Clone, Copy, Debug, PartialEq, Arbitrary)]
+enum Pick {
+    Right,
+    Wrong,
+    Garbage(#[ephyra(gen = gens::int(0u8..=5))] u8),
+}
+
+fn host() -> impl Gen<Value = u8> {
+    gens::frequency(vec![
+        (6, gens::constant(0u8).boxed()),
+        (1, gens::constant(1u8).boxed()),
+    ])
+}
+fn phone() -> impl Gen<Value = u8> {
+    gens::int(2u8..=6)
+}
+fn rarely() -> impl Gen<Value = bool> {
+    gens::bool_with(0.06)
+}
+
+#[derive(Clone, Debug, PartialEq, Arbitrary)]
+enum Step {
+    Wait(#[ephyra(gen = gens::pick_from(vec![50u64, 700, 1450, 2400, 5000, 31_000]))] u64),
+    Join {
+        #[ephyra(gen = phone())]
+        dev: u8,
+        #[ephyra(gen = gens::int(0usize..=7))]
+        name: usize,
+        #[ephyra(gen = gens::int(0u8..=3))]
+        key: u8,
+    },
+    Rejoin {
+        #[ephyra(gen = phone())]
+        dev: u8,
+        #[ephyra(gen = gens::int(0usize..=4))]
+        player: usize,
+    },
+    Vote {
+        #[ephyra(gen = phone())]
+        dev: u8,
+        pick: Pick,
+        #[ephyra(gen = rarely())]
+        stale: bool,
+    },
+    Next {
+        #[ephyra(gen = host())]
+        dev: u8,
+        #[ephyra(gen = rarely())]
+        stale: bool,
+        #[ephyra(gen = rarely())]
+        disk_full: bool,
+    },
+    Ready {
+        #[ephyra(gen = gens::int(0u8..=6))]
+        dev: u8,
+        #[ephyra(gen = rarely())]
+        stale: bool,
+    },
+    Drop(#[ephyra(gen = gens::int(0u8..=6))] u8),
+    Resume(#[ephyra(gen = host())] u8),
+    Start(
+        #[ephyra(gen = host())] u8,
+        #[ephyra(gen = gens::int(0usize..=1))] usize,
+    ),
+    End(#[ephyra(gen = host())] u8),
+    /// A phone that sends a host's messages.
+    Sneak(
+        #[ephyra(gen = phone())] u8,
+        #[ephyra(gen = gens::int(0u8..=3))] u8,
+    ),
+}
+
+/// Weighted so that most evenings get through several rounds.
+fn step(g: &mut Source) -> Step {
+    let dev = g.int(2u8..=6);
+    match g.int(0u32..=99) {
+        0..=26 => Step::Next {
+            dev: g.draw(&host()),
+            stale: g.bool_with(0.04),
+            disk_full: g.bool_with(0.1),
+        },
+        27..=48 => {
+            let pick = match g.int(0u32..=9) {
+                0..=5 => Pick::Right,
+                6..=8 => Pick::Wrong,
+                _ => Pick::Garbage(g.int(0u8..=5)),
+            };
+            Step::Vote {
+                dev,
+                pick,
+                stale: g.bool_with(0.04),
+            }
+        }
+        49..=66 => Step::Wait(*g.pick(&[50, 50, 700, 1450, 2400, 2400, 5000, 5000, 31_000])),
+        67..=77 => Step::Join {
+            dev,
+            name: g.int(0..=7),
+            key: g.int(0..=3),
+        },
+        78..=83 => Step::Rejoin {
+            dev,
+            player: g.int(0..=4),
+        },
+        84..=89 => Step::Ready {
+            dev: g.int(0..=6),
+            stale: g.bool_with(0.1),
+        },
+        90..=93 => Step::Drop(g.int(0..=6)),
+        94..=95 => Step::Resume(g.draw(&host())),
+        96..=97 => Step::Start(g.draw(&host()), g.int(0..=1)),
+        98 => Step::End(g.draw(&host())),
+        _ => Step::Sneak(dev, g.int(0..=3)),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Arbitrary)]
+struct Evening {
+    #[ephyra(gen = items())]
+    quiz: Vec<Item>,
+    #[ephyra(gen = items())]
+    other: Vec<Item>,
+    #[ephyra(gen = step_lists())]
+    steps: Vec<Step>,
+}
+
+/// The derived generator shrinks steps field by field. Fresh ones are weighted.
+struct Weighted(BoxGen<Step>);
+impl Gen for Weighted {
+    type Value = Step;
+    fn generate(&self, g: &mut Source) -> Step {
+        step(g)
+    }
+    fn shrink(
+        &self,
+        value: &Step,
+        visit: &mut dyn FnMut(Step) -> std::ops::ControlFlow<()>,
+    ) -> std::ops::ControlFlow<()> {
+        self.0.shrink(value, visit)
+    }
+    fn mutate(&self, value: &Step, g: &mut Source) -> Step {
+        if g.bool() {
+            self.0.mutate(value, g)
+        } else {
+            step(g)
+        }
+    }
+}
+
+fn step_lists() -> impl Gen<Value = Vec<Step>> {
+    gens::vec(Weighted(ephyra::any::<Step>().boxed())).len(0..=70)
+}
+
+#[ephyra::generator(metrics = evening_metrics)]
+fn evenings() -> impl Gen<Value = Evening> {
+    ephyra::any::<Evening>()
+}
+
+fn evening_metrics(e: &Evening, _size: usize) -> Vec<(&'static str, f64)> {
+    let count = |f: fn(&Step) -> bool| e.steps.iter().filter(|s| f(s)).count() as f64;
+    vec![
+        ("steps", e.steps.len() as f64),
+        ("votes", count(|s| matches!(s, Step::Vote { .. }))),
+        (
+            "host presses next",
+            count(|s| matches!(s, Step::Next { .. })),
+        ),
+        ("dropouts", count(|s| matches!(s, Step::Drop(_)))),
+    ]
+}
+
+// ----------------------------------------------------------------- the model
+
+#[derive(Clone, Debug)]
+struct Vote {
+    answer: Value,
+    points: i64,
+    elapsed: Option<u64>,
+}
+
+#[derive(Clone, Debug)]
+struct Player {
+    name: String,
+    key: Option<u8>,
+    score: i64,
+    streak: Option<i64>,
+    place: Option<i64>,
+    movement: Option<i64>,
+    vote: Option<Vote>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Phase {
+    Lobby,
+    Loading,
+    Question,
+    Locked,
+    Spotlight,
+    Results,
+    Finished,
+}
+
+impl Phase {
+    fn name(self) -> &'static str {
+        [
+            "lobby",
+            "loading",
+            "question",
+            "locked",
+            "spotlight",
+            "results",
+            "finished",
+        ][self as usize]
+    }
+}
+
+/// A closed round: its question, votes with their voter, attendance.
+type Round = (usize, Vec<(usize, Vote)>, usize);
+
+struct Game {
+    quiz: Vec<Item>,
+    title: &'static str,
+    phase: Phase,
+    index: usize,
+    deadline: u64,
+    players: Vec<Player>,
+    /// Who looks at the game: a host screen (`None`) or a player's phone.
+    seats: BTreeMap<u8, Option<usize>>,
+    waiting: BTreeSet<u8>,
+    /// Players who had joined when voting closed.
+    roster: usize,
+    before: Option<Vec<String>>,
+    rounds: Vec<Round>,
+    /// A host who started the game and has not confirmed the live screen.
+    unconfirmed: Option<u8>,
+}
+
+struct Model {
+    now: u64,
+    quizzes: [Vec<Item>; 2],
+    game: Option<Game>,
+    reports: Vec<Value>,
+}
+
+/// guide.md: "Equal scores share a rank."
+fn place(players: &[Player], score: i64) -> i64 {
+    1 + players.iter().filter(|p| p.score > score).count() as i64
+}
+
+impl Game {
+    fn item(&self) -> &Item {
+        &self.quiz[self.index]
+    }
+    fn vote_now(&mut self, now: u64) {
+        self.waiting.clear();
+        self.phase = Phase::Question;
+        self.deadline = now + self.item().seconds * 1000;
+    }
+    fn lock(&mut self, now: u64) {
+        self.roster = self.players.len();
+        let votes = self
+            .players
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((i, p.vote.clone()?)))
+            .collect();
+        self.rounds.push((self.index, votes, self.roster));
+        self.phase = Phase::Locked;
+        self.deadline = now + LOCKED_MS;
+    }
+    fn award(&mut self) {
+        let mut ranked: Vec<&Player> = self.players[..self.roster]
+            .iter()
+            .filter(|p| p.place.is_some())
+            .collect();
+        ranked.sort_by_key(|p| -p.score);
+        self.before = (!ranked.is_empty()).then(|| ranked.iter().map(|p| p.name.clone()).collect());
+        for p in &mut self.players[..self.roster] {
+            let points = p.vote.as_ref().map_or(0, |v| v.points);
+            p.score += points;
+            p.streak = Some(if points > 0 {
+                p.streak.unwrap_or(0) + 1
+            } else {
+                0
+            });
+        }
+        for i in 0..self.roster {
+            let now = place(&self.players, self.players[i].score);
+            let p = &mut self.players[i];
+            p.movement = p.place.map(|old| old - now);
+            p.place = Some(now);
+        }
+    }
+    fn leave(&mut self, dev: u8, now: u64) {
+        if self.waiting.remove(&dev) && self.waiting.is_empty() {
+            self.vote_now(now);
+        }
+    }
+    fn ranks(&self) -> Vec<(String, i64)> {
+        let mut r: Vec<_> = self
+            .players
+            .iter()
+            .map(|p| (p.name.clone(), p.score))
+            .collect();
+        r.sort_by_key(|(_, score)| -score);
+        r
+    }
+}
+
+impl Model {
+    fn new(quizzes: &[Vec<Item>; 2]) -> Model {
+        Model {
+            now: CLOCK_START,
+            quizzes: quizzes.clone(),
+            game: None,
+            reports: Vec::new(),
+        }
+    }
+
+    fn wait(&mut self, ms: u64) {
+        let end = self.now + ms;
+        while let Some(g) = &mut self.game {
+            if !matches!(g.phase, Phase::Question | Phase::Locked | Phase::Spotlight)
+                || g.deadline > end
+            {
+                break;
+            }
+            self.now = g.deadline;
+            match g.phase {
+                Phase::Question => g.lock(self.now),
+                Phase::Locked => {
+                    if g.item().kind.scored() {
+                        g.award();
+                    }
+                    g.phase = Phase::Spotlight;
+                    g.deadline = self.now + SPOTLIGHT_MS;
+                }
+                _ => {
+                    g.phase = Phase::Results;
+                    g.deadline = 0;
+                }
+            }
+        }
+        self.now = end;
+    }
+
+    /// Applies one step. Returns the request for the app, and whether the app
+    /// must accept it (`None` when there is nothing to accept).
+    fn apply(&mut self, step: &Step) -> (Value, Option<bool>) {
+        let now = self.now;
+        // What a screen that is up to date would send.
+        let (index, phase) = self
+            .game
+            .as_ref()
+            .map_or((0, Phase::Lobby), |g| (g.index, g.phase));
+        match *step {
+            Step::Wait(ms) => {
+                self.wait(ms);
+                (json!({"do": "wait", "ms": ms}), None)
+            }
+            Step::Drop(dev) => {
+                if let Some(g) = &mut self.game {
+                    g.seats.remove(&dev);
+                    if g.unconfirmed == Some(dev) {
+                        g.unconfirmed = None;
+                    }
+                    g.leave(dev, now);
+                }
+                (json!({"do": "drop", "dev": dev}), None)
+            }
+            Step::Ready { dev, stale } => {
+                if let (Some(g), false) = (&mut self.game, stale) {
+                    g.leave(dev, now);
+                }
+                (
+                    json!({"do": "ready", "dev": dev, "index": index + usize::from(stale)}),
+                    None,
+                )
+            }
+            Step::Start(dev, which) => (
+                json!({"do": "start", "dev": dev, "id": (["a", "b"][which])}),
+                Some(self.start(dev, which)),
+            ),
+            Step::Resume(dev) => {
+                let ok = self.game.as_mut().is_some_and(|g| {
+                    g.seats.insert(dev, None);
+                    if g.unconfirmed == Some(dev) {
+                        g.unconfirmed = None;
+                    }
+                    true
+                });
+                (json!({"do": "resume", "dev": dev}), Some(ok))
+            }
+            Step::Join { dev, name, key } => {
+                let key = (key > 0).then_some(key);
+                let mut request = json!({"do": "join", "dev": dev, "name": NAMES[name]});
+                if let Some(k) = key {
+                    request["joinKey"] = json!(format!("{k:032x}"));
+                }
+                (request, Some(self.join(dev, NAMES[name], key)))
+            }
+            Step::Rejoin { dev, player } => {
+                let ok = self.game.as_mut().is_some_and(|g| {
+                    let known = player < g.players.len();
+                    if known {
+                        g.seats.insert(dev, Some(player));
+                    }
+                    known
+                });
+                (
+                    json!({"do": "rejoin", "dev": dev, "player": player}),
+                    Some(ok),
+                )
+            }
+            Step::Vote { dev, pick, stale } => {
+                let index = index + usize::from(stale);
+                let item = self.game.as_ref().map(|g| g.item().clone());
+                let answer = match (pick, &item) {
+                    (Pick::Right, Some(i)) => i.right(),
+                    (Pick::Wrong, Some(i)) => i.wrong(),
+                    (Pick::Garbage(n), _) => [
+                        json!([]),
+                        json!([9]),
+                        json!([-1]),
+                        json!(""),
+                        json!(null),
+                        json!([0, 0]),
+                    ][n as usize]
+                        .clone(),
+                    _ => json!([0]),
+                };
+                let ok = !stale && self.vote(dev, pick, &answer);
+                (
+                    json!({"do": "vote", "dev": dev, "index": index, "answer": answer}),
+                    Some(ok),
+                )
+            }
+            Step::Next {
+                dev,
+                stale,
+                disk_full,
+            } => {
+                let ok = !stale && self.next(dev, disk_full);
+                let index = index + usize::from(stale);
+                (
+                    json!({"do": "next", "dev": dev, "index": index, "phase": phase.name(), "failSave": disk_full}),
+                    Some(ok),
+                )
+            }
+            Step::End(dev) => {
+                let ok = self
+                    .game
+                    .as_ref()
+                    .is_some_and(|g| g.seats.get(&dev) == Some(&None));
+                if ok {
+                    self.game = None;
+                }
+                (
+                    json!({"do": "end", "dev": dev, "index": index, "phase": phase.name()}),
+                    Some(ok),
+                )
+            }
+            Step::Sneak(dev, what) => {
+                let what = ["next", "end", "start", "resume"][what as usize];
+                (
+                    json!({"do": what, "dev": dev, "index": index, "phase": phase.name(), "id": "a"}),
+                    Some(false),
+                )
+            }
+        }
+    }
+
+    fn start(&mut self, dev: u8, which: usize) -> bool {
+        if self
+            .game
+            .as_ref()
+            .is_some_and(|g| g.phase != Phase::Finished)
+        {
+            return false;
+        }
+        self.game = Some(Game {
+            quiz: self.quizzes[which].clone(),
+            title: ["Friday", "Saturday"][which],
+            phase: Phase::Lobby,
+            index: 0,
+            deadline: 0,
+            players: Vec::new(),
+            seats: BTreeMap::from([(dev, None)]),
+            waiting: BTreeSet::new(),
+            roster: 0,
+            before: None,
+            rounds: Vec::new(),
+            unconfirmed: Some(dev),
+        });
+        true
+    }
+
+    fn join(&mut self, dev: u8, name: &str, key: Option<u8>) -> bool {
+        let Some(g) = &mut self.game else {
+            return false;
+        };
+        // A lost reply: the same key and name find the same player again.
+        if let Some(i) = g.players.iter().position(|p| key.is_some() && p.key == key) {
+            let same = g.players[i].name == name.trim();
+            if same {
+                g.seats.insert(dev, Some(i));
+            }
+            return same;
+        }
+        let name = name.trim();
+        let taken = g
+            .players
+            .iter()
+            .any(|p| p.name.to_lowercase() == name.to_lowercase());
+        let long = name.encode_utf16().count() > 24;
+        if g.phase == Phase::Finished
+            || g.seats.contains_key(&dev)
+            || name.is_empty()
+            || long
+            || taken
+        {
+            return false;
+        }
+        g.players.push(Player {
+            name: name.into(),
+            key,
+            score: 0,
+            streak: None,
+            place: None,
+            movement: None,
+            vote: None,
+        });
+        g.seats.insert(dev, Some(g.players.len() - 1));
+        true
+    }
+
+    fn vote(&mut self, dev: u8, pick: Pick, answer: &Value) -> bool {
+        let now = self.now;
+        let Some(g) = &mut self.game else {
+            return false;
+        };
+        let Some(Some(player)) = g.seats.get(&dev).copied() else {
+            return false;
+        };
+        if g.phase != Phase::Question
+            || g.players[player].vote.is_some()
+            || matches!(pick, Pick::Garbage(_))
+        {
+            return false;
+        }
+        let item = g.item().clone();
+        let total = item.seconds * 1000;
+        let left = g.deadline - now;
+        let points = if item.kind.scored() && pick == Pick::Right {
+            (500.0 + 500.0 * (left as f64 / total as f64)).round() as i64
+        } else {
+            0
+        };
+        let elapsed = item.kind.scored().then_some(total - left);
+        g.players[player].vote = Some(Vote {
+            answer: answer.clone(),
+            points,
+            elapsed,
+        });
+        true
+    }
+
+    fn next(&mut self, dev: u8, disk_full: bool) -> bool {
+        let now = self.now;
+        let Some(g) = &mut self.game else {
+            return false;
+        };
+        if g.seats.get(&dev) != Some(&None) {
+            return false;
+        }
+        if g.unconfirmed == Some(dev) {
+            g.unconfirmed = None;
+        }
+        match g.phase {
+            Phase::Finished | Phase::Locked | Phase::Spotlight => return false,
+            Phase::Loading => g.vote_now(now),
+            Phase::Question => g.lock(now),
+            Phase::Results if g.index + 1 == g.quiz.len() => {
+                if disk_full {
+                    return false;
+                }
+                g.phase = Phase::Finished;
+                let report = report(g);
+                self.reports.push(report);
+            }
+            Phase::Results | Phase::Lobby => {
+                g.index += usize::from(g.phase == Phase::Results);
+                g.before = None;
+                for p in &mut g.players {
+                    p.vote = None;
+                    p.movement = None;
+                }
+                if g.item().image.is_some() || g.item().kind == Kind::Picture {
+                    g.phase = Phase::Loading;
+                    g.deadline = 0;
+                    g.waiting = g
+                        .seats
+                        .keys()
+                        .copied()
+                        .filter(|d| g.unconfirmed != Some(*d))
+                        .collect();
+                } else {
+                    g.vote_now(now);
+                }
+            }
+        }
+        true
+    }
+}
+
+fn result(g: &Game, item: &Item, player: usize, v: &Vote) -> Value {
+    let mut r = json!({"answer": v.answer, "points": v.points});
+    if item.kind != Kind::Anonymous {
+        r["name"] = json!(g.players[player].name);
+    }
+    if let Some(ms) = v.elapsed {
+        r["elapsedMs"] = json!(ms);
+    }
+    r
+}
+
+/// Anonymous votes are shuffled, so compare those without their order.
+fn normal(item: &Item, results: &Value) -> Value {
+    let mut list = results.as_array().cloned().unwrap_or_default();
+    if item.kind == Kind::Anonymous {
+        list.sort_by_key(Value::to_string);
+    }
+    json!(list)
+}
+
+fn report(g: &Game) -> Value {
+    json!({
+        "title": g.title,
+        "ranks": g.ranks(),
+        "rounds": g.rounds.iter().map(|(index, votes, attended)| {
+            let item = &g.quiz[*index];
+            let results = votes.iter().map(|(p, v)| result(g, item, *p, v)).collect::<Value>();
+            json!({"question": item.json(), "results": normal(item, &results), "participants": attended})
+        }).collect::<Vec<_>>(),
+    })
+}
+
+// ---------------------------------------------------------------- comparison
+
+fn by_name(list: &Value) -> Vec<(String, i64)> {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["name"].as_str().unwrap().into(),
+                r["score"].as_i64().unwrap(),
+            )
+        })
+        .collect()
+}
+fn sorted<T: Ord>(mut v: Vec<T>) -> Vec<T> {
+    v.sort();
+    v
+}
+
+/// The picture addresses are random, so compare a question without them.
+fn words(q: &Value) -> Value {
+    json!([
+        q["type"],
+        q["prompt"],
+        q["seconds"],
+        q["options"]
+            .as_array()
+            .map(|o| o.iter().map(|o| o["text"].clone()).collect::<Vec<_>>())
+    ])
+}
+
+/// Every message, at any time: nothing reaches a screen before its moment.
+fn nothing_leaks(message: &Value) {
+    let phase = message["phase"].as_str().unwrap_or("");
+    let revealed = matches!(phase, "spotlight" | "results");
+    if !revealed {
+        assert!(message["results"].is_null(), "votes visible in {phase}");
+        let key = &message["question"]["correct"];
+        assert!(
+            key.is_null() || *key == json!([]),
+            "answer key visible in {phase}: {key}"
+        );
+    }
+    if message["question"]["type"] == "anonymous" {
+        for r in message["results"].as_array().into_iter().flatten() {
+            assert_eq!(
+                r.as_object().unwrap().keys().collect::<Vec<_>>(),
+                ["answer", "points"],
+                "an anonymous vote"
+            );
+        }
+    }
+    assert!(
+        !message.to_string().contains("joinKey"),
+        "a credential reached a screen"
+    );
+}
+
+fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled: bool) {
+    if view.is_null() {
+        assert!(!settled, "device {dev} never got a screen");
+        return;
+    }
+    assert_eq!(view["phase"], g.phase.name(), "phase on device {dev}");
+    assert_eq!(
+        view["index"],
+        json!(g.index),
+        "question number on device {dev}"
+    );
+    assert_eq!(view["title"], g.title);
+    assert_eq!(view["total"], json!(g.quiz.len()));
+    if !settled {
+        return;
+    }
+    let item = g.item();
+    let ranks = by_name(&view["ranks"]);
+    assert!(
+        ranks.windows(2).all(|w| w[0].1 >= w[1].1),
+        "leaderboard order on device {dev}"
+    );
+    assert_eq!(
+        sorted(ranks),
+        sorted(g.ranks()),
+        "leaderboard on device {dev}"
+    );
+    assert_eq!(
+        view["count"],
+        json!(g.players.iter().filter(|p| p.vote.is_some()).count()),
+        "answers on device {dev}"
+    );
+    assert_eq!(view["deadline"], json!(g.deadline), "timer on device {dev}");
+    if g.phase == Phase::Loading {
+        assert_eq!(
+            view["waiting"],
+            json!(g.waiting.len()),
+            "screens left to load on device {dev}"
+        );
+    }
+    let asking = matches!(g.phase, Phase::Question | Phase::Locked);
+    let revealed = matches!(g.phase, Phase::Spotlight | Phase::Results);
+    if asking || revealed {
+        assert_eq!(
+            words(&view["question"]),
+            words(&item.json()),
+            "question on device {dev}"
+        );
+    }
+    if revealed || g.phase == Phase::Locked {
+        assert_eq!(
+            view["participants"],
+            json!(g.roster),
+            "attendance on device {dev}"
+        );
+    }
+    if revealed {
+        let votes = &g.rounds.last().unwrap().1;
+        let expected = votes
+            .iter()
+            .map(|(p, v)| result(g, item, *p, v))
+            .collect::<Value>();
+        assert_eq!(
+            normal(item, &view["results"]),
+            normal(item, &expected),
+            "votes on device {dev}"
+        );
+        assert_eq!(
+            view["question"]["correct"],
+            item.json()["correct"],
+            "answer key on device {dev}"
+        );
+    }
+    if g.phase == Phase::Results {
+        let before = view["previousOrder"].as_array().map(|l| {
+            l.iter()
+                .map(|n| n.as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            before.map(sorted),
+            g.before.clone().map(sorted),
+            "old order on device {dev}"
+        );
+    }
+    let Some(player) = seat.map(|i| &g.players[i]) else {
+        return;
+    };
+    let me = &view["me"];
+    assert_eq!(me["name"], player.name, "whose phone device {dev} is");
+    assert_eq!(
+        me["score"],
+        json!(player.score),
+        "own score on device {dev}"
+    );
+    assert_eq!(
+        me["streak"].as_i64(),
+        player.streak,
+        "own streak on device {dev}"
+    );
+    assert_eq!(
+        me["movement"].as_i64(),
+        player.movement,
+        "own rank change on device {dev}"
+    );
+    assert_eq!(
+        view["voted"],
+        json!(player.vote.is_some()),
+        "own vote on device {dev}"
+    );
+    let verdict = player
+        .vote
+        .as_ref()
+        .filter(|_| asking && item.kind.scored())
+        .map(|v| v.points > 0);
+    assert_eq!(
+        view["myCorrect"].as_bool(),
+        verdict,
+        "own verdict on device {dev}"
+    );
+}
+
+#[ephyra::test(gen = evenings(), tests = 10_000)]
+fn every_screen_shows_the_same_true_game(evening: Evening) {
+    let Evening { quiz, other, steps } = evening;
+    // Every evening starts with a host and two players, whatever comes next.
+    let opening = [
+        Step::Start(0, 0),
+        Step::Join {
+            dev: 2,
+            name: 0,
+            key: 0,
+        },
+        Step::Join {
+            dev: 3,
+            name: 1,
+            key: 1,
+        },
+    ];
+    let steps: Vec<Step> = opening.into_iter().chain(steps).collect();
+    let quizzes = [
+        quiz_json("a", "Friday", &quiz),
+        quiz_json("b", "Saturday", &other),
+    ];
+    let chosen = [quiz, other];
+    // The app plays the whole evening in one request. The model then replays it
+    // to judge each step.
+    let mut model = Model::new(&chosen);
+    let requests: Vec<Value> = steps.iter().map(|step| model.apply(step).0).collect();
+    let out = ask(&json!({"do": "session", "quizzes": quizzes, "steps": requests}));
+
+    let mut model = Model::new(&chosen);
+    let mut rounds = 0;
+    for (i, step) in steps.iter().enumerate() {
+        let (_, accept) = model.apply(step);
+        let shot = &out["log"][i];
+        let ack = &shot["ack"];
+        if let Some(accept) = accept {
+            assert_eq!(
+                ack["error"].is_null(),
+                accept,
+                "step {i} {step:?} was answered with {ack}"
+            );
+        }
+        for (_, inbox) in
+            serde_json::from_value::<Vec<(u8, Vec<(String, Value)>)>>(shot["sent"].clone()).unwrap()
+        {
+            for (event, message) in inbox {
+                nothing_leaks(&message);
+                assert!(["state", "progress", "closed"].contains(&event.as_str()));
+            }
+        }
+        // Votes and arrivals are gathered for 50 ms before they are sent.
+        let settled = matches!(step, Step::Wait(_));
+        let views: BTreeMap<u8, Value> =
+            serde_json::from_value::<Vec<(u8, Value)>>(shot["views"].clone())
+                .unwrap()
+                .into_iter()
+                .collect();
+        if let Some(g) = &model.game {
+            rounds = rounds.max(g.rounds.len());
+            for (&dev, &seat) in &g.seats {
+                screen_matches(g, dev, seat, &views[&dev], settled);
+            }
+        }
+        for (dev, view) in &views {
+            let seated = model
+                .game
+                .as_ref()
+                .is_some_and(|g| g.seats.contains_key(dev));
+            assert!(
+                seated || view.is_null(),
+                "device {dev} still shows a game it is not in"
+            );
+        }
+    }
+    let reports = out["reports"].as_array().unwrap();
+    assert_eq!(reports.len(), model.reports.len(), "saved reports");
+    for (got, want) in reports.iter().zip(&model.reports) {
+        assert_eq!(got["title"], want["title"]);
+        let want_ranks: Vec<(String, i64)> = serde_json::from_value(want["ranks"].clone()).unwrap();
+        assert_eq!(
+            sorted(by_name(&got["ranks"])),
+            sorted(want_ranks),
+            "final standings"
+        );
+        let got_rounds = got["rounds"].as_array().unwrap();
+        let want_rounds = want["rounds"].as_array().unwrap();
+        assert_eq!(got_rounds.len(), want_rounds.len(), "rounds in the report");
+        for (a, b) in got_rounds.iter().zip(want_rounds) {
+            let mut a = a.clone();
+            if a["question"]["type"] == "anonymous" {
+                a["results"]
+                    .as_array_mut()
+                    .unwrap()
+                    .sort_by_key(Value::to_string);
+            }
+            assert_eq!(&a, b, "a round in the report");
+        }
+        // The points in the rounds add up to the standings.
+        for (name, score) in by_name(&got["ranks"]) {
+            let sum: i64 = got_rounds
+                .iter()
+                .flat_map(|r| r["results"].as_array().unwrap())
+                .filter(|r| r["name"] == name.as_str())
+                .map(|r| r["points"].as_i64().unwrap())
+                .sum();
+            assert_eq!(sum, score, "points of {name}");
+        }
+    }
+    ephyra::cover(rounds >= 1, "a round was closed");
+    ephyra::cover(rounds >= 2, "two rounds were closed");
+    ephyra::cover(!reports.is_empty(), "a report was saved");
+}
+
+fn events() -> impl Gen<Value = &'static str> {
+    gens::pick_from(vec![
+        "join",
+        "vote",
+        "picturesReady",
+        "next",
+        "end",
+        "start",
+        "resume",
+        "active",
+        "disconnect",
+    ])
+}
+
+/// One phone must not be able to stop the game for everyone. An exception in a
+/// message handler ends the server process, so any crash here is a failure.
+#[ephyra::test(
+    gen = (items(), gens::vec((events(), gens::vec(ephyra::any::<Junk>()).len(0..=2))).len(1..=12)),
+    tests = 10_000
+)]
+fn no_message_can_stop_the_game(quiz: Vec<Item>, messages: Vec<(&'static str, Vec<Junk>)>) {
+    let mut steps = vec![
+        json!({"do": "start", "dev": 0, "id": "a"}),
+        json!({"do": "join", "dev": 2, "name": "Al"}),
+        json!({"do": "next", "dev": 0, "index": 0, "phase": "lobby"}),
+    ];
+    // Device 2 plays, device 3 has not joined. Both send whatever they like.
+    for (n, (event, args)) in messages.iter().enumerate() {
+        let args: Vec<Value> = args.iter().map(Junk::json).collect();
+        steps.push(json!({"do": "raw", "dev": 2 + n % 2, "event": event, "args": args}));
+    }
+    steps.push(json!({"do": "resume", "dev": 1}));
+    steps.push(json!({"do": "wait", "ms": 50}));
+    let out = ask(
+        &json!({"do": "session", "quizzes": [quiz_json("a", "Friday", &quiz)], "steps": steps}),
+    );
+    let last = out["log"].as_array().unwrap().last().unwrap();
+    let screen = &last["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v[0] == 1)
+        .unwrap()[1];
+    assert!(
+        ["loading", "question"].contains(&screen["phase"].as_str().unwrap_or("closed")),
+        "a phone moved the game to {}",
+        screen["phase"]
+    );
+    assert_eq!(screen["index"], 0);
+}
+
+/// Choices whose order says something: most neighbors differ.
+fn telling_choices() -> impl Gen<Value = Vec<usize>> {
+    gens::vec(gens::int(0usize..=3))
+        .len(4..=5)
+        .filter("too uniform", |c: &Vec<usize>| {
+            c.windows(2).filter(|w| w[0] != w[1]).count() >= 3
+        })
+}
+
+/// guide.md: "Anonymous polls omit names and shuffle responses." The model
+/// above ignores their order, so check here that it gives nobody away.
+#[ephyra::test(gen = telling_choices(), tests = 300)]
+fn the_order_of_anonymous_votes_gives_nobody_away(choices: Vec<usize>) {
+    let poll = Item {
+        kind: Kind::Anonymous,
+        prompt: 0,
+        options: 4,
+        key: 0,
+        seconds: 20,
+        image: None,
+    };
+    let rounds = 20;
+    let mut steps = vec![json!({"do": "start", "dev": 0, "id": "a"})];
+    for (i, _) in choices.iter().enumerate() {
+        steps.push(json!({"do": "join", "dev": 2 + i, "name": format!("P{i}")}));
+    }
+    let mut phase = "lobby";
+    let mut reveals = Vec::new();
+    for round in 0..rounds {
+        let shown = if round == 0 { 0 } else { round - 1 };
+        steps.push(json!({"do": "next", "dev": 0, "index": shown, "phase": phase}));
+        for (i, choice) in choices.iter().enumerate() {
+            steps.push(json!({"do": "vote", "dev": 2 + i, "index": round, "answer": [choice]}));
+        }
+        steps.push(json!({"do": "next", "dev": 0, "index": round, "phase": "question"}));
+        reveals.push(steps.len());
+        steps.push(json!({"do": "wait", "ms": LOCKED_MS + SPOTLIGHT_MS}));
+        phase = "results";
+    }
+    let out = ask(
+        &json!({"do": "session", "quizzes": [quiz_json("a", "Friday", &vec![poll; rounds])], "steps": steps}),
+    );
+    let votes: Vec<Value> = choices.iter().map(|c| json!([c])).collect();
+    let mut shuffled = false;
+    for at in reveals {
+        let results = out["log"][at]["views"][0][1]["results"]
+            .as_array()
+            .expect("the reveal");
+        assert_eq!(results.len(), votes.len());
+        shuffled |= results.iter().zip(&votes).any(|(r, v)| r["answer"] != *v);
+    }
+    assert!(shuffled, "votes were shown in the order the players joined");
+}
+
+fn person() -> impl Gen<Value = String> {
+    gens::string_len(gens::pick_from("aBcåÄöéñ1 ".chars().collect()), 1..=8)
+        .filter("blank", |n: &String| !n.trim().is_empty())
+}
+
+/// "That name is taken" protects the leaderboard from two identical names. A
+/// name in the other Unicode spelling looks exactly the same.
+#[ephyra::test(gen = person(), tests = 10_000)]
+#[ignore = "known bug, see test/game-rules.test.ts"]
+fn names_that_look_the_same_are_taken(name: String) {
+    let steps = json!([
+        {"do": "start", "dev": 0, "id": "a"},
+        {"do": "join", "dev": 2, "name": name.nfc().collect::<String>()},
+        {"do": "join", "dev": 3, "name": name.nfd().collect::<String>()},
+    ]);
+    let item = Item {
+        kind: Kind::Rating,
+        prompt: 0,
+        options: 2,
+        key: 0,
+        seconds: 20,
+        image: None,
+    };
+    let out = ask(
+        &json!({"do": "session", "quizzes": [quiz_json("a", "Friday", &[item])], "steps": steps}),
+    );
+    assert!(out["log"][1]["ack"]["error"].is_null());
+    assert!(
+        !out["log"][2]["ack"]["error"].is_null(),
+        "two players are called {name:?}"
+    );
+}
