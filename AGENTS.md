@@ -26,6 +26,14 @@ Identify coverage gaps before adding tests. Check which failures could still pas
 
 When closing a gap, verify that the test detects the missing or incorrect behavior, then run the relevant suite. Report remaining gaps by scenario and distinguish simulated devices from native platform runs.
 
+## Low coupling and testability
+
+- Before adding a feature, trace the rule from its inputs to each consumer. Check whether live play, practice, assignments and reports should share the same behavior. Give each rule one owner and reuse it across those modes.
+- Keep grading, ranking, validation and formatting in pure functions with explicit inputs and outputs. Pass the smallest data a feature needs. For example, a standings CSV formatter can accept ranks and return text. The Reports screen handles the download.
+- Keep React rendering, socket events, database access and file operations separate from those rules. When timing or randomness affects a decision, pass in the time or a random source so tests can control the clock and reproduce outcomes.
+- Refactor when a concrete change would duplicate a rule or require unrelated infrastructure to test it. First capture existing public behavior with automated tests. Extract the smallest useful function or module in a separate commit, rerun those tests, then add the new behavior using TDD. Avoid speculative frameworks and unrelated rewrites.
+- Preserve compatibility with saved quizzes, reports, exports and socket messages. Test old data and defaults when extending a format. Explicitly check which fields reach players before reveal, including after a reconnect.
+
 ## Setup and project map
 
 Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`, then `npm start`. Open the printed host URL. Rebuild after client changes because the server serves compiled assets.
