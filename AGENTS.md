@@ -126,7 +126,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play.
-- `src/server.ts` and `src/store.ts` handle host access, connections and persistence. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
+- `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses and `src/generate.ts` talks to the local AI. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
 ## Verification
 
