@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import "./editor.css";
 import { kinds, type Kind, type Quiz, type Question } from "./types.ts";
 import {
@@ -13,10 +13,10 @@ import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
 import { awardsPoints } from "./scoring.ts";
-import { popularReward } from "./verdicts.ts";
+import { reward } from "./verdicts.ts";
 import {
   type DraftIssue,
-  changeQuestionType,
+  changeTypeAgain,
   firstDraftIssue,
   isUntouched,
   validTimer,
@@ -24,14 +24,13 @@ import {
   withTimer,
 } from "./draft.ts";
 
-const hint: Record<Kind, string> = {
+const hint: Partial<Record<Kind, string>> = {
   single: "Mark the correct answer.",
   multi: "Mark every correct answer.",
   picture: "Add a photo to every answer and mark the correct one.",
   boolean: "Mark the correct answer.",
   poll: "A vote without points.",
   anonymous: "A vote without names or points.",
-  popular: `There is no correct answer. Everyone who picks the answer with the most votes earns ${popularReward}.`,
   text: "Players type an answer. Capitals and quote styles are ignored. Accents count.",
   number: "Enter the exact number players should guess.",
   order:
@@ -40,7 +39,13 @@ const hint: Record<Kind, string> = {
   cloud: "Players submit a word or short phrase. No points.",
 };
 
-const closestHint = `Enter the right number. Whoever is nearest earns ${popularReward}, and equally near guesses all win.`;
+function hintFor(q: Question) {
+  if (q.type === "popular")
+    return `There is no correct answer. Everyone who picks the answer with the most votes earns ${reward(q)}.`;
+  if (q.closest)
+    return `Enter the right number. Whoever is nearest earns ${reward(q)}, and equally near guesses all win.`;
+  return hint[q.type];
+}
 
 type Props = {
   initialPaste?: boolean;
@@ -176,6 +181,14 @@ function DraftHeader({
   onCancel,
 }: Pick<Props, "quiz" | "onSave" | "onCancel"> & { state: Draft }) {
   const { draft, edit, setIndex, setError, feedback, run } = state;
+  const changed = JSON.stringify(quiz) !== JSON.stringify(draft);
+  // The browser asks before a reload or a closed tab loses the draft.
+  useEffect(() => {
+    if (!changed) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener("beforeunload", ask);
+    return () => removeEventListener("beforeunload", ask);
+  }, [changed]);
   function save() {
     try {
       const checked = validate(draft);
@@ -191,11 +204,7 @@ function DraftHeader({
       <button
         className="secondary"
         onClick={() => {
-          if (
-            JSON.stringify(quiz) === JSON.stringify(draft) ||
-            confirm("Discard your changes?")
-          )
-            onCancel();
+          if (!changed || confirm("Discard your changes?")) onCancel();
         }}
       >
         Cancel
@@ -565,9 +574,15 @@ function QuestionList({
 function QuestionSettings({ state }: { state: Draft }) {
   const { q, index, questions, edit, update } = state;
   const { type } = q;
+  // What this question was before, until another one takes its place.
+  const place = index + " of " + questions.length;
+  const past = useRef({ place, versions: [] as Question[] });
+  if (past.current.place !== place) past.current = { place, versions: [] };
   // Replace the question. An update would bring back what the change removed.
   function changeType(next: Kind) {
-    const changed = changeQuestionType(q, next);
+    const { versions } = past.current;
+    const changed = changeTypeAgain(q, next, versions);
+    versions.unshift(q);
     edit({ questions: questions.map((q, i) => (i === index ? changed : q)) });
   }
   return (
@@ -676,7 +691,7 @@ function QuestionPrompt({
         Add a picture beside the question or any answer. Click the photo button,
         drop an image on it or focus it and paste.
       </small>
-      <p>{q.closest ? closestHint : hint[q.type]}</p>
+      <p>{hintFor(q)}</p>
     </>
   );
 }

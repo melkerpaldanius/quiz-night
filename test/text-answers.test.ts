@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { points, wordCounts } from "../src/scoring.ts";
+import { nameParts, readAs, seenAs } from "../src/text.ts";
 import { item } from "./question.ts";
 
 test("a different typed answer earns nothing", () => {
@@ -63,4 +64,38 @@ test("a word cloud counts the same word once, most common first", () => {
     ["ny", 1],
   ]);
   assert.deepEqual(wordCounts([{ answer: [1], points: 0 }]), []);
+});
+
+test("the end of a long name stays whole, whatever it is written with", () => {
+  for (const [name, parts] of [
+    ["Bo", ["Bo", ""]],
+    ["Pat", ["Pat", ""]],
+    ["Player", ["Playe", "r"]],
+    ["Player number 12", ["Player number", " 12"]],
+    ["Sara 🇸🇪", ["Sara ", "🇸🇪"]],
+    ["Hanna 👍🏽", ["Hanna ", "👍🏽"]],
+    ["عبد الرحمن", ["عبد الرحمن", ""]],
+    ["אברהם לוי", ["אברהם לוי", ""]],
+  ] as [string, string[]][]) {
+    const [start, end] = nameParts(name);
+    assert.deepEqual([start, end], parts, name);
+  }
+  // Every cut of a name with only flags is between two of them.
+  const flags = "🇸🇪🇫🇮🇳🇴🇩🇰🇮🇸";
+  assert.deepEqual(nameParts(flags), ["🇸🇪🇫🇮🇳🇴🇩🇰", "🇮🇸"]);
+});
+
+test("a name is compared as it is seen", () => {
+  for (const twin of [
+    "Ann  B",
+    "ann\u00a0b",
+    "Ann\u200b B",
+    "\u2060An\u00adn B",
+  ])
+    assert.equal(seenAs(twin), "ann b", JSON.stringify(twin));
+  for (const blank of ["\u200b", "\u3164", "\u2800\u2800", " \u00ad "])
+    assert.equal(seenAs(blank), "", JSON.stringify(blank));
+  assert.notEqual(seenAs("Ann B"), seenAs("AnnB"));
+  // A typed answer keeps its own rule.
+  assert.notEqual(readAs("New  York"), readAs("New York"));
 });

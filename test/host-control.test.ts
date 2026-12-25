@@ -214,3 +214,33 @@ test("a game needs a saved quiz, a phone joins once, and a message needs a reply
   game.host.tell("next", { pin: game.pin, index, phase });
   assert.equal(game.state().phase, "lobby");
 });
+
+test("a game needs a player, also when the only one was removed just now", () => {
+  const game = party(room(), "Ari");
+  assert.equal(game.control("remove", { name: "Ari" }).error, undefined);
+  assert.equal(game.control("next").error, "Wait for a player to join.");
+  assert.equal(game.state().phase, "lobby");
+  const bo = game.device();
+  bo.send("join", { pin: game.pin, name: "Bo" });
+  game.next();
+  assert.equal(game.state().phase, "question");
+});
+
+test("a host who has confirmed the end gets it, also when the game has moved on", () => {
+  const game = party(room([item()]), "Ari");
+  const lobby = { index: 0, phase: "lobby" };
+  game.next();
+  // Someone else's screen may still show the lobby.
+  assert.ok(game.control("end", lobby).error);
+  assert.ok(game.control("end", { ...lobby, confirmed: "yes" }).error);
+  assert.equal(
+    game.control("end", { ...lobby, confirmed: true }, game.phones[0] as any)
+      .error,
+    "Host only",
+  );
+  assert.equal(
+    game.control("end", { ...lobby, confirmed: true }).error,
+    undefined,
+  );
+  assert.equal(game.phones[0].screen.events.at(-1)![0], "closed");
+});

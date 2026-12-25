@@ -1,4 +1,4 @@
-import React, { useState, useRef, useLayoutEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,18 +9,17 @@ import {
 } from "lucide-react";
 import type { Rank } from "./types.ts";
 import { place } from "./scoring.ts";
+import { nameParts } from "./text.ts";
 
 function RankName({ name, phone }: { name: string; phone: boolean }) {
-  const chars = Array.from(name);
-  if (phone || chars.length <= 3) return <span title={name}>{name}</span>;
-  // Protect the last letter even on short names, and the full suffix on longer ones.
-  const keep = chars.length > 12 ? 3 : 1;
+  const [start, end] = nameParts(name);
+  if (phone || !end) return <span title={name}>{name}</span>;
+  // Leave room for the end. An emoji is as wide as a wide letter, however long.
+  const width = [...new Intl.Segmenter().segment(end)].length * 1.1;
   return (
     <span title={name}>
-      <span style={{ maxWidth: `calc(100% - ${keep * 1.1}em)` }}>
-        {chars.slice(0, -keep).join("")}
-      </span>
-      {chars.slice(-keep).join("")}
+      <span style={{ maxWidth: `calc(100% - ${width}em)` }}>{start}</span>
+      {end}
     </span>
   );
 }
@@ -262,10 +261,11 @@ export function Board({
   me?: Rank;
 }) {
   const pageSize = me ? 10 : 20;
-  const [page, setPage] = useState(() => {
-    const index = me ? ranks.findIndex((r) => r.name === me.name) : 0;
-    return Math.floor(Math.max(0, index) / pageSize);
-  });
+  const index = me ? ranks.findIndex((r) => r.name === me.name) : 0;
+  const home = Math.floor(Math.max(0, index) / pageSize);
+  const [page, setPage] = useState(home);
+  // An approved answer can move the player to another page.
+  useEffect(() => setPage(home), [home]);
   const offset = Math.max(finished ? 3 : 0, page * pageSize);
   const visible = ranks.slice(offset, (page + 1) * pageSize);
   const list = useRankMotion(previousOrder, offset);

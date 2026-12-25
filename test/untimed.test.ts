@@ -299,3 +299,71 @@ test("a game has a clock unless the host asks for none", (t) => {
     t.mock.timers.reset();
   }
 });
+
+// When a phone was lost decides how long the next question waits for it.
+for (const [when, wait] of [
+  ["in the lobby, a day before the question", 60_000],
+  ["in the results, a day before the question", 60_000],
+  ["a moment before the host revealed the answers", 60_000],
+  ["for a whole question", 1_000],
+  ["for a minute of a longer question", 1_000],
+] as const)
+  test(`a phone lost ${when} is waited for ${wait / 1000} s`, (t) => {
+    const game = evening(t, [item(), item()]);
+    const [ari, bo] = game.phones;
+    const lobby = when.includes("lobby");
+    if (when.includes("whole")) bo.drop();
+    if (!lobby) {
+      game.next();
+      game.wait(5_000);
+      if (when.includes("minute of")) bo.drop();
+      if (when.includes("results")) game.vote(bo);
+      game.wait(60_000);
+      if (when.includes("moment")) bo.drop();
+      game.next();
+      game.reveal();
+      if (when.includes("results")) bo.drop();
+    } else bo.drop();
+    if (!when.includes("moment")) game.wait(day);
+    game.next();
+    game.vote(ari);
+    game.wait(wait - 1);
+    assert.deepEqual(game.at(), ["question", lobby ? 0 : 1]);
+    game.wait(1);
+    assert.deepEqual(game.at(), ["locked", lobby ? 0 : 1]);
+  });
+
+test("a phone that wakes up when the question opens gets to answer it", (t) => {
+  const game = evening(t, [item()], ["Ari", "Bo", "Cleo"]);
+  const [ari, bo, cleo] = game.phones;
+  bo.drop();
+  cleo.drop();
+  game.wait(day);
+  game.next();
+  game.wait(2_000);
+  game.vote(ari);
+  game.wait(5_000);
+  assert.equal(game.vote(game.back(1)).myCorrect, true);
+  // Back again, so there is no hurry any more.
+  const again = game.back(2);
+  game.wait(day);
+  assert.equal(game.vote(again).myCorrect, true);
+});
+
+test("a player who has answered and then drops is not away", (t) => {
+  const game = evening(t, [item(), item()]);
+  const [ari, bo] = game.phones;
+  bo.drop();
+  const back = game.back(1);
+  game.next();
+  game.vote(back);
+  back.drop();
+  game.wait(day);
+  game.vote(ari);
+  game.wait(1_000);
+  game.reveal();
+  game.next();
+  game.vote(ari);
+  game.wait(59_999);
+  assert.deepEqual(game.at(), ["question", 1]);
+});

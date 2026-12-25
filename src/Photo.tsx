@@ -12,24 +12,21 @@ type PhotoProps = {
 
 function usePhotoFile({ change, run }: Pick<PhotoProps, "change" | "run">) {
   const input = useRef<HTMLInputElement>(null);
-  const [stopped, setStopped] = useState(false);
+  // The picture that lost its movement, because another one can take its place.
+  const [stopped, setStopped] = useState<string>();
   function accept(file?: File) {
     if (!file || input.current?.matches(":disabled")) return;
     run("Preparing photo…", async () => {
       const { image, stopped } = await preparePhoto(file);
       change(image);
-      setStopped(!!stopped);
+      setStopped(stopped ? image : undefined);
     });
   }
-  function remove() {
-    change();
-    setStopped(false);
-  }
-  return { input, stopped, accept, remove };
+  return { input, stopped, accept };
 }
 
 export function Photo({ value, label, invalid, change, run }: PhotoProps) {
-  const { input, stopped, accept, remove } = usePhotoFile({ change, run });
+  const { input, stopped, accept } = usePhotoFile({ change, run });
   return (
     <div className="qe-photo">
       <input
@@ -63,11 +60,15 @@ export function Photo({ value, label, invalid, change, run }: PhotoProps) {
         {value ? <Picture src={value} alt={label} /> : "＋ Photo"}
       </button>
       {value && (
-        <button type="button" aria-label={"Remove " + label} onClick={remove}>
+        <button
+          type="button"
+          aria-label={"Remove " + label}
+          onClick={() => change()}
+        >
           ×
         </button>
       )}
-      {value && stopped && (
+      {value && stopped === value && (
         <small role="status">Stands still. GIFs over 1 MB do not move.</small>
       )}
     </div>

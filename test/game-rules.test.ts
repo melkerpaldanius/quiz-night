@@ -50,6 +50,11 @@ test("two names that look the same cannot both join", () => {
     ["Åsa".normalize("NFD"), "ÅSA".normalize("NFC")],
     ["O'Brien", "O’Brien"],
     ["Anna-Li", "Anna–Li"],
+    ["Ann B", "Ann  B"],
+    ["Ann B", "Ann\u00a0B"],
+    ["Ann B", "Ann\u200b B"],
+    ["Ann B", "An\u00adn B"],
+    ["Ann B", "\u2060Ann B\u200d"],
   ]) {
     const { device } = room();
     const { pin } = device(true).send("start", { id: "rules" });
@@ -57,6 +62,16 @@ test("two names that look the same cannot both join", () => {
     const reply = device().send("join", { pin, name: second });
     assert.match(reply.error ?? "", /taken/, second);
   }
+});
+
+test("a name needs something to see, and an emoji is enough", () => {
+  const { device } = room();
+  const { pin } = device(true).send("start", { id: "rules" });
+  const join = (name: string) => device().send("join", { pin, name });
+  for (const name of ["", " ", "\u200b", "\u2060\u2060", "\u3164", "\u2800"])
+    assert.match(join(name).error ?? "", /Choose a name/, JSON.stringify(name));
+  for (const name of ["👩‍👩‍👧", "🦉", "Å", "李", "."])
+    assert.equal(join(name).error, undefined, name);
 });
 
 test("the order of anonymous votes does not follow the order of the players", async () => {
@@ -740,4 +755,27 @@ test("ending a secret evening early reveals the standings too", async () => {
   await game.play([0]);
   assert.equal(game.control("podium").error, undefined);
   assert.ok(game.phones[0].screen.state!.ranks[0].score >= 500);
+});
+
+test("the quiz decides about music, and its title is on every screen and the report", async () => {
+  for (const music of [true, false]) {
+    const quiz = { title: "Friday trivia", music };
+    const game = party(room([item()], { quiz }), "Ari");
+    assert.equal(game.state().music, music);
+    await game.play([0]);
+    assert.equal(game.phones[0].screen.state!.title, "Friday trivia");
+    game.next();
+    assert.equal(game.reports[0].title, "Friday trivia");
+    assert.ok(Date.now() - Date.parse(game.reports[0].date) < 60_000);
+  }
+});
+
+test("a nickname has at most 24 characters", () => {
+  const { device } = room();
+  const { pin } = device(true).send("start", { id: "rules" });
+  const join = (name: string) => device().send("join", { pin, name });
+  assert.equal(join("a".repeat(24)).error, undefined);
+  assert.match(join("b".repeat(25)).error!, /1 to 24 characters/);
+  // Spaces around it do not count.
+  assert.equal(join(" " + "c".repeat(24) + " ").error, undefined);
 });
