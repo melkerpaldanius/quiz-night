@@ -1,0 +1,58 @@
+name: Weekly property tests
+on:
+  schedule:
+    - cron: "47 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Seed to repeat an earlier search (empty for a new one)"
+        default: ""
+      budget_ms:
+        description: "Search time per property in milliseconds"
+        default: "180000"
+
+permissions:
+  contents: read
+
+jobs:
+  properties:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/ephyra
+            ~/.cargo/registry
+            test/ephyra/target
+          key: ephyra-${{ runner.os }}-${{ hashFiles('test/ephyra/Cargo.lock') }}
+      - run: npm ci
+      # The generators and shrinkers first: a broken one finds nothing.
+      - run: command -v ephyra || cargo install ephyra-cli --version 0.0.1 --locked
+      - run: ephyra check --no-instrument --tests 5000
+        working-directory: test/ephyra
+      - run: |
+          mkdir -p test/ephyra/.ephyra/reports
+          # An empty EPHYRA_SEED is not a number. Leave it out for a new search.
+          if [ -n "$SEED" ]; then export EPHYRA_SEED="$SEED"; fi
+          npm run test:properties
+        shell: bash
+        env:
+          SEED: ${{ inputs.seed }}
+          EPHYRA_BUDGET_MS: ${{ inputs.budget_ms || '180000' }}
+          EPHYRA_TESTS: "1000000"
+          EPHYRA_REPORT_JSON: ${{ github.workspace }}/test/ephyra/.ephyra/reports/weekly.jsonl
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: property-failures
+          path: test/ephyra/.ephyra/
+          include-hidden-files: true
+          retention-days: 30
