@@ -2,7 +2,7 @@
 
 [Ephyra](https://github.com/datadog-labs/ephyra) is Datadog's property-based testing library. It generates inputs, checks a rule against each one and shrinks a failure to the smallest input that still shows it. It is written in Rust, so this crate drives the TypeScript code through `worker.ts`, a Node process that answers one JSON line per request. The app has no dependency on it.
 
-Ephyra is experimental research software. The version is pinned in `Cargo.toml`. Its `main` branch documents features that 0.0.1 does not have.
+Ephyra is experimental research software. The version is pinned in `Cargo.toml`. Its `main` branch documents features that 0.0.2 does not have.
 
 ## Run
 
@@ -59,7 +59,7 @@ A clean run is a reason to extend the tests. Prefer a new rule over more time on
   npx c8 report --temp-directory /tmp/ephyra-coverage --include "src/**"
   ```
 
-- After changing a generator or shrinker, install the command once with `cargo install ephyra-cli --version 0.0.1 --locked` and run `ephyra check --no-instrument` in this folder. It verifies that generated and shrunk values stay valid. `ephyra guide` explains how to write them.
+- After changing a generator or shrinker, install the command once with `cargo install ephyra-cli --version 0.0.2 --locked` and run `ephyra check --no-instrument` in this folder. It verifies that generated and shrunk values stay valid. `ephyra guide` explains how to write them.
 - `cover` lines in a report warn when a situation, such as a refused save, became rare.
 
 A new question type fails `every_kind_of_question_is_generated` until `Kind` in `src/lib.rs` knows it.

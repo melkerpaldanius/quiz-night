@@ -5,6 +5,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { io } from "socket.io-client";
+import type { HostEvent } from "../src/game.ts";
 import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
 import type { Quiz } from "../src/types.ts";
@@ -85,8 +86,9 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
       pace: { ...screen, seconds: 5 },
       pause: { ...screen, paused: true },
       approve: { ...screen, answer: "x", approved: true },
+      moderate: { ...screen, word: null },
       podium: screen,
-    }))
+    } satisfies Record<HostEvent | "active" | "start", object>))
       assert.equal((await phone(event, body)).error, "Host only", event);
     assert.ok((await phone("resume", { pin })).error);
   }

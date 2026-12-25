@@ -7,7 +7,7 @@ publish = false
 # Property-based tests that drive the TypeScript code through worker.ts.
 # See README.md in this folder.
 [dependencies]
-ephyra = "=0.0.1"
+ephyra = "=0.0.2"
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [dev-dependencies]
