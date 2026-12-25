@@ -95,7 +95,9 @@ test("an approved answer can be taken back, and nothing is offered without wrong
   cloud.question.type = "cloud";
   await show(cloud);
   await p.getByText("sunny ×1").waitFor();
-  assert.equal(await chip.count(), 0);
+  assert.equal(await chip.getAttribute("aria-label"), "Hide sunny ×1");
+  assert.equal(await chip.getAttribute("aria-pressed"), null);
+  assert.equal(await hint.count(), 0);
   await show(
     { ...typedRound(["Bethoven"]), me: { name: "Player 0", score: 0 } },
     false,
