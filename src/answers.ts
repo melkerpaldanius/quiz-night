@@ -1,3 +1,5 @@
+import { withoutMeme } from "./meme.ts";
+import { readAs } from "./text.ts";
 import type { Answer, Question } from "./types.ts";
 
 // Use the actual choice names even if the result list has been sorted into
@@ -11,4 +13,24 @@ export function answerText(q: Question, answer: Answer): string {
         : q.options[i]?.text || "Picture " + "ABCD"[i],
     )
     .join(q.type === "order" ? " → " : " + ");
+}
+
+// What may leave the host before the answer is out.
+export function withoutAnswer({ accept: _, ...question }: Question): Question {
+  return { ...withoutMeme(question), correct: [] };
+}
+
+export const maxSpellings = 10;
+
+// The host's list without blank lines and without spellings that already count
+// as the main answer or as each other.
+export function otherSpellings({ correct, accept = [] }: Question) {
+  const known = new Set([readAs(String(correct)), ""]);
+  return accept
+    .map((spelling) => spelling.trim())
+    .filter((spelling) => {
+      const same = known.has(readAs(spelling));
+      known.add(readAs(spelling));
+      return !same;
+    });
 }

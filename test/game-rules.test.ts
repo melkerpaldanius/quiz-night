@@ -6,7 +6,12 @@ import { games } from "../src/game.ts";
 import type { Question, Report, State } from "../src/types.ts";
 import { item } from "./question.ts";
 
-type Reply = { error?: string; pin?: string; token?: string };
+type Reply = {
+  error?: string;
+  pin?: string;
+  token?: string;
+  myCorrect?: boolean;
+};
 type Handler = (body: object, ack: (reply: Reply) => void) => void;
 
 // Plays against the game rules directly, without a server or a network.
@@ -313,4 +318,47 @@ test("a meme reaches only the shared screen, and only once the answer is out", a
   assert.deepEqual(heard(host.screen), ["spotlight", "results"]);
   assert.deepEqual(heard(phone.screen), []);
   assert.deepEqual(reports[0].rounds[0].question, item(2));
+});
+
+test("no accepted spelling reaches a phone before the reveal, also after a reconnect", async () => {
+  const question: Question = {
+    type: "text",
+    prompt: "The capital of Sweden?",
+    options: [],
+    correct: "Stockholm",
+    accept: ["Sthlm", "Tukholma"],
+    seconds: 20,
+  };
+  const { device, reports } = room([question]);
+  const host = device(true);
+  const { pin } = host.send("start", { id: "rules" });
+  const phones = ["Ari", "Bo", "Cleo"].map((name) => {
+    const phone = device();
+    return { ...phone, ...phone.send("join", { pin, name }) };
+  });
+  const next = () =>
+    host.send("next", { pin, ...position(host.screen.state!) });
+  next();
+  const verdicts = ["sthlm", "Stockholm", "Oslo"].map(
+    (answer, i) => phones[i].send("vote", { index: 0, answer }).myCorrect,
+  );
+  assert.deepEqual(verdicts, [true, true, false]);
+  const again = device();
+  again.send("join", { pin, token: phones[2].token });
+  next();
+  while (host.screen.state!.phase !== "results") await delay(1);
+  for (const { screen } of [host, again, ...phones])
+    for (const state of screen.log)
+      if (!["spotlight", "results"].includes(state.phase))
+        assert.doesNotMatch(JSON.stringify(state), /Stockholm|sthlm|Tukholma/i);
+  assert.equal(host.screen.state!.question!.correct, "Stockholm");
+  next();
+  assert.deepEqual(
+    reports[0].rounds[0].results.map((r) => [r.answer, r.points > 0]),
+    [
+      ["sthlm", true],
+      ["Stockholm", true],
+      ["Oslo", false],
+    ],
+  );
 });

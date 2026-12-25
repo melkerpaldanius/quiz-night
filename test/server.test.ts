@@ -793,3 +793,33 @@ test("a meme is saved with the quiz but left out of assignments and their report
   assert.equal(report.rounds[0].question.prompt, question.prompt);
   assert.ok(!JSON.stringify(report).includes("Told you so"));
 });
+
+test("an open assignment holds no accepted spelling, and any of them earns full points", async (t) => {
+  const { data } = await fixture(t);
+  const question = {
+    type: "text",
+    prompt: "The capital of Sweden?",
+    options: [],
+    correct: "Stockholm",
+    accept: ["Sthlm", "Tukholma"],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, id: "spellings", questions: [question] };
+  await data("save", { quiz });
+  const saved = (await data("library")).quizzes.find(
+    (q: { id: string }) => q.id === quiz.id,
+  );
+  assert.deepEqual(saved.questions, [question]);
+  const { id } = await data("assign", { id: quiz.id });
+  const task = await data("task", { id });
+  assert.equal(task.questions[0].prompt, question.prompt);
+  assert.doesNotMatch(JSON.stringify(task), /Stockholm|Sthlm|Tukholma/);
+  assert.deepEqual(
+    await data("submit", { id, name: "Ari", answers: ["tukholma"] }),
+    { score: 1000 },
+  );
+  const { reports } = await data("library");
+  const [round] = (await data("report", { id: reports[0].id })).rounds;
+  assert.equal(round.question.correct, "Stockholm");
+  assert.equal(round.results[0].answer, "tukholma");
+});

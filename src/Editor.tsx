@@ -8,6 +8,7 @@ import {
   validate,
   hasChoiceKey,
 } from "./quiz.ts";
+import { maxSpellings } from "./answers.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { popularReward } from "./verdicts.ts";
@@ -647,6 +648,23 @@ function Answers({ state }: { state: AnswerFields }) {
           value={q.correct}
           onChange={(e) => update({ correct: e.target.value })}
         />
+      )}
+      {type === "text" && (
+        <label className="qe-stack">
+          Also accept
+          <textarea
+            aria-describedby="accept-hint"
+            {...feedback("accept")}
+            rows={2}
+            placeholder="Optional"
+            value={q.accept?.join("\n") ?? ""}
+            onChange={(e) => update({ accept: e.target.value.split("\n") })}
+          />
+          <small id="accept-hint">
+            Other spellings that are just as right, one per line. Up to{" "}
+            {maxSpellings}.
+          </small>
+        </label>
       )}
     </>
   );

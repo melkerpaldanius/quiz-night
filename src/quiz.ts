@@ -1,3 +1,4 @@
+import { maxSpellings, otherSpellings } from "./answers.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { isScored, valid, normalizeNumberKey } from "./scoring.ts";
@@ -144,6 +145,7 @@ const schema = z.object({
           z.array(z.number().int().min(0).max(3)).max(4),
           z.string().trim().min(1).max(180),
         ]),
+        accept: z.array(z.string().trim().max(180)).optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
       }),
@@ -151,6 +153,14 @@ const schema = z.object({
     .min(1)
     .max(100),
 });
+
+// Settings that a question does not use are no mistake. Leave them out, so that
+// they cannot surprise anyone after a change of type.
+function dropUnused(q: Question) {
+  if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
+  if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
+  if (!q.accept?.length) delete q.accept;
+}
 
 export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
   const result = schema.safeParse(raw);
@@ -171,9 +181,10 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     function fail(msg: string): never {
       throw Error("Question " + (i + 1) + " · " + msg);
     }
-    // A meme is a bonus. One that was added but never filled in is no mistake.
-    if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
+    dropUnused(q);
     if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
+    if (q.accept && q.accept.length > maxSpellings)
+      fail(`Accept up to ${maxSpellings} other spellings.`);
     const n = options.length;
     if (blank(type).options.length) {
       if (n < 2 || options.some((o) => !o.text && !o.image))

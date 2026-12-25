@@ -45,6 +45,7 @@ In a **Popular vote** there is no right answer. Guess what most people will pick
 - **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you.
 - **Your style.** Choose a color theme, music and timers for each quiz, with up to 100 questions.
 - **A head start.** Edit, duplicate or delete any quiz, including the ready-made ones. Duplicate, move or delete questions, and switch question type without starting over.
+- **Fair to spellers.** Let `Sthlm` and `NYC` count too. Add up to ten other spellings to a typed answer.
 - **Fast to fill.** Paste questions as text, or let an optional AI on your own computer draft them. Set one timer for all questions at once.
 - **Easy to share.** Copy, import and export a quiz with its pictures.
 - **Help along the way.** The editor points to the first field that needs fixing, and warns you when someone else has changed the same quiz.
@@ -75,7 +76,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Multiple select** | Pick every correct answer and nothing else | 500–1,000 |
 | **True or false** | Decide whether a statement is true | 500–1,000 |
 | **Picture choice** | Pick the correct photo | 500–1,000 |
-| **Text** | Type the answer. Capitals do not matter | 500–1,000 |
+| **Text** | Type the answer. Capitals do not matter, and you decide which other spellings count | 500–1,000 |
 | **Number** | Type the exact number | 500–1,000 |
 | **Ordering** | Put the answers in the right order | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |

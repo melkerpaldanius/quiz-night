@@ -63,7 +63,7 @@ A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. 
 
 The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
 
-- **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. Multiple select requires the exact set and ordering requires the exact sequence. Typed answers ignore capitals, outer spaces and the style of quotes, apostrophes and dashes. Accents count, so `Malmo` does not match `Malmö`. Streaks and speed badges add no bonus points.
+- **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. Multiple select requires the exact set and ordering requires the exact sequence. Typed answers ignore capitals, outer spaces and the style of quotes, apostrophes and dashes. Accents count, so `Malmo` does not match `Malmö` unless the host also accepts it. Streaks and speed badges add no bonus points.
 - **Popular votes** have no correct answer. Everyone who voted for the answer with the most votes earns 1,000 points. If answers tie for the most votes, all of them win. Speed does not count, and streaks stay as they are. The screens say that the most votes win, and the counts stay hidden until the reveal. With only two players, every vote wins.
 - **Open questions** include polls, anonymous polls, ratings and word clouds. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
 
@@ -89,6 +89,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
 - Switching between single choice, multiple select and picture choice keeps a compatible answer. If several correct answers become one, select the intended answer before saving. Poll choices and ordering positions never become a correct answer automatically.
 - For a **Popular vote**, choose that question type and enter two to four answers. There is no answer to mark, because the room decides.
+- For a **Text** question, write other spellings that are just as right under **Also accept**, one per line and up to ten. Each earns the same points as the main answer in live games, practice and assignments. The reveal, reports and flashcards show the main answer, and reports show what each player typed.
 - Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
 - Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds.
@@ -186,7 +187,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/meme.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/meme.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/spellings.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.

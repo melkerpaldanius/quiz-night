@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.md#versions-and-releases) explains what each number means for Quiz Night.
 
+## Unreleased
+
+### Added
+
+- Accept up to ten other spellings of a typed answer.
+
 ## 1.1.0 - 2026-12-25
 
 ### Added

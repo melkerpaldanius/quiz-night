@@ -139,6 +139,14 @@
   height: 48px;
   object-fit: contain;
 }
+.qe .qe-stack {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.qe .qe-stack small {
+  font-weight: 400;
+}
 .qe .qe-add-meme {
   display: block;
   margin-top: 12px;

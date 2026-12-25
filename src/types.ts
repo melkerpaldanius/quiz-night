@@ -23,6 +23,8 @@ export type Question = {
   image?: string;
   options: { text: string; image?: string }[];
   correct: Answer;
+  // Other spellings of a typed answer that are just as right.
+  accept?: string[];
   seconds: number;
   meme?: Meme;
 };

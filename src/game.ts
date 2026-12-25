@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
+import { withoutAnswer } from "./answers.ts";
 import { withoutMeme } from "./meme.ts";
 import { favorites, popularScore } from "./popular.ts";
 import { awardsPoints, valid, points, place, isScored } from "./scoring.ts";
@@ -85,7 +86,7 @@ function publish(g: Session, only?: Socket) {
     state.waiting = g.loading.waiting.size;
   }
   if ((phase === "question" || phase === "locked") && g.displayed)
-    state.question = { ...withoutMeme(g.displayed), correct: [] };
+    state.question = withoutAnswer(g.displayed);
   if (phase === "results") state.previousOrder = g.previousOrder;
   if (phase === "locked") state.participants = g.rounds[index].participants;
   if (phase === "results" || phase === "spotlight") {
