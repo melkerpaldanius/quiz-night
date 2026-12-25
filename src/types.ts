@@ -95,6 +95,8 @@ export type State = {
   paused?: boolean;
   // Why such a game stopped. Only hosts can do something about it.
   problem?: string;
+  // Answers that a host has approved since the results came up. Hosts only.
+  approved?: string[];
   results?: Result[];
   participants?: number;
   voted?: boolean;

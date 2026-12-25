@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize, Minimize, Pause, Play, X } from "lucide-react";
-import type { Rank } from "./types.ts";
+import { Check, Maximize, Minimize, Pause, Play, Plus, X } from "lucide-react";
+import { typedAnswers } from "./award.ts";
+import type { Rank, Result } from "./types.ts";
 
 // What a host can do beside asking the next question. Phones get none of it.
 
@@ -70,6 +71,60 @@ export function RemovableNames({
       </button>
     </span>
   ));
+}
+
+// Everything the players typed. No list of spellings covers what a room can
+// agree on, so a host can select a wrong answer to let it count.
+export function TypedAnswers({
+  results,
+  approved,
+  disabled,
+  approve,
+}: {
+  results: Result[];
+  approved?: string[];
+  disabled: boolean;
+  approve: (answer: string, approved: boolean) => void;
+}) {
+  const answers = typedAnswers(results, approved);
+  return (
+    <>
+      {answers.some(({ verdict }) => verdict !== "right") && (
+        <p className="approve-hint">
+          Select an answer to count it as right, or again to undo.
+        </p>
+      )}
+      <div className="live-cloud typed-answers">
+        {answers.map(({ word, count, verdict }) => {
+          const text = `${word} ×${count}`;
+          const Icon = verdict === "wrong" ? Plus : Check;
+          const chip = (
+            <>
+              <Icon aria-hidden size="0.9em" strokeWidth={3} />
+              {text}
+            </>
+          );
+          return (
+            <span key={word} data-verdict={verdict}>
+              {verdict === "right" ? (
+                chip
+              ) : (
+                <button
+                  className="secondary"
+                  aria-label={text + ", count as right"}
+                  aria-pressed={verdict === "approved"}
+                  disabled={disabled}
+                  onClick={() => approve(word, verdict === "wrong")}
+                >
+                  {chip}
+                </button>
+              )}
+            </span>
+          );
+        })}
+      </div>
+    </>
+  );
 }
 
 export function Door({

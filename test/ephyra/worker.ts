@@ -179,6 +179,13 @@ class SessionDriver {
       case "pace":
         ack = d.call("pace", { ...screen, seconds: step.seconds });
         break;
+      case "approve":
+        ack = d.call("approve", {
+          ...screen,
+          answer: step.answer,
+          approved: step.approved,
+        });
+        break;
       case "pause":
         ack = d.call("pause", { pin, paused: step.paused });
         break;

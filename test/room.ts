@@ -24,19 +24,21 @@ type Setup = {
 
 export const position = ({ index, phase }: State) => ({ index, phase });
 
+const quizOf = (questions: Question[], settings?: Partial<Quiz>): Quiz => ({
+  id: "rules",
+  title: "Rules",
+  theme: "#005050",
+  music: false,
+  ...settings,
+  questions,
+});
+
 // Plays against the game rules directly, without a server or a network.
 export function room(
   questions: Question[] = [item()],
   { photos, quiz: settings, save, timings, start }: Setup = {},
 ) {
-  const quiz: Quiz = {
-    id: "rules",
-    title: "Rules",
-    theme: "#005050",
-    music: false,
-    ...settings,
-    questions,
-  };
+  const quiz = quizOf(questions, settings);
   const reports: Report[] = [];
   let connect: (socket: object) => void = () => {};
   const io = {
@@ -78,8 +80,11 @@ export function room(
       handlers.get(event)!(body, (ack) => (reply = ack));
       return reply;
     }
+    // A message from a client that does not wait for a reply.
+    const tell = (event: string, body: object) =>
+      (handlers.get(event) as (body: object) => void)(body);
     const drop = () => handlers.get("disconnect")!({}, () => {});
-    return { screen, send, drop };
+    return { screen, send, tell, drop };
   }
   return { device, reports, start };
 }
