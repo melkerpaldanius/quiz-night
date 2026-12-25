@@ -6,9 +6,11 @@ Host a quiz on your laptop or TV. Friends scan a QR code and play on their phone
 
 ## Run from source
 
-Install [Node.js 24 or newer](https://nodejs.org/), then run these commands in the project folder.
+Install [Node.js 24 or newer](https://nodejs.org/) and [Git](https://git-scm.com/), then run these commands in a terminal. Phones only need a browser.
 
 ```sh
+git clone https://github.com/melkerpaldanius/quiz-night.git
+cd quiz-night
 npm ci
 npm run build
 npm start
@@ -16,7 +18,9 @@ npm start
 
 Open the address printed in your terminal. Pick a quiz, select **Start game** and share the QR code. Once everyone joins, press **Start quiz**. Playing alone? Choose **Practice**.
 
-Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) instead.
+Without Git, choose **Code → Download ZIP** on GitHub, extract it and start from `npm ci`. To use another port, data folder or AI model, see [settings](docs/guide.md#settings).
+
+**Sharing it with another host?** `npm run package` makes **Quiz Night.zip**, which starts with a double-click on macOS and Windows and only needs Node.js. There is no ready-made download yet. If someone gave you that ZIP, follow [Start here](START%20HERE.txt) instead.
 
 ![The owl reveals the correct choices on the shared screen while a player sees their own score on a phone.](docs/screens/reveal.png)
 
@@ -33,7 +37,7 @@ Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) inste
 - Faster answers earn more points. Streaks, speed awards and places gained are celebrated.
 - The leaderboard moves after every round, ties share a place and the evening ends with a podium. Large rooms get several pages, and each phone opens on its own.
 - Optional memes: a photo with a speech bubble moves across the shared screen when the results are up.
-- Music that you can mute, and a mascot that reacts to the results.
+- Optional music and sound effects that you can mute, and a mascot that reacts to the results.
 - A phone that drops out can reload and carry on with its name, score and vote. A host who closes the tab can resume the game.
 
 **Create quizzes**
@@ -41,7 +45,7 @@ Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) inste
 - Start with seven ready-made quizzes and 110 questions, or build your own with up to 100 questions.
 - Add photos to questions and answers. Click, drop or paste them. Large photos are scaled down for you.
 - Choose a color theme, music and timers. Set one timer for all questions at once.
-- Duplicate a quiz or a question, move questions and switch question type without starting over.
+- Edit, duplicate or delete any quiz, including the ready-made ones. Duplicate, move or delete questions, and switch question type without starting over.
 - Paste questions as text, or copy, import and export a quiz with its pictures.
 - Draft questions with an optional AI that runs on your own computer.
 - The editor points to the first field that needs fixing, and warns you when someone else has changed the same quiz.
@@ -55,10 +59,18 @@ Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) inste
 
 - Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - Pair a second device as co-host with a private code that works once.
-- Review every round and answer in Reports, and download the standings as a CSV file.
+- Review every round, answer and response time in Reports, and download the standings as a CSV file.
 - Quizzes, photos and reports stay on your computer. Use a trusted private network, and see [network and saved data](docs/guide.md#network-and-saved-data) for where files are kept and how to back them up.
 - Screens respect the setting for reduced motion.
 - Runs on macOS, Windows and Linux. A ZIP with launchers for macOS and Windows makes it easy to share.
+
+**Good to know**
+
+- One live game runs at a time, and everyone has to be on the same network.
+- A report is saved when you show the podium. Ending a game before that leaves no report.
+- The app is in English. Questions and answers can be in any language.
+- A quiz can hold up to 100 questions and 8 MB with its photos.
+- The connection is not encrypted, so keep the game on a network you trust and off the public internet.
 
 ## Question types
 
@@ -101,12 +113,19 @@ Checked on 25 December 2026. Each answer about another product links to the offi
 | Word cloud | Yes | [Paid, from Silver][k-plans] | [Yes][m-types] |
 | Open text answers | No | [Paid, from Gold][k-plans] | [Yes][m-types] |
 | Pin on an image | No | [Paid, from Silver][k-plans] | [Yes][m-types] |
-| Audience Q&A | No | [Paid, included in Gold][k-go] | [Yes][m-types] |
+| Audience Q&A | No | [Paid, from Silver][k-plans] | [Yes][m-types] |
+| Photos as answers | Yes | [Yes][k-plans] | [Yes, on multiple choice][m-images] |
+| Video | No | [Paid, from Bronze, for education only][k-plans] | [Yes, as a link][m-video] |
+| Presentation slides | No | [Yes, layouts from Bronze][k-plans] | [Yes][m-images] |
+| Own logo and background | No, only a theme color | [Paid, from Bronze][k-plans] | [Paid, from Pro][m-logo] |
 | More points for speed | Yes | [Yes][k-points] | [Yes, optional][m-quiz] |
 | Double points | No | [Yes][k-double] | Not verified |
 | Teams | No | [Yes, limit depends on plan][k-plans] | Not verified |
 | Music | Yes | [Yes][k-plans] | [Yes][m-music] |
 | Memes on the shared screen | Yes | Not verified | Not verified |
+| Ready-made quizzes | Yes, seven | [Yes][k-plans] | [Yes, templates][m-features] |
+| Flashcards | Yes | [Yes][k-plans] | Not verified |
+| Work on quizzes together | Yes, with a paired device | [Paid, from Bronze][k-plans] | [Paid, from Pro][m-together] |
 | Quiz in your own time | Yes | [Yes][k-plans] | [No, quizzes are live only][m-quiz] |
 | Download results | Yes, standings as CSV | [Paid, from Bronze][k-plans] | [Paid, from Basic][m-quiz] |
 | Questions drafted by AI | Yes, on your own computer with Ollama | [Yes, limit depends on plan][k-plans] | [Yes][m-ai] |
@@ -126,6 +145,10 @@ In short, Quiz Night suits a room full of friends on the same Wi-Fi. Choose one 
 [m-features]: https://www.mentimeter.com/features
 [m-quiz]: https://help.mentimeter.com/en/articles/410463-how-to-create-a-quiz-competition
 [m-types]: https://help.mentimeter.com/en/articles/6385783-what-s-the-difference-between-quiz-slides-and-question-slides
+[m-images]: https://help.mentimeter.com/en/articles/465573-what-format-should-the-image-i-want-to-upload-be-in
+[m-video]: https://help.mentimeter.com/en/articles/3876405-add-video-to-your-menti
+[m-logo]: https://help.mentimeter.com/en/articles/465571-how-can-i-add-my-own-logo-to-brand-my-menti
+[m-together]: https://help.mentimeter.com/en/articles/5422663-collaborate-on-mentis-and-folders-with-colleagues
 [m-music]: https://help.mentimeter.com/en/articles/4522355-can-i-add-audio-to-my-menti
 [m-ai]: https://www.mentimeter.com/features/ai-quiz-generator
 
@@ -223,8 +246,11 @@ A quiz night should not stop halfway. Every change is tested automatically, from
 - **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 15 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
+- **Launchers** are started on Windows after every code change, and on a Mac before a release.
 - **Code quality** is checked on every branch push and pull request. Run `npm run quality` locally to check both requirements. We require a [Fallow](https://github.com/fallow-rs/fallow) score of at least **90/100**. Our goal is **above 95/100**. Every measured function must be **60 lines or fewer**, including in tests.
 
-See [development and testing](docs/guide.md#development-and-testing) for the commands.
+The tests use simulated phones in Google Chrome. Try your own phones and Wi-Fi before a big evening.
+
+Quiz Night is built with TypeScript, React, Express, Socket.IO and SQLite. See [development and testing](docs/guide.md#development-and-testing) for the commands and [AGENTS.md](AGENTS.md) for how changes are made. The [changelog](CHANGELOG.md) lists what is new.
 
 [Hosting guide](docs/guide.md) · [Troubleshooting](docs/guide.md#troubleshooting) · [Development and testing](docs/guide.md#development-and-testing) · [MIT License](LICENSE)
