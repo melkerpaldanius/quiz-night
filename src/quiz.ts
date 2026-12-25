@@ -201,6 +201,11 @@ function dropUnused(q: Question) {
   if (!q.golden || !awardsPoints(q)) delete q.golden;
 }
 
+export function checkSize(quiz: Quiz) {
+  if (new TextEncoder().encode(JSON.stringify(quiz)).length > 8_000_000)
+    throw Error("Quiz too large. Use fewer photos (8 MB per quiz).");
+}
+
 export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
   const result = schema.safeParse(raw);
   if (!result.success) {
@@ -213,8 +218,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
   const quiz = result.data;
   if (!quiz.samePoints) delete quiz.samePoints;
   if (!quiz.secret) delete quiz.secret;
-  if (new TextEncoder().encode(JSON.stringify(quiz)).length > 8_000_000)
-    throw Error("Quiz too large. Use fewer photos (8 MB per quiz).");
+  checkSize(quiz);
   quiz.questions.forEach((q, i) => {
     if (fromFile && q.type === "number" && typeof q.correct === "string")
       q.correct = normalizeNumberKey(q.correct);

@@ -159,3 +159,75 @@ test("a host pastes rows from a spreadsheet and is told which row to fix", async
     ],
   );
 });
+
+const pixel = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+
+test("a host adds two questions with photos from another quiz and keeps unsaved work", async (t) => {
+  const image = pixel;
+  const meme = { image, text: "Ha", motion: "pop" as const };
+  const source = draft({
+    id: "b",
+    title: "Source",
+    questions: [
+      question({ prompt: "First", image, seconds: 45, meme }),
+      question({ prompt: "Second" }),
+      question({
+        prompt: "Third",
+        options: [{ text: "A", image }, { text: "B" }],
+      }),
+    ],
+  });
+  const quiz = draft({
+    questions: [question({ prompt: "One" }), question({ prompt: "Two" })],
+  });
+  const { page, open, save, api } = await editor(t, source, quiz);
+  await open("Draft");
+  await page.getByLabel("Question", { exact: true }).fill("One, edited");
+  await click(page, "Add from another quiz");
+  const picker = page.getByLabel("Quiz to add from");
+  const titles = await picker.locator("option").allInnerTexts();
+  assert.ok(titles.includes("Source") && !titles.includes("Draft"));
+  await picker.selectOption("Source");
+  assert.ok(
+    await page
+      .getByRole("button", { name: "Add question to quiz" })
+      .isDisabled(),
+  );
+  // The order of the source counts, not the order of the ticks.
+  await page.getByLabel("Third").check();
+  await page.getByLabel("First").check();
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 375);
+  await click(page, "Add 2 questions");
+  assert.equal(await picker.count(), 0);
+  assert.equal(
+    await page.getByLabel("Question", { exact: true }).inputValue(),
+    "First",
+  );
+  const { questions } = await save("Draft");
+  assert.deepEqual(questions, [
+    { ...quiz.questions[0], prompt: "One, edited" },
+    source.questions[0],
+    source.questions[2],
+    quiz.questions[1],
+  ]);
+  await open("Draft");
+  await page.getByRole("button", { name: "2. First" }).click();
+  await page.getByRole("img", { name: "Question photo" }).waitFor();
+  const { quizzes } = await api("library");
+  assert.deepEqual(
+    quizzes.find(({ id }: Quiz) => id === "b"),
+    source,
+  );
+});
+
+test("questions that do not fit are refused together, and the draft stays", async (t) => {
+  const questions = Array.from({ length: 99 }, () => question());
+  const { page, open, save } = await editor(t, draft({ questions }));
+  await open("Draft");
+  await click(page, "Add from another quiz");
+  await page.locator(".qe-picks input").nth(0).check();
+  await page.locator(".qe-picks input").nth(1).check();
+  await click(page, "Add 2 questions");
+  await page.getByText("A quiz can have up to 100 questions.").waitFor();
+  assert.equal((await save("Draft")).questions.length, 99);
+});

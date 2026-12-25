@@ -1,6 +1,6 @@
 import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
-import { blank, hasChoiceKey } from "./quiz.ts";
+import { blank, checkSize, hasChoiceKey } from "./quiz.ts";
 import { isEmptyMeme } from "./meme.ts";
 import { awardsPoints, hasKey, valid } from "./scoring.ts";
 
@@ -39,6 +39,32 @@ export function changeQuestionType(q: Question, next: Kind): Question {
 export function copyQuestion(questions: Question[], index: number) {
   const list = [...questions];
   list.splice(index + 1, 0, structuredClone(questions[index]));
+  return list;
+}
+
+// A new draft starts with one empty question. Nobody misses it.
+export function isUntouched([q, ...more]: Question[]) {
+  return (
+    !more.length &&
+    !q.prompt &&
+    !q.image &&
+    !(typeof q.correct === "string" && q.correct) &&
+    (!q.meme || isEmptyMeme(q.meme)) &&
+    q.options.every((option) => !option.text && !option.image)
+  );
+}
+
+// Adds all of the questions after the current one, or none if they do not fit.
+export function insertQuestions(quiz: Quiz, index: number, added: Question[]) {
+  const { questions } = quiz;
+  const at = isUntouched(questions) ? 0 : index + 1;
+  const list = [
+    ...questions.slice(0, at),
+    ...structuredClone(added),
+    ...(at ? questions.slice(at) : []),
+  ];
+  if (list.length > 100) throw Error("A quiz can have up to 100 questions.");
+  checkSize({ ...quiz, questions: list });
   return list;
 }
 
