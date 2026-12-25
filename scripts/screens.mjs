@@ -1,0 +1,286 @@
+// Captures the screenshots in docs/screens from the built app, with sample data
+// in a temporary folder. Run npm run build first, then npm run screens.
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import QRCode from "qrcode";
+import { launch } from "../src/server.ts";
+import { rounds } from "./rehearsal.mjs";
+
+const folder = new URL("../docs/screens/", import.meta.url).pathname;
+const file = (name) => join(folder, name + ".png");
+const options = (...texts) => texts.map((text) => ({ text }));
+const mascot = rounds.find(({ question }) => question.type === "picture");
+const party = {
+  id: "party",
+  title: "Friday night trivia",
+  theme: "#3156d3",
+  music: false,
+  questions: [
+    {
+      type: "single",
+      prompt: "Which city sits on two continents?",
+      options: options("Lisbon", "Istanbul", "Jakarta", "Cairo"),
+      correct: [1],
+      seconds: 20,
+    },
+    { ...mascot.question, seconds: 45 },
+    {
+      type: "popular",
+      prompt: "Which is the best snack for a quiz night?",
+      options: options("Popcorn", "Crisps", "Sweets", "Pizza"),
+      correct: [],
+      seconds: 20,
+    },
+    {
+      type: "single",
+      prompt: "How many hearts does an octopus have?",
+      options: options("1", "3", "2", "4"),
+      correct: [1],
+      golden: true,
+      seconds: 20,
+      meme: {
+        image: mascot.question.image,
+        text: "Three hearts, and I still forgot your birthday.",
+        motion: "pop",
+      },
+    },
+  ],
+};
+
+const server = await launch(mkdtempSync(join(tmpdir(), "quiz-screens-")), 0);
+const browser = await chromium.launch({ channel: "chrome" });
+const demoCode = await QRCode.toDataURL("https://example.com/quiz-night", {
+  margin: 1,
+  width: 440,
+});
+
+async function open(path, width, height) {
+  const page = await browser.newPage({
+    viewport: { width, height },
+    locale: "en-GB",
+    timezoneId: "Europe/Stockholm",
+  });
+  await page.route("**/api/network", (route) =>
+    route.fulfill({ json: { addresses: ["192.168.1.20"], port: 3000 } }),
+  );
+  await page.goto(server.url + path);
+  return page;
+}
+const click = (page, name) =>
+  page.getByRole("button", { name, exact: true }).click();
+
+// Codes in the pictures lead nowhere, and game PINs stay hidden.
+async function shoot(page, { full = false, animations = "disabled" } = {}) {
+  await page.evaluate((code) => {
+    scrollTo(0, 0);
+    for (const img of document.querySelectorAll(".network img")) {
+      img.src = code;
+      img.nextElementSibling.textContent = "Demo code";
+    }
+  }, demoCode);
+  const pins = [
+    page.locator(".live-ticket > div:last-child strong"),
+    page.locator(".live footer > span:first-child"),
+  ];
+  return page.screenshot({
+    fullPage: full,
+    // Shows how a movement ends, unless the movement is the point.
+    animations,
+    mask: pins,
+    maskColor: "#80a5a0",
+  });
+}
+
+// The shared screen with a phone beside it.
+async function pair(name, host, phone, animations) {
+  const shots = [shoot(host, { animations }), shoot(phone, { animations })];
+  const [tv, small] = await Promise.all(shots);
+  const width = host.viewportSize().width + 16 + phone.viewportSize().width;
+  const page = await browser.newPage({
+    viewport: { width, height: 750 },
+  });
+  const image = (png) =>
+    `<img src="data:image/png;base64,${png.toString("base64")}">`;
+  await page.setContent(
+    `<style>body{margin:0;display:flex;gap:16px;align-items:center;background:#f1f6ef}</style>${image(tv)}${image(small)}`,
+  );
+  await page.screenshot({ path: file(name) });
+  await page.close();
+}
+
+async function captureEditor(host) {
+  const save = async (name) =>
+    writeFileSync(file(name), await shoot(host, { full: true }));
+  await host.locator(".pack").filter({ hasText: "Around the world" }).click();
+  await save("library");
+  await click(host, "Duplicate quiz");
+  await host.getByLabel("Quiz title").fill("Friday night geography");
+  await host.getByLabel("Seconds").fill("30");
+  await host.getByLabel("Golden question").check();
+  await save("editor");
+  await host.getByLabel("Seconds").fill("20");
+  await host.getByRole("button", { name: /^2\. / }).click();
+  await host.getByLabel("Answer 2", { exact: true }).fill("");
+  await click(host, "Save quiz");
+  await host.getByRole("alert").waitFor();
+  await save("save-error");
+  host.once("dialog", (dialog) => dialog.accept());
+  await click(host, "Cancel");
+  await click(host, "Create quiz");
+  await save("create");
+  await click(host, "Paste quiz");
+  await host
+    .getByLabel("Paste questions")
+    .fill(
+      "Which planet is closest to the Sun?\n* Mercury\nMars\n\nWhich numbers are even?\n* 2\n3\n* 4",
+    );
+  await save("import");
+  await click(host, "Local AI");
+  await host.getByLabel("Topic").fill("Planets in our solar system");
+  await save("generator");
+  await click(host, "Add from another quiz");
+  const picker = host.getByLabel("Quiz to add from");
+  await picker.selectOption(party.title);
+  await host.locator(".qe-picks input").nth(1).check();
+  await host.locator(".qe-picks input").nth(3).check();
+  await save("pick");
+  await click(host, "Cancel");
+}
+
+const settle = (page) => page.waitForTimeout(1300);
+const inPhase = (page, phase) =>
+  page.locator(`[data-phase=${phase}]`).waitFor();
+
+// Everyone answers with the place of a button, one after the other.
+async function answer(host, phones, places) {
+  await inPhase(host, "question");
+  for (const [i, place] of places.entries()) {
+    const tile = phones[i].locator("button.vote-tile").nth(place);
+    await tile.click();
+    await phones[i].locator(".receipt").waitFor();
+  }
+}
+async function reveal(host, phone, name) {
+  await click(host, "Reveal answers");
+  if (name === "reveal") {
+    await Promise.all([inPhase(host, "locked"), inPhase(phone, "locked")]);
+    await pair("suspense", host, phone);
+  }
+  await Promise.all([inPhase(host, "spotlight"), inPhase(phone, "spotlight")]);
+  await settle(host);
+  if (name) await pair(name, host, phone);
+  await Promise.all([inPhase(host, "results"), inPhase(phone, "results")]);
+}
+
+async function capturePhones(link) {
+  const names = ["Ari", "Bo", "Cleo", "Dani"];
+  const phones = await Promise.all(names.map(() => open(link, 375, 750)));
+  await phones[0].getByLabel("Nickname").fill(names[0]);
+  writeFileSync(
+    file("join"),
+    await phones[0].screenshot({
+      mask: [phones[0].getByLabel("Game PIN")],
+      maskColor: "#80a5a0",
+    }),
+  );
+  for (const [i, phone] of phones.entries()) {
+    await phone.getByLabel("Nickname").fill(names[i]);
+    await click(phone, "Join game");
+    await phone.getByText(i + 1 + " joined").waitFor();
+  }
+  return phones;
+}
+
+// Holds back the pictures of one phone to show how the others wait.
+async function capturePictures(host, ari, bo) {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await bo.route("**/photos/*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await click(host, "Next question");
+  await host.getByText("Waiting for 1 screen.").waitFor();
+  writeFileSync(file("loading"), await shoot(host));
+  release();
+  await ari.locator("button.vote-tile").first().waitFor();
+  await pair("pictures", host, ari);
+}
+
+async function captureGame(host) {
+  await host.locator(".pack").filter({ hasText: party.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const phones = await capturePhones("/?pin=" + pin.replace(/\D/g, ""));
+  const [ari, bo] = phones;
+  await host.getByText("4 joined").waitFor();
+  await pair("lobby", host, ari);
+  await click(host, "Start quiz");
+  await ari.locator("button.vote-tile").first().waitFor();
+  await pair("question", host, ari);
+  await answer(host, phones, [1, 2, 1, 1]);
+  await pair("right", ari, bo);
+  await reveal(host, ari, "reveal");
+  await capturePictures(host, ari, bo);
+  await answer(host, phones, [0, 1, 1, 0]);
+  await reveal(host, ari);
+  await click(host, "Next question");
+  await ari.locator("button.vote-tile").first().waitFor();
+  await pair("popular", host, ari);
+  await answer(host, phones, [3, 0, 3, 1]);
+  await reveal(host, ari);
+  await click(host, "Next question");
+  await Promise.all([inPhase(host, "golden"), inPhase(ari, "golden")]);
+  await settle(host);
+  await pair("golden", host, ari);
+  await answer(host, phones, [1, 0, 0, 1]);
+  await reveal(host, ari);
+  await pair("results", host, ari);
+  await click(host, "Replay meme");
+  await host.locator(".meme[data-playing]").waitFor({ state: "attached" });
+  await host.waitForTimeout(2500);
+  await pair("meme", host, ari, "allow");
+  await click(host, "Show podium");
+  await inPhase(ari, "finished");
+  await host.waitForTimeout(2600);
+  await pair("podium", host, ari);
+  await click(host, "Finish");
+}
+
+async function captureReports(host) {
+  await click(host, "Reports");
+  await host.locator(".round-response, .sheet details").first().waitFor();
+  await host.locator(".sheet details summary").first().click();
+  writeFileSync(file("reports"), await shoot(host, { full: true }));
+}
+
+async function captureWorksheet() {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+  });
+  const sheet = "../release/Quiz Night/Phone test/Run the check.html";
+  await page.setContent(readFileSync(new URL(sheet, import.meta.url), "utf8"));
+  await click(page, "Eight phones");
+  await page.screenshot({ path: file("guide"), fullPage: true });
+}
+
+try {
+  await fetch(server.url + "/api/save", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      authorization: "Bearer " + server.secret,
+    },
+    body: JSON.stringify({ quiz: party }),
+  });
+  const host = await open("/", 1280, 720);
+  await captureEditor(host);
+  await captureGame(host);
+  await captureReports(host);
+  await captureWorksheet();
+} finally {
+  await browser.close();
+  await server.close();
+}

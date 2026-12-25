@@ -153,10 +153,38 @@ class SessionDriver {
     }
     return found;
   }
+  // What only a host's screen offers.
+  private control(step: Json, d: Device) {
+    const { pin, tokens } = this;
+    const screen = { pin, index: step.index, phase: step.phase };
+    let ack: Json = null;
+    switch (step.do) {
+      case "next":
+        this.failSave = !!step.failSave;
+        ack = d.call("next", screen);
+        this.failSave = false;
+        break;
+      case "podium":
+        this.failSave = !!step.failSave;
+        ack = d.call("podium", screen);
+        this.failSave = false;
+        break;
+      case "remove":
+        ack = d.call("remove", { ...screen, name: step.name });
+        if (!ack.error) tokens.splice(step.player, 1);
+        break;
+      case "door":
+        ack = d.call("door", { pin, closed: step.closed });
+        break;
+      case "end":
+        ack = d.call("end", screen);
+        break;
+    }
+    return ack;
+  }
   private dispatch(step: Json, d: Device) {
     const { pin, tokens } = this;
     let ack: Json = null;
-    const screen = { pin, index: step.index, phase: step.phase };
     switch (step.do) {
       case "drop":
         this.devices.delete(step.dev);
@@ -192,26 +220,6 @@ class SessionDriver {
       case "ready":
         d.call("picturesReady", { pin, index: step.index });
         break;
-      case "next":
-        this.failSave = !!step.failSave;
-        ack = d.call("next", screen);
-        this.failSave = false;
-        break;
-      case "podium":
-        this.failSave = !!step.failSave;
-        ack = d.call("podium", screen);
-        this.failSave = false;
-        break;
-      case "remove":
-        ack = d.call("remove", { ...screen, name: step.name });
-        if (!ack.error) tokens.splice(step.player, 1);
-        break;
-      case "door":
-        ack = d.call("door", { pin, closed: step.closed });
-        break;
-      case "end":
-        ack = d.call("end", screen);
-        break;
       case "raw":
         // Anything a phone could send, valid or not. "$pin" is the real PIN.
         for (const run of d.handlers.get(step.event) ?? [])
@@ -220,6 +228,8 @@ class SessionDriver {
             () => {},
           );
         break;
+      default:
+        ack = this.control(step, d);
     }
 
     return ack;
