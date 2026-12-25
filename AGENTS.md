@@ -34,6 +34,14 @@ When closing a gap, verify that the test detects the missing or incorrect behavi
 - Refactor when a concrete change would duplicate a rule or require unrelated infrastructure to test it. First capture existing public behavior with automated tests. Extract the smallest useful function or module in a separate commit, rerun those tests, then add the new behavior using TDD. Avoid speculative frameworks and unrelated rewrites.
 - Preserve compatibility with saved quizzes, reports, exports and socket messages. Test old data and defaults when extending a format. Explicitly check which fields reach players before reveal, including after a reconnect.
 
+## Maintaining a growing game
+
+- Keep changes small enough to review and revert independently. Group code by responsibility. When a screen grows a distinct feature, give that feature a focused component or module with a narrow interface. Keep shared rules independent of React, Socket.IO and SQLite. Avoid circular imports.
+- For a new question type or scoring rule, check the editor, validation, import/export, live play, reconnect, reveal, practice, assignments and reports. Record which paths apply and test them. Use exhaustive TypeScript checks for decisions that must handle every question type.
+- Prefer additive changes with defaults for existing data. If a migration is needed, test it on a fixture from the old version, verify reopening and document recovery or rollback before release. Never use a host's real data for these tests.
+- Before adding a dependency, check whether existing tools suffice. Consider offline operation, bundle size, maintenance and licensing. Keep the lockfile and packaged notices current.
+- Update affected tests and documentation with the change. Explain non-obvious constraints where they matter and update this project map when responsibilities move.
+
 ## Setup and project map
 
 Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`, then `npm start`. Open the printed host URL. Rebuild after client changes because the server serves compiled assets.
