@@ -14,7 +14,7 @@ use unicode_normalization::UnicodeNormalization;
 const CLOCK_START: u64 = 1_700_000_000_000;
 const LOCKED_MS: u64 = 1450;
 const SPOTLIGHT_MS: u64 = 2400;
-const NAMES: [&str; 8] = [
+const NAMES: [&str; 9] = [
     "Al",
     "Bea",
     "AL",
@@ -23,6 +23,7 @@ const NAMES: [&str; 8] = [
     "Åsa",
     "",
     "a name of over 24 letters",
+    "A\u{30a}SA",
 ];
 
 /// Devices 0 and 1 belong to hosts, 2 to 6 to players.
@@ -52,7 +53,7 @@ enum Step {
     Join {
         #[ephyra(gen = phone())]
         dev: u8,
-        #[ephyra(gen = gens::int(0usize..=7))]
+        #[ephyra(gen = gens::int(0usize..=8))]
         name: usize,
         #[ephyra(gen = gens::int(0u8..=3))]
         key: u8,
@@ -122,7 +123,7 @@ fn step(g: &mut Source) -> Step {
         49..=66 => Step::Wait(*g.pick(&[50, 50, 700, 1450, 2400, 2400, 5000, 5000, 31_000])),
         67..=77 => Step::Join {
             dev,
-            name: g.int(0..=7),
+            name: g.int(0..=8),
             key: g.int(0..=3),
         },
         78..=83 => Step::Rejoin {
@@ -260,6 +261,11 @@ struct Game {
     rounds: Vec<Round>,
     /// A host who started the game and has not confirmed the live screen.
     unconfirmed: Option<u8>,
+}
+
+/// Names that look the same on the leaderboard are the same name.
+fn looks_like(name: &str) -> String {
+    name.to_lowercase().nfc().collect()
 }
 
 struct Model {
@@ -538,7 +544,7 @@ impl Model {
         let taken = g
             .players
             .iter()
-            .any(|p| p.name.to_lowercase() == name.to_lowercase());
+            .any(|p| looks_like(&p.name) == looks_like(name));
         let long = name.encode_utf16().count() > 24;
         if g.phase == Phase::Finished
             || g.seats.contains_key(&dev)
@@ -1078,7 +1084,6 @@ fn person() -> impl Gen<Value = String> {
 /// "That name is taken" protects the leaderboard from two identical names. A
 /// name in the other Unicode spelling looks exactly the same.
 #[ephyra::test(gen = person(), tests = 10_000)]
-#[ignore = "known bug, see test/game-rules.test.ts"]
 fn names_that_look_the_same_are_taken(name: String) {
     let steps = json!([
         {"do": "start", "dev": 0, "id": "a"},

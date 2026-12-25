@@ -17,6 +17,7 @@ import { Board } from "./Board.tsx";
 import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
+import { readAs } from "./text.ts";
 
 function tiles(q: Question) {
   return q.type === "rating"
@@ -374,7 +375,7 @@ export function Live({ socket, host, initialPin, onExit, network }: Props) {
     const saved =
       activeCode.current === code ? identity.current : identityFor(code);
     const player =
-      saved?.name?.toLowerCase() === nickname.toLowerCase()
+      saved?.name && readAs(saved.name) === readAs(nickname)
         ? saved
         : {
             name: nickname,

@@ -52,6 +52,26 @@ test("a failed rejoin or changed case keeps the original player's access", async
   await next.getByText(/Waiting for the host|name is taken/).waitFor();
   assert.match(await next.locator("body").innerText(), /Waiting for the host/);
 });
+test("a player returns under the same name in the other Unicode spelling", async (t) => {
+  const { host, app, browser } = await game(t);
+  await host.getByText("Start game").click();
+  const code = await host.locator(".live-ticket strong").innerText();
+  const pin = code.replace(/\s/g, "");
+  const url = app.url.replace("127.0.0.1", "localhost");
+  const context = await browser.newContext();
+  context.setDefaultTimeout(4000);
+  for (const form of ["NFC", "NFD"]) {
+    const phone = await context.newPage();
+    await phone.goto(url);
+    await phone.getByLabel("Game PIN").fill(pin);
+    await phone.getByLabel("Nickname").fill("Åsa".normalize(form));
+    await phone.getByText("Join game").click();
+    await phone.getByText(/Waiting for the host|name is taken/).waitFor();
+    assert.match(await phone.locator("body").innerText(), /Waiting for/, form);
+    await phone.close();
+  }
+  await host.getByText("1 joined").waitFor();
+});
 test("a separate data directory never reuses the other instance's host URL", async (t) => {
   const app = await launch(scratch(), 0);
   t.after(() => app.close());

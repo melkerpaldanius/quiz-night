@@ -55,15 +55,19 @@ test("a name is taken regardless of capitals and outer spaces", () => {
   assert.ok(device().send("join", { pin, name: "Asa" }).token);
 });
 
-// A bug that test/ephyra found. To fix it, remove `todo` first.
-test("two names that look the same cannot both join", { todo: true }, () => {
-  const { device } = room();
-  const { pin } = device(true).send("start", { id: "rules" });
-  const name = "Åsa";
-  const first = { pin, name: name.normalize("NFC") };
-  assert.ok(device().send("join", first).token);
-  const second = { pin, name: name.normalize("NFD") };
-  assert.match(device().send("join", second).error ?? "", /taken/);
+test("two names that look the same cannot both join", () => {
+  for (const [first, second] of [
+    ["Åsa".normalize("NFC"), "Åsa".normalize("NFD")],
+    ["Åsa".normalize("NFD"), "ÅSA".normalize("NFC")],
+    ["O'Brien", "O’Brien"],
+    ["Anna-Li", "Anna–Li"],
+  ]) {
+    const { device } = room();
+    const { pin } = device(true).send("start", { id: "rules" });
+    assert.ok(device().send("join", { pin, name: first }).token);
+    const reply = device().send("join", { pin, name: second });
+    assert.match(reply.error ?? "", /taken/, second);
+  }
 });
 
 test("the order of anonymous votes does not follow the order of the players", async () => {
