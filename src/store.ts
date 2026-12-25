@@ -1,6 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { normalizeNumberKey } from "./scoring.ts";
 import { validate } from "./quiz.ts";
@@ -11,6 +18,21 @@ export class UnreadableSnapshot extends Error {
     super(
       "Could not read a saved quiz or photo. Restore the missing files from your backup.",
     );
+  }
+}
+
+// A photo's name promises its whole content. Write it under another name first,
+// so that a full disk or a crash cannot leave part of it behind that promise.
+// Earlier versions could, so also replace a file whose content is wrong.
+function writePhoto(path: string, bytes: Buffer) {
+  if (existsSync(path) && readFileSync(path).equals(bytes)) return;
+  const partial = path + ".partial";
+  try {
+    writeFileSync(partial, bytes, { flush: true });
+    renameSync(partial, path);
+  } catch (error) {
+    rmSync(partial, { force: true });
+    throw error;
   }
 }
 
@@ -33,7 +55,7 @@ export class Store {
       const [prefix, data] = value.split(",");
       const hash = createHash("sha256").update(value).digest("hex");
       const path = join(this.images, hash);
-      if (!existsSync(path)) writeFileSync(path, Buffer.from(data, "base64"));
+      writePhoto(path, Buffer.from(data, "base64"));
       return prefix + "," + hash;
     });
   }
