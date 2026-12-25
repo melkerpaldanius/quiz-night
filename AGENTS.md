@@ -102,9 +102,9 @@ When closing a gap, verify that the test detects the missing or incorrect behavi
 
 The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
-- The [fallow](https://github.com/fallow-rs/fallow) health score MUST stay above 85. `npm run quality` shows it and fails when it is lower. It leaves out the penalty for files that change often, which a plain `fallow health` includes.
+- The [fallow](https://github.com/fallow-rs/fallow) health score MUST stay at or above 90. Functions MUST be 60 lines or fewer, including in tests. `npm run quality` enforces both checks. It leaves out the penalty for files that change often, which a plain `fallow health` includes.
 - You SHOULD run `npm run quality` for larger changes, such as a new module, a refactoring or a feature that touches several files. You MAY skip it for small ones.
-- A change that lowers the score to 85 or less MUST restore it before it is merged.
+- Branch pushes and pull requests run both checks. Fix failures before merging.
 - You MUST NOT raise the score by excluding files, suppressing findings or splitting code that belongs together. A standalone script that nothing imports SHOULD be listed under `entry` in `.fallowrc.json`.
 - You SHOULD check each finding before acting on it. Fallow estimates test coverage from imports, so it can call tested code untested.
 - When you split a large function, the rules in it SHOULD move to a pure module with unit tests.
