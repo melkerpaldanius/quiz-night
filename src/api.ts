@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { withoutAnswer } from "./answers.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate } from "./generate.ts";
 import { withoutMeme } from "./meme.ts";
@@ -140,7 +141,7 @@ function assignmentActions({ db, store, save }: ApiOptions) {
     if (!quiz) return fail("Assignment closed.", 404);
     return large({
       ...quiz,
-      questions: quiz.questions.map((q) => ({ ...q, correct: [] })),
+      questions: quiz.questions.map(withoutAnswer),
     });
   }
   function submitAnswers({ id, body }: Call) {

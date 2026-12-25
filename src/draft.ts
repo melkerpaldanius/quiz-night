@@ -1,4 +1,5 @@
 import type { Kind, Question, Quiz } from "./types.ts";
+import { maxSpellings, otherSpellings } from "./answers.ts";
 import { blank, hasChoiceKey } from "./quiz.ts";
 import { isEmptyMeme } from "./meme.ts";
 import { isScored, valid } from "./scoring.ts";
@@ -29,7 +30,9 @@ export function changeQuestionType(q: Question, next: Kind): Question {
         hasChoiceKey(q.type) && valid(init, q.correct) ? q.correct : [];
     }
   }
-  return { ...q, ...init, prompt: q.prompt, seconds: q.seconds };
+  // Other spellings only make sense for the typed answer they were written for.
+  const { accept: _, ...kept } = q;
+  return { ...kept, ...init, prompt: q.prompt, seconds: q.seconds };
 }
 
 export function copyQuestion(questions: Question[], index: number) {
@@ -74,6 +77,11 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
             ? "Enter the correct answer."
             : "Select a correct answer.",
       );
+    const spellings = q.type === "text" ? otherSpellings(q) : [];
+    if (spellings.length > maxSpellings)
+      return issue("accept", `Accept up to ${maxSpellings} other spellings.`);
+    if (spellings.some((spelling) => spelling.length > 180))
+      return issue("accept", "Use up to 180 characters for each spelling.");
     if (q.meme && !q.meme.image && !isEmptyMeme(q.meme))
       return issue("meme-photo", "Add a photo to the meme.");
   }

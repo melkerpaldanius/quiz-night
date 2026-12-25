@@ -107,7 +107,7 @@ export function points(
     correct =
       q.type === "number"
         ? validNumber(key) && decimal(a) === decimal(key)
-        : readAs(a) === readAs(key);
+        : [key, ...(q.accept ?? [])].some((text) => readAs(a) === readAs(text));
   } else if (
     Array.isArray(a) &&
     Array.isArray(key) &&
