@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
@@ -28,20 +28,17 @@ function setup(t: test.TestContext, image: string) {
   return { dir, store, quiz };
 }
 
-test(
-  "a photo is complete when a save is retried after a full disk",
-  { todo: true },
-  (t) => {
-    const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
-    const { dir, store, quiz } = setup(t, image);
-    // The failed save left the first bytes of the photo under its final name.
-    const name = createHash("sha256").update(image).digest("hex");
-    const bytes = Buffer.from(image.split(",")[1], "base64");
-    writeFileSync(join(dir, "images", name), bytes.subarray(0, 10));
-    store.save(quiz);
-    assert.equal(store.get("photo")?.questions[0].image, image);
-  },
-);
+test("a photo is complete when a save is retried after a full disk", (t) => {
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const { dir, store, quiz } = setup(t, image);
+  // The failed save left the first bytes of the photo under its final name.
+  const name = createHash("sha256").update(image).digest("hex");
+  const bytes = Buffer.from(image.split(",")[1], "base64");
+  writeFileSync(join(dir, "images", name), bytes.subarray(0, 10));
+  store.save(quiz);
+  assert.equal(store.get("photo")?.questions[0].image, image);
+  assert.deepEqual(readdirSync(join(dir, "images")), [name]);
+});
 
 test(
   // The server compares versions of the whole quiz, so any difference makes
