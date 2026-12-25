@@ -58,90 +58,63 @@ if (!isMainThread) {
   });
 }
 
-function createClients(names, startIndex, dir) {
-  const pending = new AbortController();
-  const script = readFileSync(join(dir, "dist", "app.js"));
-  const players = names
-    .slice(startIndex)
-    .map((name, i) => ({ name, index: i + startIndex }));
-  async function wait(player, index, phase) {
-    const signal = AbortSignal.timeout(15000);
-    while (player.state?.phase !== phase || player.state.index !== index) {
-      await once(player.socket, "state", { signal });
+async function wait(player, index, phase) {
+  const signal = AbortSignal.timeout(15000);
+  while (player.state?.phase !== phase || player.state.index !== index) {
+    await once(player.socket, "state", { signal });
+  }
+  return player.state;
+}
+
+async function joinPlayer(player, url, pin, download, script) {
+  const html = await download(url + "/?pin=" + pin);
+  assert.ok(html.includes("<style>") && html.includes('src="/app.js"'));
+  const js = await download(url + "/app.js");
+  assert.ok(js.equals(script));
+  const s = io(url, {
+    forceNew: true,
+    transports: ["websocket"],
+    reconnection: false,
+  });
+  player.socket = s;
+  s.on("state", async (state) => {
+    player.state = state;
+    if (state.phase === "loading") {
+      try {
+        for (const path of state.pictures) {
+          const bytes = await download(url + path);
+          assert.ok(bytes.length > 100);
+        }
+        s.emit("picturesReady", { pin, index: state.index });
+      } catch (err) {
+        player.error = err;
+      }
     }
-    return player.state;
-  }
-  async function download(url) {
-    const response = await fetch(url, {
-      signal: AbortSignal.any([pending.signal, AbortSignal.timeout(12000)]),
-    });
-    assert.equal(response.status, 200);
-    return Buffer.from(await response.arrayBuffer());
-  }
+  });
+  const reply = await s
+    .timeout(10000)
+    .emitWithAck("join", { name: player.name, pin });
+  assert.ok(reply.token, reply.error);
+}
+async function castVote(player, index, steps) {
+  const { question: q } = await wait(player, index, "question");
+  assert.deepEqual(q.correct, []);
+  if (player.error) throw player.error;
+  const step = steps[player.index];
+  if (step === "-") return;
+  const answer =
+    q.type === "rating"
+      ? [Number(step)]
+      : !q.options.length
+        ? step
+        : Array.from(step, (c) => "ABCD".indexOf(c));
+  const reply = await player.socket
+    .timeout(8000)
+    .emitWithAck("vote", { index, answer });
+  assert.equal(reply.error, undefined, player.name);
+}
+function scoreChecks(players, total) {
   return {
-    async join(url, pin) {
-      const start = performance.now();
-      await Promise.all(
-        players.map(async (player) => {
-          const html = await download(url + "/?pin=" + pin);
-          assert.ok(html.includes("<style>") && html.includes('src="/app.js"'));
-          const js = await download(url + "/app.js");
-          assert.ok(js.equals(script));
-          const s = io(url, {
-            forceNew: true,
-            transports: ["websocket"],
-            reconnection: false,
-          });
-          player.socket = s;
-          s.on("state", async (state) => {
-            player.state = state;
-            if (state.phase === "loading") {
-              try {
-                for (const path of state.pictures) {
-                  const bytes = await download(url + path);
-                  assert.ok(bytes.length > 100);
-                }
-                s.emit("picturesReady", { pin, index: state.index });
-              } catch (err) {
-                player.error = err;
-              }
-            }
-          });
-          const reply = await s
-            .timeout(10000)
-            .emitWithAck("join", { name: player.name, pin });
-          assert.ok(reply.token, reply.error);
-        }),
-      );
-      if (players.length)
-        console.log(
-          players.length,
-          "additional clients downloaded assets and joined in",
-          Math.ceil(performance.now() - start),
-          "ms",
-        );
-    },
-    async vote(index, steps) {
-      await Promise.all(
-        players.map(async (player) => {
-          const { question: q } = await wait(player, index, "question");
-          assert.deepEqual(q.correct, []);
-          if (player.error) throw player.error;
-          const step = steps[player.index];
-          if (step === "-") return;
-          const answer =
-            q.type === "rating"
-              ? [Number(step)]
-              : !q.options.length
-                ? step
-                : Array.from(step, (c) => "ABCD".indexOf(c));
-          const reply = await player.socket
-            .timeout(8000)
-            .emitWithAck("vote", { index, answer });
-          assert.equal(reply.error, undefined, player.name);
-        }),
-      );
-    },
     async results(index, scores) {
       return await Promise.all(
         players.map(async (player) => {
@@ -158,11 +131,47 @@ function createClients(names, startIndex, dir) {
       await Promise.all(
         players.map(async (player) => {
           const { ranks, me } = await wait(player, index, "finished");
-          assert.equal(ranks.length, names.length);
+          assert.equal(ranks.length, total);
           assert.equal(me.score, scores[player.name]);
         }),
       );
     },
+  };
+}
+
+function createClients(names, startIndex, dir) {
+  const pending = new AbortController();
+  const script = readFileSync(join(dir, "dist", "app.js"));
+  const players = names
+    .slice(startIndex)
+    .map((name, i) => ({ name, index: i + startIndex }));
+  async function download(url) {
+    const response = await fetch(url, {
+      signal: AbortSignal.any([pending.signal, AbortSignal.timeout(12000)]),
+    });
+    assert.equal(response.status, 200);
+    return Buffer.from(await response.arrayBuffer());
+  }
+  return {
+    async join(url, pin) {
+      const start = performance.now();
+      await Promise.all(
+        players.map((player) => joinPlayer(player, url, pin, download, script)),
+      );
+      if (players.length)
+        console.log(
+          players.length,
+          "additional clients downloaded assets and joined in",
+          Math.ceil(performance.now() - start),
+          "ms",
+        );
+    },
+    async vote(index, steps) {
+      await Promise.all(
+        players.map((player) => castVote(player, index, steps)),
+      );
+    },
+    ...scoreChecks(players, names.length),
     async leave() {
       const start = performance.now();
       for (const p of players) {
