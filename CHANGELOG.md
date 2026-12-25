@@ -1,0 +1,30 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.md#versions-and-releases) explains what each number means for Quiz Night.
+
+## 1.1.0 - 2026-12-25
+
+### Added
+
+- Duplicate a quiz or a question, and set one timer for every question.
+- Download the standings of a game or assignment as a CSV file.
+- The editor opens the first incomplete question and highlights the field to fix.
+- A woodland theme for the offline picture round in the phone test.
+
+### Changed
+
+- Typed answers ignore the style of quotes, apostrophes and dashes. Accents still count.
+- Names that look the same count as the same nickname.
+- Changing the question type keeps a compatible answer and asks for a decision when several are possible.
+
+### Fixed
+
+- A photo is complete when a save is retried after a full disk. Saving a quiz again repairs a photo that was cut off earlier.
+- An answer typed with an iPhone's curly apostrophe is no longer wrong.
+- Letters such as å, ä and ö match in either Unicode spelling, in answers, nicknames and word clouds.
+- An imported photo with unusual encoding no longer causes a false version conflict.
+- A lost reply no longer creates a second copy of a new quiz or a second report for an assignment.
+
+## 1.0.0 - 2026-12-24
+
+First version. Host a quiz on a laptop or TV while friends play on their phones over the same Wi-Fi.
