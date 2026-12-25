@@ -12,6 +12,7 @@ const timings = {
   lockedMs: 10,
   spotlightMs: 10,
   loadingMs: 20_000,
+  allInMs: 1_000,
 };
 const photos = { present: (q: Question) => q, clear() {} };
 type Options = NonNullable<Parameters<typeof room>[1]>;
@@ -50,7 +51,6 @@ test("a whole game runs from one click to the podium and stops there", (t) => {
   for (const index of [0, 1, 2]) {
     if (index === 1) game.wait(10);
     assert.deepEqual(game.at(), ["question", index]);
-    game.vote();
     game.untilResults();
     const { deadline, auto } = game.state();
     assert.equal(deadline - Date.now(), 10_000);
@@ -332,4 +332,139 @@ test("a failed save without the setting is told to the host who asked, and nobod
   assert.match(game.control("next").error!, /Could not save report/);
   assert.deepEqual(counts(), before);
   assert.ok(!game.state().paused && !game.state().problem);
+});
+
+test("the question ends a moment after everyone has answered", (t) => {
+  const game = evening(t, [item(), item()]);
+  const [ari, bo] = game.phones;
+  const answer = { index: 0, answer: [0] };
+  game.next();
+  game.wait(3_000);
+  assert.equal(ari.send("vote", answer).error, undefined);
+  game.wait(5_000);
+  assert.deepEqual(game.at(), ["question", 0], "Bo still has time");
+  assert.equal(bo.send("vote", answer).error, undefined);
+  // The last one to answer gets to see whether it was right.
+  game.wait(999);
+  assert.deepEqual(game.at(), ["question", 0]);
+  game.wait(1);
+  assert.deepEqual(game.at(), ["locked", 0]);
+  game.wait(10);
+  game.wait(10);
+  assert.deepEqual(game.at(), ["results", 0]);
+  const { results, participants } = game.state();
+  assert.equal(participants, 2);
+  // An early end does not change what a fast answer is worth.
+  assert.deepEqual(
+    results!.map(({ points, elapsedMs }) => [points, elapsedMs]),
+    [
+      [925, 3_000],
+      [800, 8_000],
+    ],
+  );
+  game.wait(10_000);
+  assert.deepEqual(game.at(), ["question", 1], "the old timer is gone");
+  game.wait(19_999);
+  assert.deepEqual(game.at(), ["question", 1], "nobody has answered");
+});
+
+test("an answer in the last moment does not make the question longer", (t) => {
+  const game = evening(t, [item()]);
+  game.next();
+  game.wait(19_500);
+  game.vote();
+  game.wait(499);
+  assert.equal(game.state().phase, "question");
+  game.wait(1);
+  assert.equal(game.state().phase, "locked");
+});
+
+test("a host who presses the button decides when the question ends", (t) => {
+  const game = evening(t, [item()], { seconds: 0 });
+  game.next();
+  game.vote();
+  game.wait(19_999);
+  assert.equal(game.state().phase, "question");
+});
+
+test("a button before the early end leaves no timer behind", (t) => {
+  const game = evening(t, [item(), item()]);
+  game.next();
+  game.vote();
+  game.next();
+  assert.equal(game.state().phase, "locked");
+  game.wait(10);
+  game.wait(10);
+  game.wait(1_000);
+  assert.deepEqual(game.at(), ["results", 0]);
+});
+
+test("a phone that drops out keeps its chance, but does not hold up a whole evening", (t) => {
+  const game = evening(t, [item(), item(), item(), item()]);
+  const [ari, bo] = game.phones;
+  const vote = () =>
+    ari.send("vote", { index: game.state().index, answer: [0] });
+  game.next();
+  bo.drop();
+  vote();
+  game.wait(10_000);
+  assert.deepEqual(game.at(), ["question", 0], "Bo may come back");
+  game.wait(10_000);
+  game.wait(10);
+  game.wait(10);
+  game.wait(10_000);
+  // Bo was away for a whole question, so the next one does not wait.
+  assert.deepEqual(game.at(), ["question", 1]);
+  vote();
+  game.wait(1_000);
+  assert.deepEqual(game.at(), ["locked", 1]);
+  game.wait(10);
+  game.wait(10);
+  game.wait(10_000);
+  // Back again, and waited for like everyone else.
+  const back = game.device();
+  back.send("join", { pin: game.pin, token: bo.token });
+  vote();
+  game.wait(10_000);
+  assert.deepEqual(game.at(), ["question", 2]);
+  back.send("vote", { index: 2, answer: [1] });
+  game.wait(1_000);
+  assert.deepEqual(game.at(), ["locked", 2]);
+  // Someone who only thinks for too long is still there.
+  game.wait(10);
+  game.wait(10);
+  game.wait(10_000);
+  vote();
+  game.wait(19_999);
+  assert.deepEqual(game.at(), ["question", 3]);
+});
+
+test("someone who joins late is waited for from then on", (t) => {
+  const game = evening(t, [item(), item()]);
+  game.next();
+  game.phones[0].send("vote", { index: 0, answer: [0] });
+  const cleo = game.device();
+  cleo.send("join", { pin: game.pin, name: "Cleo" });
+  game.phones[1].send("vote", { index: 0, answer: [0] });
+  game.wait(5_000);
+  assert.deepEqual(game.at(), ["question", 0]);
+  cleo.send("vote", { index: 0, answer: [0] });
+  game.wait(1_000);
+  assert.deepEqual(game.at(), ["locked", 0]);
+});
+
+test("a player who lets a question pass is still waited for in the next one", (t) => {
+  const game = evening(t, [item(), item()]);
+  const [ari] = game.phones;
+  const vote = () =>
+    ari.send("vote", { index: game.state().index, answer: [0] });
+  game.next();
+  vote();
+  game.untilResults();
+  game.wait(10_000);
+  vote();
+  game.wait(19_999);
+  assert.deepEqual(game.at(), ["question", 1], "Bo is there, but thinking");
+  game.wait(1);
+  assert.deepEqual(game.at(), ["locked", 1]);
 });

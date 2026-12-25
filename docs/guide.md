@@ -46,6 +46,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 
 **To play along as the host**, scan the code in the lobby with your own phone and join like everyone else. Your phone gets no more than the others do. Then choose how long the results stay up under **Next question**, from 5 to 60 seconds, and select **Start quiz**. The game can move on by itself from there to the podium, where it stops.
 
+- A question ends a moment after everyone has answered. A phone that has lost its connection keeps its chance until the time is up. If it stays away for a whole question, the next ones do not wait for it until it is back.
 - The shared screen counts down to the next question. **Pause** stops the countdown and **Continue** starts it again. **Next question** works at any time.
 - A meme plays to its end first, even if that takes longer.
 - Pictures get 20 seconds to load. After that the question starts anyway, so a phone that is stuck does not stop the evening.

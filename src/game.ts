@@ -23,6 +23,8 @@ type Player = {
   vote?: Result;
   joinKey?: string;
   lastPlace?: number;
+  // Let the latest question pass without an answer or even a connection.
+  away?: boolean;
 };
 type Session = {
   quiz: Quiz;
@@ -248,6 +250,7 @@ function rejoin(g: Session, socket: Socket, token: string): Reply {
   const player = g.players.get(token);
   if (!player) return { error: "Please join again" };
   g.viewers.set(socket, player);
+  player.away = false;
   publish(g, socket);
   return { pin: g.pin, token };
 }
@@ -262,8 +265,10 @@ type Timings = {
   goldenMs?: number;
   lockedMs: number;
   spotlightMs: number;
-  // How long a game that moves on by itself waits for pictures.
+  // A game that moves on by itself waits this long for pictures, and leaves the
+  // last player this long to see whether the answer was right.
   loadingMs?: number;
+  allInMs?: number;
 };
 type Photos = { present: (question: Question) => Question; clear: () => void };
 // Each server owns one room. Sockets can stay connected across sessions,
@@ -335,6 +340,9 @@ function lock(room: Room, g: Session) {
   const { timings } = room;
   // Freeze eligibility when voting closes. Late joins can watch the reveal.
   const players = [...g.players.values()];
+  const connected = new Set(g.viewers.values());
+  for (const player of players)
+    player.away = !player.vote && !connected.has(player);
   recordRound(g, players);
   timedPhase(g, "locked", timings.lockedMs, () => {
     if (awardsPoints(g.quiz.questions[g.index])) awardPoints(g, players);
@@ -543,11 +551,25 @@ function tellHosts(g: Session, change: Partial<State>) {
     if (!player) viewer.emit("progress", { serverTime: Date.now(), ...change });
 }
 
+// Nobody is left to wait for. A phone that dropped out just now still counts,
+// because it may be back in time. A host with a button ends the question alone.
+function endWhenAllIn(room: Room, g: Session) {
+  if (!g.auto) return;
+  for (const { vote, away } of g.players.values()) if (!vote && !away) return;
+  const { allInMs = 1200 } = room.timings;
+  clearTimeout(g.timer);
+  g.timer = setTimeout(
+    () => lock(room, g),
+    Math.min(allInMs, g.deadline - Date.now()),
+  ).unref();
+}
+
 function castVote(
-  g: Session | undefined,
+  room: Room,
   socket: Socket,
   { index, answer }: Message,
 ): Reply {
+  const g = room.current;
   const player = g?.viewers.get(socket);
   const now = Date.now();
   if (
@@ -570,6 +592,7 @@ function castVote(
     vote.elapsedMs = Math.max(0, now - (g.deadline - q.seconds * 1000));
   player.vote = vote;
   queueUpdate(g);
+  endWhenAllIn(room, g);
   return { myCorrect: voteStatus(g, player).myCorrect };
 }
 
@@ -691,7 +714,7 @@ function connect(room: Room, socket: Socket) {
   listen(socket, "start", (body) => start(room, socket, body));
   listen(socket, "resume", (body) => resume(room, socket, body));
   listen(socket, "join", (body) => join(room.current, socket, body));
-  listen(socket, "vote", (body) => castVote(room.current, socket, body));
+  listen(socket, "vote", (body) => castVote(room, socket, body));
 
   hostControls(room, socket);
 }
