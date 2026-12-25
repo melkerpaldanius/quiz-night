@@ -32,126 +32,155 @@ import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { io } from "socket.io-client";
 
+function copyPortableRelease() {
+  const base = mkdtempSync(join(tmpdir(), "Quiz release & test-"));
+  const dir = join(base, "Quiz Night – Ö");
+  cpSync(resolve("release", "Quiz Night"), dir, { recursive: true });
+  assert.ok(!existsSync(join(dir, "node_modules")));
+  assert.match(
+    readFileSync(join(dir, "Start Quiz Night.cmd"), "utf8"),
+    /app\\server\.mjs/,
+  );
+  const data = join(base, "private data");
+  const script = join(dir, "Start Quiz Night.command");
+  return { base, dir, data, script };
+}
+
+async function occupyDefaultPort(t: test.TestContext) {
+  const busy = createServer((_, res) => res.end("unrelated service"));
+  // Keep tests isolated if the host is already playing on the default port.
+  const listening = new Promise<void>((resolve, reject) =>
+    busy
+      .once("error", (err) =>
+        (err as NodeJS.ErrnoException).code === "EADDRINUSE"
+          ? resolve()
+          : reject(err),
+      )
+      .listen(3000, "127.0.0.1", resolve),
+  );
+  await listening;
+  t.after(() => {
+    if (busy.listening) busy.close();
+  });
+  return busy;
+}
+
+function startPortableRelease(
+  { base, dir, data, script }: ReturnType<typeof copyPortableRelease>,
+  useLauncher: boolean,
+  defaultPortBusy: boolean,
+) {
+  const proc = spawn(
+    useLauncher ? "/bin/bash" : process.execPath,
+    [useLauncher ? script : join(dir, "app/server.mjs")],
+    {
+      cwd: base,
+      env: {
+        PATH: dirname(process.execPath) + ":/usr/bin:/bin",
+        HOME: base,
+        QUIZ_DIR: data,
+        QUIZ_NO_OPEN: "1",
+        npm_config_offline: "true",
+        ...(useLauncher && defaultPortBusy ? {} : { PORT: "0" }),
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let out = "";
+  const started = new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(Error("Startup timed out " + out)),
+      10000,
+    );
+    proc.on("exit", () => {
+      clearTimeout(timer);
+      reject(Error("Stopped " + out));
+    });
+    proc.on("error", reject);
+    proc.stderr.on("data", (b) => (out += b));
+    proc.stdout.on("data", (b) => {
+      out += b;
+      const url = out.match(/http:\/\/127.0.0.1:\d+/)?.[0];
+      if (url) {
+        clearTimeout(timer);
+        resolve(url);
+      }
+    });
+  });
+  return { proc, started };
+}
+
+async function checkPublicAssets(url: string) {
+  const index = await fetch(url);
+  assert.match(await index.text(), /Quiz Night/);
+  for (const path of ["/app.js", "/app.css", "/api/check"])
+    assert.equal((await fetch(url + path)).status, 200);
+  for (const path of ["/app/server.mjs", "/quizzes.sqlite", "/sessions.sqlite"])
+    assert.equal((await fetch(url + path)).status, 404, path);
+  // With the built-in client disabled, Engine.IO rejects this as an invalid handshake.
+  assert.equal((await fetch(url + "/socket.io/socket.io.js")).status, 400);
+}
+
+async function checkSavedLibrary(url: string, firstStart: boolean) {
+  const post = async (action: string, body = {}, token = "") =>
+    (
+      await fetch(url + "/api/" + action, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          authorization: "Bearer " + token,
+        },
+        body: JSON.stringify(body),
+      })
+    ).json();
+  const { token } = await post("bootstrap");
+  const { quizzes } = await post("library", {}, token);
+  assert.equal(quizzes.length, firstStart ? 7 : 8);
+  if (firstStart)
+    await post(
+      "save",
+      { quiz: { ...quizzes[0], title: "Persists", id: "saved" } },
+      token,
+    );
+  else assert.equal(quizzes[0].title, "Persists");
+  return token;
+}
+
+async function checkHostConnections(url: string, token: string) {
+  for (const transport of ["websocket", "polling"]) {
+    const client = io(url, {
+      transports: [transport],
+      forceNew: true,
+      auth: { token },
+      reconnection: false,
+    });
+    try {
+      const reply = await client.timeout(3000).emitWithAck("active", {});
+      assert.equal(reply.error, undefined);
+    } finally {
+      client.disconnect();
+    }
+  }
+}
+
 test(
   "portable release starts from an unrelated folder with Node alone and a busy default port",
   { timeout: 30000 },
   async (t) => {
-    const base = mkdtempSync(join(tmpdir(), "Quiz release & test-"));
-    const dir = join(base, "Quiz Night – Ö");
-    cpSync(resolve("release", "Quiz Night"), dir, { recursive: true });
-    assert.ok(!existsSync(join(dir, "node_modules")));
-    assert.match(
-      readFileSync(join(dir, "Start Quiz Night.cmd"), "utf8"),
-      /app\\server\.mjs/,
-    );
-    const busy = createServer((_, res) => res.end("unrelated service"));
-    // Keep tests isolated if the host is already playing on the default port.
-    const listening = new Promise<void>((resolve, reject) =>
-      busy
-        .once("error", (err) =>
-          (err as NodeJS.ErrnoException).code === "EADDRINUSE"
-            ? resolve()
-            : reject(err),
-        )
-        .listen(3000, "127.0.0.1", resolve),
-    );
-    await listening;
-    t.after(() => {
-      if (busy.listening) busy.close();
-    });
-    const data = join(base, "private data");
-    const script = join(dir, "Start Quiz Night.command");
-    const run = async (useLauncher: boolean) => {
-      const proc = spawn(
-        useLauncher ? "/bin/bash" : process.execPath,
-        [useLauncher ? script : join(dir, "app/server.mjs")],
-        {
-          cwd: base,
-          env: {
-            PATH: dirname(process.execPath) + ":/usr/bin:/bin",
-            HOME: base,
-            QUIZ_DIR: data,
-            QUIZ_NO_OPEN: "1",
-            npm_config_offline: "true",
-            ...(useLauncher && busy.listening ? {} : { PORT: "0" }),
-          },
-          stdio: ["ignore", "pipe", "pipe"],
-        },
+    const release = copyPortableRelease();
+    const busy = await occupyDefaultPort(t);
+    for (const [attempt, entry] of ["launcher", "node"].entries()) {
+      const { proc, started } = startPortableRelease(
+        release,
+        entry === "launcher",
+        busy.listening,
       );
-      let out = "";
-      const started = new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(Error("Startup timed out " + out)),
-          10000,
-        );
-        proc.on("exit", () => {
-          clearTimeout(timer);
-          reject(Error("Stopped " + out));
-        });
-        proc.on("error", reject);
-        proc.stderr.on("data", (b) => (out += b));
-        proc.stdout.on("data", (b) => {
-          out += b;
-          const url = out.match(/http:\/\/127.0.0.1:\d+/)?.[0];
-          if (url) {
-            clearTimeout(timer);
-            resolve(url);
-          }
-        });
-      });
       try {
         const url = await started;
         assert.notEqual(new URL(url).port, "3000");
-        const index = await fetch(url);
-        assert.match(await index.text(), /Quiz Night/);
-        for (const path of ["/app.js", "/app.css", "/api/check"])
-          assert.equal((await fetch(url + path)).status, 200);
-        for (const path of [
-          "/app/server.mjs",
-          "/quizzes.sqlite",
-          "/sessions.sqlite",
-        ])
-          assert.equal((await fetch(url + path)).status, 404, path);
-        // With the built-in client disabled, Engine.IO rejects this as an invalid handshake.
-        assert.equal(
-          (await fetch(url + "/socket.io/socket.io.js")).status,
-          400,
-        );
-        const post = async (action: string, body = {}, token = "") =>
-          (
-            await fetch(url + "/api/" + action, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                authorization: "Bearer " + token,
-              },
-              body: JSON.stringify(body),
-            })
-          ).json();
-        const { token } = await post("bootstrap");
-        const { quizzes } = await post("library", {}, token);
-        assert.equal(quizzes.length, useLauncher ? 7 : 8);
-        if (useLauncher)
-          await post(
-            "save",
-            { quiz: { ...quizzes[0], title: "Persists", id: "saved" } },
-            token,
-          );
-        else assert.equal(quizzes[0].title, "Persists");
-        for (const transport of ["websocket", "polling"]) {
-          const client = io(url, {
-            transports: [transport],
-            forceNew: true,
-            auth: { token },
-            reconnection: false,
-          });
-          try {
-            const reply = await client.timeout(3000).emitWithAck("active", {});
-            assert.equal(reply.error, undefined);
-          } finally {
-            client.disconnect();
-          }
-        }
+        await checkPublicAssets(url);
+        const token = await checkSavedLibrary(url, attempt === 0);
+        await checkHostConnections(url, token);
       } finally {
         if (proc.exitCode === null && proc.signalCode === null) {
           const done = once(proc, "exit");
@@ -159,9 +188,8 @@ test(
           await done;
         }
       }
-    };
-    await run(true);
-    await run(false);
+    }
+    const { data, script } = release;
     assert.ok(readdirSync(data).includes("quizzes.sqlite"));
     assert.ok(statSync(script).mode & 0o111);
     assert.equal(spawnSync("/bin/bash", ["-n", script]).status, 0);
@@ -299,22 +327,8 @@ test("a second start finds an existing Quiz Night window without resetting it", 
   assert.equal((await fetch(server.url + "/api/check")).status, 200);
 });
 
-test("phone worksheet matches the scoring rules for every group size from one through 100", async (t) => {
-  const { chromium } = await import("playwright");
-  const { pathToFileURL } = await import("node:url");
-  const { points } = await import("../src/scoring.ts");
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
-  const phoneDir = resolve("release", "Quiz Night", "Phone test");
-  const quiz = validate(
-    JSON.parse(readFileSync(join(phoneDir, "Phone check.json"), "utf8")),
-  );
-  const page = await browser.newPage();
-  const worksheet = join(phoneDir, "Run the check.html");
-  if (process.env.QUIZ_TEST_LOOPBACK === "1")
-    await page.setContent(readFileSync(worksheet, "utf8"));
-  else await page.goto(pathToFileURL(worksheet).href);
-  const actual = await page.evaluate(() => {
+async function readWorksheet(page: import("playwright").Page) {
+  return page.evaluate(() => {
     const sizes = [];
     const field = document.querySelector<HTMLInputElement>("#count")!;
     for (let i = 1; i <= 100; i++) {
@@ -338,6 +352,24 @@ test("phone worksheet matches the scoring rules for every group size from one th
     }
     return sizes;
   });
+}
+
+test("phone worksheet matches the scoring rules for every group size from one through 100", async (t) => {
+  const { chromium } = await import("playwright");
+  const { pathToFileURL } = await import("node:url");
+  const { points } = await import("../src/scoring.ts");
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const phoneDir = resolve("release", "Quiz Night", "Phone test");
+  const quiz = validate(
+    JSON.parse(readFileSync(join(phoneDir, "Phone check.json"), "utf8")),
+  );
+  const page = await browser.newPage();
+  const worksheet = join(phoneDir, "Run the check.html");
+  if (process.env.QUIZ_TEST_LOOPBACK === "1")
+    await page.setContent(readFileSync(worksheet, "utf8"));
+  else await page.goto(pathToFileURL(worksheet).href);
+  const actual = await readWorksheet(page);
   for (const [index, rows] of actual.entries()) {
     const size = index + 1;
     assert.equal(
