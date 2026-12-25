@@ -948,17 +948,16 @@ function QuizShelf({
   );
 }
 
-function FeaturedQuiz({ state }: { state: HomeState }) {
+function StartGame({ state }: { state: HomeState }) {
   const { q, show, resume, play, run } = state;
-  // Off for every new choice of quiz, because some answers need their place.
-  const [mixed, setMixed] = useState<string>();
-  const mix = mixed === q.id;
+  const [mix, setMix] = useState(false);
+  const [untimed, setUntimed] = useState(false);
   async function startGame() {
     show("Starting");
     try {
       const result = await socket
         .timeout(5000)
-        .emitWithAck("start", { id: q.id, mix });
+        .emitWithAck("start", { id: q.id, mix, untimed });
       if (result.error) {
         resume(result.pin || "");
         throw Error(result.error);
@@ -968,6 +967,32 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
       show("Library");
     }
   }
+  const choices = [
+    ["Mix the questions and answers", mix, setMix],
+    ["No time limit", untimed, setUntimed],
+  ] as const;
+  return (
+    <>
+      <button onClick={() => run(startGame)}>
+        <Play fill="currentColor" size={20} />
+        Start game
+      </button>
+      {choices.map(([label, checked, choose]) => (
+        <label className="start-choice" key={label}>
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => choose(e.target.checked)}
+          />
+          {label}
+        </label>
+      ))}
+    </>
+  );
+}
+
+function FeaturedQuiz({ state }: { state: HomeState }) {
+  const { q } = state;
   return (
     <section className="feature">
       <div
@@ -978,18 +1003,8 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
         <div className="copy">
           <b>{count(q.questions.length, "question")}</b>
           <h2>{q.title}</h2>
-          <button onClick={() => run(startGame)}>
-            <Play fill="currentColor" size={20} />
-            Start game
-          </button>
-          <label className="mix">
-            <input
-              type="checkbox"
-              checked={mix}
-              onChange={(e) => setMixed(e.target.checked ? q.id : undefined)}
-            />
-            Mix the questions and answers
-          </label>
+          {/* Off for every new choice of quiz. Some answers need their place. */}
+          <StartGame key={q.id} state={state} />
         </div>
       </div>
       <div className="controls">

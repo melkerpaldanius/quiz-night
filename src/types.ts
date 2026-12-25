@@ -88,6 +88,8 @@ export type State = {
   count: number;
   // The host lets nobody new in.
   closed?: boolean;
+  // Questions have no clock. They end when everyone has answered.
+  untimed?: boolean;
   // Seconds that the results stay up in a game that moves on by itself.
   auto?: number;
   paused?: boolean;
