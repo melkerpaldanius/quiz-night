@@ -1,62 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Server } from "socket.io";
-import { games } from "../src/game.ts";
-import type { Question, Report, State } from "../src/types.ts";
+import type { Question, State } from "../src/types.ts";
 import { item } from "./question.ts";
-
-type Reply = {
-  error?: string;
-  pin?: string;
-  token?: string;
-  myCorrect?: boolean;
-};
-type Handler = (body: object, ack: (reply: Reply) => void) => void;
-
-// Plays against the game rules directly, without a server or a network.
-function room(
-  questions: Question[] = [item()],
-  photos?: Parameters<typeof games>[3],
-) {
-  const quiz = { id: "rules", title: "Rules", theme: "#005050", music: false };
-  const reports: Report[] = [];
-  let connect: (socket: object) => void = () => {};
-  const io = {
-    httpServer: { once() {} },
-    on: (_event: string, run: typeof connect) => (connect = run),
-  };
-  games(
-    io as unknown as Server,
-    () => ({ ...quiz, questions }),
-    (report) => reports.push(report),
-    photos,
-    { lockedMs: 0, spotlightMs: 0 },
-  );
-  function device(host = false) {
-    const handlers = new Map<string, Handler>();
-    const screen: { state?: State; log: State[] } = { log: [] };
-    connect({
-      id: String(Math.random()),
-      data: { host },
-      on: (event: string, run: Handler) => handlers.set(event, run),
-      emit: (event: string, state: State) => {
-        if (event !== "state") return;
-        screen.state = state;
-        screen.log.push(state);
-      },
-    });
-    function send(event: string, body: object) {
-      let reply: Reply = {};
-      handlers.get(event)!(body, (ack) => (reply = ack));
-      return reply;
-    }
-    return { screen, send };
-  }
-  return { device, reports };
-}
-
-const position = ({ index, phase }: State) => ({ index, phase });
+import { position, room } from "./room.ts";
 
 // One host and a phone per vote. A missing vote is a player who skips.
 function popularRoom(choices: (number | undefined)[], questions: Question[]) {
@@ -287,8 +234,7 @@ test("a meme reaches only the shared screen, and only once the answer is out", a
     motion: "pop" as const,
   };
   const { device, reports } = room([{ ...item(2), meme }], {
-    present: (question) => question,
-    clear() {},
+    photos: { present: (question) => question, clear() {} },
   });
   const host = device(true);
   const { pin } = host.send("start", { id: "rules" });

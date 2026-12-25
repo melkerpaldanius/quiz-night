@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import type { Server } from "socket.io";
+import { games } from "../src/game.ts";
+import type { Question, Quiz, Report, State } from "../src/types.ts";
+import { item } from "./question.ts";
+
+type Reply = {
+  error?: string;
+  pin?: string;
+  token?: string;
+  myCorrect?: boolean;
+};
+type Handler = (body: object, ack: (reply: Reply) => void) => void;
+type Setup = {
+  photos?: Parameters<typeof games>[3];
+  quiz?: Partial<Quiz>;
+  // Throws while the report cannot be saved.
+  save?: (report: Report) => void;
+  timings?: Parameters<typeof games>[4];
+};
+
+export const position = ({ index, phase }: State) => ({ index, phase });
+
+// Plays against the game rules directly, without a server or a network.
+export function room(
+  questions: Question[] = [item()],
+  { photos, quiz: settings, save, timings }: Setup = {},
+) {
+  const quiz: Quiz = {
+    id: "rules",
+    title: "Rules",
+    theme: "#005050",
+    music: false,
+    ...settings,
+    questions,
+  };
+  const reports: Report[] = [];
+  let connect: (socket: object) => void = () => {};
+  const io = {
+    httpServer: { once() {} },
+    on: (_event: string, run: typeof connect) => (connect = run),
+  };
+  games(
+    io as unknown as Server,
+    () => quiz,
+    (report) => {
+      save?.(report);
+      reports.push(report);
+    },
+    photos,
+    timings ?? { lockedMs: 0, spotlightMs: 0 },
+  );
+  function device(host = false) {
+    const handlers = new Map<string, Handler>();
+    const screen: { state?: State; log: State[]; events: [string, any][] } = {
+      log: [],
+      events: [],
+    };
+    connect({
+      id: String(Math.random()),
+      data: { host },
+      on: (event: string, run: Handler) => handlers.set(event, run),
+      emit: (event: string, state: State) => {
+        // Socket.IO serializes at once. Later changes must not leak in.
+        screen.events.push([event, structuredClone(state)]);
+        if (event !== "state") return;
+        screen.state = state;
+        screen.log.push(state);
+      },
+    });
+    function send(event: string, body: object) {
+      let reply: Reply = {};
+      handlers.get(event)!(body, (ack) => (reply = ack));
+      return reply;
+    }
+    const drop = () => handlers.get("disconnect")!({}, () => {});
+    return { screen, send, drop };
+  }
+  return { device, reports };
+}
+
+type Room = ReturnType<typeof room>;
+
+// A host and a phone per name, with what a host does most.
+export function party({ device, reports }: Room, ...names: string[]) {
+  const host = device(true);
+  const pin = host.send("start", { id: "rules" }).pin!;
+  const phones = names.map((name) => {
+    const phone = device();
+    const { token } = phone.send("join", { pin, name });
+    return { ...phone, name, token };
+  });
+  const state = () => host.screen.state!;
+  const control = (event: string, more: object = {}, from = host) =>
+    from.send(event, { pin, ...position(state()), ...more });
+  function next() {
+    assert.equal(control("next").error, undefined);
+  }
+  async function until(phase: State["phase"]) {
+    while (state().phase !== phase) await delay(1);
+  }
+  // Asks the next question, takes an answer per phone and shows the results.
+  async function play(...answers: (Question["correct"] | undefined)[]) {
+    next();
+    await until("question");
+    const replies = answers.map((answer, i) =>
+      answer === undefined
+        ? undefined
+        : phones[i].send("vote", { index: state().index, answer }),
+    );
+    next();
+    await until("results");
+    return replies;
+  }
+  return { device, reports, host, pin, phones, state, control, next, play };
+}

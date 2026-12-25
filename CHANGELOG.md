@@ -7,6 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ### Added
 
 - Accept up to ten other spellings of a typed answer.
+- End the evening after any question with a podium and a saved report.
 
 ## 1.1.0 - 2026-12-25
 
