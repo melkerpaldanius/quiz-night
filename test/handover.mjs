@@ -405,6 +405,29 @@ try {
         ? ", duplicate nickname and polling fallback verified"
         : ""),
   );
+  // Exercise an actual photo retry on the same phone that falls back to HTTP.
+  let interruptedPhoto;
+  let retriedPhoto = false;
+  if (phones.length === 20) {
+    await last.route(
+      "**/photos/*",
+      async (route) => {
+        interruptedPhoto = new URL(route.request().url()).pathname;
+        await route.abort("failed");
+      },
+      { times: 1 },
+    );
+    last.on("response", (response) => {
+      if (
+        new URL(response.url()).pathname === interruptedPhoto &&
+        response.ok() &&
+        response.request().resourceType() === "xhr"
+      ) {
+        retriedPhoto = true;
+        console.log("Recovered photo via XHR", new URL(response.url()).search);
+      }
+    });
+  }
   await click(host, "Start quiz");
   for (const [j, { question: q, steps, right }] of rounds.entries()) {
     const pages = [host, ...phones];
@@ -438,6 +461,17 @@ try {
           );
         }),
       );
+      if (phones.length === 20) {
+        assert.ok(
+          interruptedPhoto,
+          "A phone should lose its first photo request",
+        );
+        assert.ok(
+          retriedPhoto,
+          "The same image must be fetched again successfully",
+        );
+        console.log("Verified photo retry in a full room");
+      }
       console.log(
         "Pictures visible after",
         Math.ceil(performance.now() - opened),
@@ -452,9 +486,30 @@ try {
       ...phones.map((p, i) => vote(p, q, steps[i])),
     ]);
     if (j === 0) {
-      await phones[0].reload();
-      await text(phones[0], "Answer received");
-      assert.equal(await phones[0].locator("button.vote-tile").count(), 0);
+      // Round one includes correct, incorrect and unanswered phones. Reload
+      // them together, including the phone using the polling fallback.
+      const reconnect = phones.length === 20 ? [0, 5, 7, 19] : [0];
+      await Promise.all(
+        reconnect.map(async (i) => {
+          const phone = phones[i];
+          await phone.reload();
+          await text(phone, names[i]);
+          if (steps[i] === "-") {
+            await text(phone, q.prompt);
+            assert.equal(
+              await phone.locator("button.vote-tile").count(),
+              q.options.length,
+            );
+          } else {
+            await text(phone, "Answer received");
+            assert.equal(await phone.locator("button.vote-tile").count(), 0);
+          }
+        }),
+      );
+      console.log(
+        reconnect.length,
+        "phones reconnected with their identities and vote states",
+      );
       await shot(phones[0], "phone-locked-in");
     }
     await Promise.all(
