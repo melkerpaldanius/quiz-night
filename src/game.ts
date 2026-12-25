@@ -3,7 +3,6 @@ import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { valid, points, place, isScored } from "./scoring.ts";
-export { valid, points };
 import { readAs } from "./text.ts";
 
 type Player = {
