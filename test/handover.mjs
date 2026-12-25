@@ -181,9 +181,23 @@ try {
   allowed.add(url);
   const host = await tab();
   const guide = await tab();
-  await guide.goto(
-    pathToFileURL(join(dir, "Phone test", "Run the check.html")).href,
-  );
+  const worksheet = join(dir, "Phone test", "Run the check.html");
+  const loopback = process.env.QUIZ_TEST_LOOPBACK === "1";
+  if (loopback) {
+    console.log("Simulated network via localhost, worksheet loaded in memory");
+    await guide.setContent(readFileSync(worksheet, "utf8"));
+    await host.route("**/api/network", async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      const network = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...network, addresses: ["localhost"] },
+      });
+    });
+  } else {
+    await guide.goto(pathToFileURL(worksheet).href);
+  }
   assert.equal(await guide.locator("tbody tr").count(), 15);
   for (const [button, counts] of [
     ["One phone", "1 correct · 0 wrong · 0 skipped"],
@@ -214,6 +228,7 @@ try {
   await click(host, "Connect");
   const check = await qr(host);
   const base = new URL(check).origin;
+  if (loopback) assert.equal(base, "http://localhost:" + new URL(url).port);
   allowed.add(base);
   const phones = await Promise.all(
     names
