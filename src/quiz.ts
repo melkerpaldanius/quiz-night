@@ -195,6 +195,7 @@ const schema = z.object({
         type: z.enum(kinds),
         prompt: z.string().trim().min(1).max(300),
         image,
+        stepPhoto: z.boolean().optional(),
         options: z
           .array(z.object({ text: z.string().trim().max(120), image }))
           .max(4),

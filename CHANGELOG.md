@@ -6,6 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Let a question photo come into focus on the shared screen and phones as time runs down.
 - Turn on high contrast for live questions in a bright room.
 - Choose a local voice to read questions and answer choices aloud on the shared screen.
 - Hide a word on every screen and restore the whole word cloud with **Show all**.

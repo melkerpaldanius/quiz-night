@@ -1894,3 +1894,57 @@ test("read aloud uses only installed host voices, pauses music, respects mute an
   assert.equal(await choice.count(), 0);
   assert.equal(await page.evaluate("spoken.length"), 7);
 });
+
+test("timed photos follow the room clock on a slow phone, including on reconnect", async (t) => {
+  const tv = await setup(t);
+  await tv.setViewportSize({ width: 1280, height: 720 });
+  const phone = await setup(t);
+  const session = await phone.context().newCDPSession(phone);
+  await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const question = {
+    type: "single",
+    prompt: "Who?",
+    seconds: 20,
+    image: "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=",
+    stepPhoto: true,
+    options: [{ text: "A" }, { text: "B" }],
+    correct: [0],
+  };
+  const show = async (page: Page, serverTime: number, patch: object = {}) =>
+    page.evaluate(
+      ({ host, state }) => (window as any).tv("question", state, host),
+      {
+        host: page === tv,
+        state: { question, serverTime, deadline: 21000, ...patch },
+      },
+    );
+  const blur = (page: Page, elapsed: number) =>
+    page.locator(".live-prompt img").evaluate((img, elapsed) => {
+      const [animation] = img.getAnimations();
+      if (animation) {
+        animation.pause();
+        animation.currentTime = elapsed;
+      }
+      return getComputedStyle(img).filter;
+    }, elapsed);
+  await show(tv, 1000);
+  assert.equal(await blur(tv, 0), "blur(12px)");
+  assert.equal(await blur(tv, 10000), "blur(4px)");
+  await show(phone, 11000);
+  assert.equal(await blur(phone, 0), "blur(4px)");
+  assert.equal(await blur(tv, 15000), "none");
+  await phone.emulateMedia({ reducedMotion: "reduce" });
+  await show(phone, 2000);
+  assert.equal(await blur(phone, 0), "blur(12px)");
+  await show(phone, 2000, { untimed: true, deadline: 0 });
+  assert.equal(await blur(phone, 0), "none");
+  await show(tv, 2000, { question: { ...question, stepPhoto: undefined } });
+  assert.equal(await blur(tv, 0), "none");
+  await show(tv, 2000, { phase: "spotlight", results: [] });
+  assert.equal(
+    await tv
+      .locator(".reveal-stage img[alt=Question]")
+      .evaluate((img) => getComputedStyle(img).filter),
+    "none",
+  );
+});

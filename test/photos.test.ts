@@ -66,6 +66,7 @@ test("small GIFs keep moving, cut-outs stay see-through and the rest becomes a J
   };
   const moving = gif(2);
   await choose("Question photo", "gif", moving);
+  await page.getByLabel("Show the photo step by step").check();
   await choose("Answer 1 photo", "png", png(300, 200, 0));
   await choose("Answer 2 photo", "jpeg", Buffer.from(phone, "base64"));
   assert.equal(await page.getByText(/Stands still/).count(), 0);
@@ -75,6 +76,7 @@ test("small GIFs keep moving, cut-outs stay see-through and the rest becomes a J
     (await api("library")).quizzes.find((q: Quiz) => q.id === "a");
   const { questions } = await saved();
   const [{ image, options }] = questions;
+  assert.equal(questions[0].stepPhoto, true);
   assert.equal(image, dataUrl("gif", moving), "byte for byte");
   const [cutout, photo] = options.map((option) => option.image!);
   assert.match(cutout, /^data:image\/(webp|png);/);

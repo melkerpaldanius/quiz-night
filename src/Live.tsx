@@ -27,6 +27,7 @@ import {
 } from "./scoring.ts";
 import "./live.css";
 import { Reader, useReader } from "./Reader.tsx";
+import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
@@ -1143,6 +1144,29 @@ function Lobby({
   );
 }
 
+function QuestionPhoto({ s, q }: { s: State; q: Question }) {
+  if (!q.stepPhoto || s.phase !== "question" || s.untimed)
+    return <Picture src={q.image} alt="Question" />;
+  const total = q.seconds * 1000;
+  const sharpness = photoSharpness(
+    s.deadline - (s.serverTime ?? Date.now()),
+    total,
+  );
+  const duration = total * 0.75;
+  return (
+    <Picture
+      key={s.serverTime}
+      src={q.image}
+      alt="Question"
+      className="focus-photo"
+      style={{
+        animationDuration: duration + "ms",
+        animationDelay: -duration * sharpness + "ms",
+      }}
+    />
+  );
+}
+
 function Round({ session, s, q }: StageProps & { q: Question }) {
   const { host, update, setExpired, expired, busy, online } = session;
   const asking = s.phase === "question";
@@ -1173,7 +1197,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           className="live-prompt"
           data-long={q.prompt.length > 80 || undefined}
         >
-          {q.image && <Picture src={q.image} alt="Question" />}
+          {q.image && <QuestionPhoto s={s} q={q} />}
           <h1>{q.prompt}</h1>
         </div>
       )}

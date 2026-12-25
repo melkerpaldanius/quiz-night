@@ -1052,3 +1052,21 @@ button[data-waiting] {
   display: block;
   width: min(14em, 70vw);
 }
+
+.focus-photo {
+  animation-name: focus-photo;
+  animation-timing-function: linear;
+}
+@keyframes focus-photo {
+  from {
+    filter: blur(12px);
+  }
+  to {
+    filter: blur(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-photo {
+    animation-timing-function: steps(4, end);
+  }
+}

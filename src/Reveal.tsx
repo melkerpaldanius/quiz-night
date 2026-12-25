@@ -298,7 +298,11 @@ export function Reveal({ s, q }: { s: State; q: Question }) {
           </div>
         )}
         {!locked && won && <Sparks />}
-        <Owl mood={mood} />
+        {!locked && q.image && q.stepPhoto ? (
+          <Picture className="sharp-photo" src={q.image} alt="Question" />
+        ) : (
+          <Owl mood={mood} />
+        )}
       </div>
       <div className="stage-copy">{copy}</div>
     </section>
