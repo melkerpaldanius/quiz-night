@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  changeQuestionType,
   copyQuestion,
   duplicateQuiz,
   firstDraftIssue,
@@ -8,6 +9,7 @@ import {
   withTimer,
 } from "../src/draft.ts";
 import { blank, parsePaste, validate } from "../src/quiz.ts";
+import { points } from "../src/scoring.ts";
 import type { Quiz } from "../src/types.ts";
 
 function draft(): Quiz {
@@ -126,4 +128,81 @@ test("open questions do not require a key, while scored questions point to the k
       assert.equal(firstDraftIssue(quiz), undefined, type);
     }
   }
+});
+
+test("choice conversions retain the keyed option, photos and grading without mutating the source", () => {
+  const img = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const types = ["single", "multi", "picture"] as const;
+  for (const type of types) {
+    const original = {
+      ...blank(type),
+      prompt: "Which animal?",
+      seconds: 45,
+      image: img,
+      options: ["Fox", "Owl", "Bear", "Rabbit"].map((text) => ({
+        text,
+        image: img,
+      })),
+      correct: [3],
+    };
+    const before = structuredClone(original);
+    for (const next of types) {
+      const converted = changeQuestionType(original, next);
+      assert.deepEqual(
+        converted,
+        { ...before, type: next },
+        type + " to " + next,
+      );
+      assert.equal(points(converted, [3], 1), 1000);
+      assert.equal(points(converted, [0], 1), 0);
+    }
+    assert.deepEqual(original, before);
+  }
+});
+
+test("multiple or missing selections require a decision when switching to one answer", () => {
+  const source = draft().questions[0];
+  for (const correct of [[0, 2], []]) {
+    for (const next of ["single", "picture"] as const) {
+      const converted = changeQuestionType({ ...source, correct }, next);
+      assert.deepEqual(converted.correct, []);
+      if (next === "single") {
+        const quiz = { ...draft(), questions: [converted] };
+        assert.equal(firstDraftIssue(quiz)?.field, "correct");
+        assert.throws(() => validate(quiz), /correct answers/);
+      }
+    }
+  }
+});
+
+test("ordering positions and ungraded poll choices never become an answer key", () => {
+  const source = draft().questions[0];
+  for (const kind of ["order", "poll", "anonymous"] as const) {
+    const converted = changeQuestionType(source, kind);
+    assert.deepEqual(converted.correct, kind === "order" ? [0, 1, 2] : []);
+    for (const next of ["multi", "single", "picture"] as const)
+      assert.deepEqual(changeQuestionType(converted, next).correct, []);
+  }
+});
+
+test("fresh formats retain their own defaults and never inherit unrelated answer indices", () => {
+  const source = draft().questions[1];
+  for (const kind of [
+    "boolean",
+    "text",
+    "number",
+    "cloud",
+    "rating",
+  ] as const) {
+    const converted = changeQuestionType(source, kind);
+    assert.deepEqual(converted, {
+      ...blank(kind),
+      prompt: source.prompt,
+      seconds: source.seconds,
+    });
+  }
+  assert.deepEqual(
+    changeQuestionType(blank("boolean"), "single"),
+    blank("single"),
+  );
 });
