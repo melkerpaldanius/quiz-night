@@ -53,6 +53,13 @@ type Library = {
   port: number;
   laptop: boolean;
 };
+// LAN clients use plain HTTP, where crypto.randomUUID may be unavailable.
+function operationId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 const search = new URLSearchParams(location.search);
 const pin = search.get("pin");
 const task = search.get("task");
@@ -459,11 +466,13 @@ function Home({ initial }: { initial: Library }) {
   const [edit, editor] = useState<{
     quiz: Quiz;
     version?: string;
+    creationId?: string;
     paste?: boolean;
   }>();
   const revision = useRef(0);
   function create(paste = false) {
     editor({
+      creationId: operationId(),
       quiz: {
         title: "",
         id: "",
@@ -553,6 +562,7 @@ function Home({ initial }: { initial: Library }) {
           const { id, version } = await api("save", {
             quiz,
             version: edit.version,
+            creationId: edit.creationId,
           });
           select(id);
           try {
@@ -810,7 +820,12 @@ function Home({ initial }: { initial: Library }) {
                       </button>
                       <button
                         onClick={() =>
-                          run(() => editor({ quiz: duplicateQuiz(q) }))
+                          run(() =>
+                            editor({
+                              quiz: duplicateQuiz(q),
+                              creationId: operationId(),
+                            }),
+                          )
                         }
                       >
                         <Copy />

@@ -493,3 +493,31 @@ test("changing question type preserves B across save and blocks an ambiguous con
     type: "single",
   });
 });
+
+test("a lost save reply and retry create just one copy without changing the source", async (t) => {
+  const { host } = await fixture(t);
+  const original = await savedQuiz(host);
+  await click(host, "Duplicate quiz");
+  await host.getByLabel("Quiz title").fill("Retry copy");
+  await host.route(
+    "**/api/save",
+    async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
+  await click(host, "Save quiz");
+  await host.getByRole("alert").waitFor();
+  await click(host, "Save quiz");
+  await host.getByRole("heading", { name: "Retry copy" }).waitFor();
+  await host.reload();
+  await host.getByText("My quizzes").waitFor();
+  assert.equal(
+    await host.locator(".pack").filter({ hasText: "Retry copy" }).count(),
+    1,
+  );
+  await host.locator(".pack").filter({ hasText: original.title }).click();
+  assert.deepEqual(await savedQuiz(host), original);
+});

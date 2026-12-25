@@ -50,6 +50,9 @@ export function addresses(
   ];
 }
 
+const validOperationId = (id: unknown): id is string =>
+  typeof id === "string" && /^[a-f0-9]{32}$/.test(id);
+
 const version = (q?: Quiz) =>
   q ? createHash("sha256").update(JSON.stringify(q)).digest("hex") : undefined;
 
@@ -344,10 +347,29 @@ export async function launch(dir: string, port: number) {
       case "delete": {
         try {
           const q = action === "save" ? validate(body.quiz) : undefined;
-          const key = q?.id || id || randomUUID();
+          const creationId = body.creationId;
+          if (
+            creationId !== undefined &&
+            (!validOperationId(creationId) ||
+              !q ||
+              q.id ||
+              body.version !== undefined)
+          )
+            return fail("Invalid quiz creation ID");
+          const key = creationId ?? (q?.id || id || randomUUID());
           if (!/^[a-zA-Z0-9-]{1,100}$/.test(key))
             return fail("Invalid quiz identifier");
-          if (version(store.get(key)) !== body.version)
+          const current = version(store.get(key));
+          // Return a lost acknowledgement only for an identical creation.
+          // An edited copy must still trigger the usual version conflict.
+          if (
+            creationId &&
+            current &&
+            q &&
+            current === version({ ...q, id: key })
+          )
+            return res.json({ id: key, version: current });
+          if (current !== body.version)
             return fail(
               "Quiz changed on another device. Use Copy quiz to keep this draft, then reload and paste it into a new quiz.",
               409,
