@@ -626,6 +626,10 @@ type EditSession = {
   paste?: boolean;
 };
 
+// How to play a quiz this time. Off for every new choice of quiz, because some
+// answers need their place.
+const noChoices = { id: "", mix: false, untimed: false };
+
 function useHome(initial: Library) {
   const library = useLibrary(initial);
   const { l, run, refresh } = library;
@@ -634,6 +638,8 @@ function useHome(initial: Library) {
   const [edit, editor] = useState<EditSession>();
   const [path, share] = useState("");
   const [live, play] = useState("");
+  // Outlives the "Starting" screen, so that a failed start changes nothing.
+  const [choices, choose] = useState(noChoices);
   const q = l.quizzes.find((q) => q.id === id) || l.quizzes[0];
   function nav(page: string) {
     show(page);
@@ -643,7 +649,10 @@ function useHome(initial: Library) {
   return {
     ...library,
     q,
-    select,
+    select(id: string) {
+      select(id);
+      choose(noChoices);
+    },
     screen,
     show,
     edit,
@@ -653,6 +662,8 @@ function useHome(initial: Library) {
     live,
     play,
     nav,
+    choices,
+    choose,
   };
 }
 
@@ -964,9 +975,9 @@ function QuizShelf({
 }
 
 function StartGame({ state }: { state: HomeState }) {
-  const { q, show, resume, play, run } = state;
-  const [mix, setMix] = useState(false);
-  const [untimed, setUntimed] = useState(false);
+  const { q, show, resume, play, run, choose } = state;
+  const { mix, untimed } =
+    state.choices.id === q.id ? state.choices : noChoices;
   async function startGame() {
     show("Starting");
     try {
@@ -978,13 +989,14 @@ function StartGame({ state }: { state: HomeState }) {
         throw Error(result.error);
       }
       play(result.pin);
+      choose(noChoices);
     } finally {
       show("Library");
     }
   }
   const choices = [
-    ["Mix the questions and answers", mix, setMix],
-    ["No time limit", untimed, setUntimed],
+    ["Mix the questions and answers", "mix", mix],
+    ["No time limit", "untimed", untimed],
   ] as const;
   return (
     <>
@@ -992,12 +1004,14 @@ function StartGame({ state }: { state: HomeState }) {
         <Play fill="currentColor" size={20} />
         Start game
       </button>
-      {choices.map(([label, checked, choose]) => (
+      {choices.map(([label, name, checked]) => (
         <label className="start-choice" key={label}>
           <input
             type="checkbox"
             checked={checked}
-            onChange={(e) => choose(e.target.checked)}
+            onChange={(e) =>
+              choose({ id: q.id, mix, untimed, [name]: e.target.checked })
+            }
           />
           {label}
         </label>
@@ -1018,8 +1032,7 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
         <div className="copy">
           <b>{count(q.questions.length, "question")}</b>
           <h2>{q.title}</h2>
-          {/* Off for every new choice of quiz. Some answers need their place. */}
-          <StartGame key={q.id} state={state} />
+          <StartGame state={state} />
         </div>
       </div>
       <div className="controls">

@@ -308,6 +308,20 @@
     font-size: 2.1em;
   }
 }
+/* A host's own phone is too narrow for the owl and the answer side by side. */
+@media (max-width: 560px) {
+  .live-tv .reveal-stage {
+    flex-direction: column;
+    text-align: center;
+  }
+  .live-tv .owl-wrap {
+    width: min(56vw, 29dvh);
+  }
+  .live-tv .stage-copy {
+    justify-items: center;
+    width: 100%;
+  }
+}
 .live-phone .reveal-stage {
   flex-direction: column;
   justify-content: center;

@@ -225,3 +225,22 @@ test("a game needs a player, also when the only one was removed just now", () =>
   game.next();
   assert.equal(game.state().phase, "question");
 });
+
+test("a host who has confirmed the end gets it, also when the game has moved on", () => {
+  const game = party(room([item()]), "Ari");
+  const lobby = { index: 0, phase: "lobby" };
+  game.next();
+  // Someone else's screen may still show the lobby.
+  assert.ok(game.control("end", lobby).error);
+  assert.ok(game.control("end", { ...lobby, confirmed: "yes" }).error);
+  assert.equal(
+    game.control("end", { ...lobby, confirmed: true }, game.phones[0] as any)
+      .error,
+    "Host only",
+  );
+  assert.equal(
+    game.control("end", { ...lobby, confirmed: true }).error,
+    undefined,
+  );
+  assert.equal(game.phones[0].screen.events.at(-1)![0], "closed");
+});

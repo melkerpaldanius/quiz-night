@@ -1998,3 +1998,159 @@ test("approving an answer does not play the meme again", async (t) => {
   await p.locator(".live-cloud [aria-pressed=true]").waitFor();
   assert.equal(await p.locator(".meme[data-same]").count(), 1);
 });
+
+// Shows a screen and gives the page a way to press where the mouse already is,
+// as the second half of a double-click does.
+async function hostScreen(t: import("node:test").TestContext) {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const show = (phase: string, patch: object = {}, host = true) =>
+    p.evaluate(
+      ([phase, patch, host]) => (window as any).tv(phase, patch, host),
+      [phase, patch, host] as const,
+    );
+  const sent = () =>
+    p.evaluate(() =>
+      (window as any).calls
+        .map((c: any) => c.event)
+        .filter((event: string) => event !== "resume"),
+    );
+  return { p, show, sent };
+}
+
+test("the second half of a double-click does not reach the next screen", async (t) => {
+  const { p, show, sent } = await hostScreen(t);
+  const results = { results: [], participants: 8 };
+  const press = async (name: string) => {
+    const box = (await p.getByRole("button", { name }).boundingBox())!;
+    await p.mouse.click(box.x + 40, box.y + box.height / 2);
+  };
+  await show("results", results);
+  await p.getByRole("button", { name: "Next question" }).click();
+  assert.deepEqual(await sent(), ["next"]);
+  await show("question", { index: 1 });
+  await press("Reveal answers");
+  assert.deepEqual(await sent(), ["next"], "the question was closed at once");
+  await p.getByRole("button", { name: "Reveal answers" }).click();
+  assert.deepEqual(await sent(), ["next", "next"]);
+  await show("results", { ...results, index: 1 });
+  await p.getByRole("button", { name: "Show podium" }).click();
+  await show("finished");
+  await press("Finish");
+  assert.deepEqual(await sent(), ["next", "next", "next"], "no podium left");
+  await p.getByRole("button", { name: "Finish" }).click();
+  assert.equal((await sent()).at(-1), "end");
+});
+
+test("a double-click on a typed answer approves it once", async (t) => {
+  const { p, show, sent } = await hostScreen(t);
+  const round = typedRound(["Bethoven"]);
+  await show("results", round);
+  const chip = p.locator(".live-cloud button");
+  await chip.click();
+  round.results[0].points = 1000;
+  await show("results", { ...round, approved: ["bethoven"] });
+  const box = (await chip.boundingBox())!;
+  await p.mouse.click(box.x + 40, box.y + box.height / 2);
+  assert.deepEqual(await sent(), ["approve"]);
+  await chip.click();
+  assert.deepEqual(await sent(), ["approve", "approve"]);
+});
+
+test("an update of the same screen leaves everyone where they were", async (t) => {
+  const { p, show } = await hostScreen(t);
+  await p.setViewportSize({ width: 375, height: 500 });
+  const round = typedRound(["Bethoven", "Beethoven", "Mozart"]);
+  for (const host of [false, true]) {
+    const me = host ? {} : { me: { name: "Player 0", score: 0 } };
+    await show("results", { ...round, ...me }, host);
+    await p.evaluate(() => scrollTo(0, 150));
+    await show("results", { ...round, ...me, approved: ["mozart"] }, host);
+    assert.equal(await p.evaluate("scrollY"), 150);
+    // Only another screen starts at the top.
+    await show("question", { ...me, index: 1 }, host);
+    assert.equal(await p.evaluate("scrollY"), 0);
+  }
+});
+
+test("a phone follows its player to another page of the standings", async (t) => {
+  const { p, show } = await hostScreen(t);
+  const names = Array.from({ length: 15 }, (_, i) => "Player " + i);
+  const order = (list: string[]) =>
+    list.map((name, i) => ({ name, score: 1500 - 100 * i }));
+  const last = { name: "Player 14", score: 100 };
+  const results = { results: [], participants: 15 };
+  await show("results", { ...results, ranks: order(names), me: last }, false);
+  const mine = p.locator(".live-board .mine");
+  await mine.waitFor();
+  await p.getByText("11–15 of 15").waitFor();
+  const first = order([names[14], ...names.slice(0, 14)]);
+  await show("results", { ...results, ranks: first, me: first[0] }, false);
+  await p.getByText("1–10 of 15").waitFor();
+  await mine.waitFor();
+  // Whoever looks at another page stays there while the rest move.
+  await p.getByRole("button", { name: "Next standings" }).click();
+  await show("results", { ...results, ranks: first, me: first[0] }, false);
+  await p.getByText("11–15 of 15").waitFor();
+});
+
+test("the choice to end holds a game that moves on by itself", async (t) => {
+  const { p, show, sent } = await hostScreen(t);
+  const results = {
+    results: [],
+    participants: 8,
+    auto: 5,
+    deadline: Date.now() + 5_000,
+  };
+  const press = (name: string) =>
+    p.getByRole("button", { name, exact: true }).click();
+  const paused = async () =>
+    ((await p.evaluate("window.calls.at(-1)")) as any).params.paused;
+  await show("results", results);
+  await press("End game");
+  assert.deepEqual([(await sent()).at(-1), await paused()], ["pause", true]);
+  await press("Keep playing");
+  assert.deepEqual([(await sent()).at(-1), await paused()], ["pause", false]);
+  await press("End game");
+  await p.keyboard.press("Escape");
+  await p.locator("dialog:not([open])").waitFor({ state: "attached" });
+  assert.equal(await paused(), false);
+  await press("End game");
+  await p.locator("dialog").getByText("Show podium").click();
+  assert.equal((await sent()).at(-1), "podium");
+  // One that is paused already, or waits for a button, is left alone.
+  const before = (await sent()).length;
+  for (const patch of [{ paused: true, deadline: 0 }, { auto: undefined }]) {
+    await show("results", { ...results, ...patch });
+    await press("End game");
+    await press("Keep playing");
+  }
+  assert.equal((await sent()).length, before);
+});
+
+test("Start quiz stays in view for every room, title and window", async (t) => {
+  const { p, show } = await hostScreen(t);
+  const titles = ["Friday", "Friday night trivia for everyone at the office"];
+  const start = p.getByRole("button", { name: "Start quiz" });
+  for (const [width, height] of [
+    [1920, 1080],
+    [1280, 720],
+    [800, 600],
+  ]) {
+    await p.setViewportSize({ width, height });
+    for (const size of [1, 8, 25, 100])
+      for (const title of titles) {
+        const ranks = Array.from({ length: size }, (_, i) => ({
+          name: "Player number " + i,
+          score: 0,
+        }));
+        const rules = { secret: true, untimed: true };
+        await show("lobby", { title, ranks, ...rules });
+        const { y, height: tall } = (await start.boundingBox())!;
+        const at = `${size} players on ${width}x${height}`;
+        assert.ok(y + tall <= height, at);
+        const ticket = (await p.locator(".live-ticket").boundingBox())!;
+        assert.ok(ticket.y + ticket.height <= height, "the PIN with " + at);
+      }
+  }
+});

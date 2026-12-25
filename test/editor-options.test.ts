@@ -231,3 +231,58 @@ test("questions that do not fit are refused together, and the draft stays", asyn
   await page.getByText("A quiz can have up to 100 questions.").waitFor();
   assert.equal((await save("Draft")).questions.length, 99);
 });
+
+test("the hint for a golden contest promises what it gives", async (t) => {
+  const { open } = await evening(t, browser, draft());
+  const page = await open();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Edit quiz");
+  const type = page.getByLabel("Question type");
+  await type.selectOption("popular");
+  await page.getByText("the most votes earns 1,000 points").waitFor();
+  await page.getByLabel("Golden question").check();
+  await page.getByText("the most votes earns 2,000 points").waitFor();
+  await type.selectOption("number");
+  await page.getByLabel("Who earns points").selectOption("Closest wins");
+  await page.getByText("Whoever is nearest earns 2,000 points").waitFor();
+});
+
+test("the arrow keys can pass every type without wiping the answers", async (t) => {
+  const { open } = await evening(t, browser, draft());
+  const page = await open();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Edit quiz");
+  const type = page.getByLabel("Question type");
+  const answer = page.getByLabel("Answer 1", { exact: true });
+  for (const kind of ["multi", "boolean", "picture", "text", "single"])
+    await type.selectOption(kind);
+  assert.equal(await answer.inputValue(), "This");
+  // A copy is another question, and has no past of its own.
+  await click(page, "Duplicate question");
+  await type.selectOption("text");
+  await click(page, "Duplicate question");
+  await type.selectOption("single");
+  assert.equal(await answer.inputValue(), "");
+});
+
+test("a reload asks first when it would lose a draft", async (t) => {
+  const { open } = await evening(t, browser, draft());
+  const page = await open();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Edit quiz");
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.getByLabel("Quiz title").fill("Work of an hour");
+  await page.reload();
+  await page.getByRole("heading", { name: "My quizzes" }).waitFor();
+  assert.deepEqual(asked, ["beforeunload"]);
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Edit quiz");
+  await page.getByLabel("Quiz title").click();
+  await page.reload();
+  await page.getByRole("heading", { name: "My quizzes" }).waitFor();
+  assert.deepEqual(asked, ["beforeunload"], "nothing to lose");
+});
