@@ -329,7 +329,6 @@ fn photos() -> impl Gen<Value = String> {
 /// guide.md: Export and import include the pictures. A picture that was
 /// accepted must come back unchanged, or the next save looks like a conflict.
 #[ephyra::test(gen = photos(), tests = 400)]
-#[ignore = "known bug, see test/photo-storage.test.ts"]
 fn an_accepted_picture_can_be_saved_twice(data: String) {
     let data = match data.len() % 4 {
         1 => format!("{data}AA="),
