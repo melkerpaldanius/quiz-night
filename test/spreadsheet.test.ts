@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parsePaste, validate } from "../src/quiz.ts";
+
+const rows = (...lines: string[][]) =>
+  lines.map((cells) => cells.join("\t")).join("\r\n");
+const short = (source: string) =>
+  parsePaste(source).map(({ type, prompt, options, correct }) => [
+    type,
+    prompt,
+    options.map(({ text }) => text),
+    correct,
+  ]);
+
+test("rows from a spreadsheet become questions with two to four answers", () => {
+  const source = rows(
+    ["Capital of France?", "* Paris", "London", "", ""],
+    ["Which are even?", "*2", "3", "* 4", "5"],
+    ["Is water wet?", "No", "*Yes"],
+  );
+  const expected = [
+    ["single", "Capital of France?", ["Paris", "London"], [0]],
+    ["multi", "Which are even?", ["2", "3", "4", "5"], [0, 2]],
+    ["single", "Is water wet?", ["No", "Yes"], [1]],
+  ];
+  assert.deepEqual(short(source), expected);
+  assert.deepEqual(short(source.replaceAll("\r\n", "\n") + "\n"), expected);
+  const quiz = { id: "a", title: "A", theme: "#005050", music: false };
+  assert.ok(validate({ ...quiz, questions: parsePaste(source) }));
+});
+
+test("quoted cells keep their quotes and lose their line breaks", () => {
+  const source = rows(
+    ['"Who said\r\n""To be, or not to be""?"', '"* Ham\nlet"', "Macbeth"],
+    ['"Fish" is what?', "*Food", '"A ""band"""'],
+  );
+  assert.deepEqual(short(source), [
+    ["single", 'Who said "To be, or not to be"?', ["Ham let", "Macbeth"], [0]],
+    ["single", '"Fish" is what?', ["Food", 'A "band"'], [0]],
+  ]);
+});
+
+test("empty rows are skipped and still count, so the number matches the spreadsheet", () => {
+  const good = ["Capital of France?", "*Paris", "London"];
+  assert.equal(parsePaste(rows(good, ["", "", ""], good, [""])).length, 2);
+  assert.throws(
+    () => parsePaste(rows(good, ["", ""], ["Why?", "*A"])),
+    /Row 3/,
+  );
+});
+
+test("a faulty row says its number and what is wrong", () => {
+  const good = ["Capital of France?", "*Paris", "London"];
+  for (const [row, problem] of [
+    [["Why?", "*A"], /two to four answers/],
+    [["Why?"], /two to four answers/],
+    [["Why?", "*A", "B", "C", "D", "E"], /two to four answers/],
+    [["Why?", "A", "B"], /\* before each correct answer/],
+    [["", "*A", "B"], /question in the first cell/],
+    [["Why?", "*A", "", "B"], /empty cell/],
+    [["Why?", "*", "B"], /empty cell/],
+    [["Q".repeat(301), "*A", "B"], /too long/],
+    [["Why?", "*" + "A".repeat(121), "B"], /too long/],
+  ] as [string[], RegExp][]) {
+    assert.throws(() => parsePaste(rows(good, row)), problem, row.join("|"));
+    assert.throws(() => parsePaste(rows(good, row)), /^Error: Row 2 /);
+  }
+  const limit = ["Q".repeat(300), "*" + "A".repeat(120), "B"];
+  assert.equal(parsePaste(rows(limit)).length, 1);
+});
+
+test("the text format is unchanged, also with tabs or quotes inside a line", () => {
+  for (const source of [
+    "Capital of France?\n* Paris\nLondon",
+    "Capital of France?\n\t* Paris\n\tLondon",
+    "\tCapital of France?\n* Paris\nLondon\t",
+  ])
+    assert.deepEqual(short(source), [
+      ["single", "Capital of France?", ["Paris", "London"], [0]],
+    ]);
+  assert.deepEqual(short('"Fish" is what?\n* Food\n"A\tband"'), [
+    ["single", '"Fish" is what?', ["Food", '"A\tband"'], [0]],
+  ]);
+  assert.throws(() => parsePaste("Why?\nA\nB"), /^Error: Question 1 needs/);
+});

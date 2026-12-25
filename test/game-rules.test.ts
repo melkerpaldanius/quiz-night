@@ -595,7 +595,8 @@ test("the owl announces a golden question before it can be read or answered", as
   const { phase, question, deadline, serverTime } = game.state();
   assert.equal(phase, "question");
   assert.equal(question!.golden, true);
-  assert.equal(deadline - serverTime!, 20_000);
+  // Read a moment apart, but nowhere near the time of the announcement.
+  assert.ok(Math.abs(deadline - serverTime! - 20_000) < 15);
   assert.equal(ari.send("vote", { index: 0, answer: [0] }).myCorrect, true);
   assert.equal(game.control("end").error, undefined);
 });

@@ -461,7 +461,8 @@ function PastePanel({
     <div className="qe-panel">
       <p>
         One question per block. Add 2–4 answers, mark correct ones with * and
-        leave a blank line between questions. You can also paste an entire Quiz
+        leave a blank line between questions. You can also paste rows from a
+        spreadsheet, with the question in the first column, or an entire Quiz
         Night JSON export.
       </p>
       <textarea

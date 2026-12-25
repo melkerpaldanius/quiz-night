@@ -449,6 +449,22 @@ test("AI rejects malformed, ambiguous or multiline choices", async () => {
   }
 });
 
+test("a tab in a generated question does not turn it into a spreadsheet row", async () => {
+  const { generate } = await import("../src/server.ts");
+  const { parsePaste } = await import("../src/quiz.ts");
+  const questions = [{ prompt: "Which\tone?", options: ["This\tone", "That"] }];
+  const text = await generate("test", async (url) =>
+    Response.json(
+      url.endsWith("tags")
+        ? { models: [{ name: "local" }] }
+        : { response: JSON.stringify({ questions }) },
+    ),
+  );
+  const [question] = parsePaste(text);
+  assert.equal(question.prompt, "Which one?");
+  assert.deepEqual(question.options, [{ text: "This one" }, { text: "That" }]);
+});
+
 test("the player app is served precompressed with a working uncompressed fallback", async (t) => {
   const app = await fixture(t);
   const raw = await fetch(app.url + "/app.js", {
