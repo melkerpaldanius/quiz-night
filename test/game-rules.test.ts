@@ -524,3 +524,89 @@ test("with the same points for everyone, time decides nothing and is not kept", 
     t.mock.restoreAll();
   }
 });
+
+const golden = (q: Question): Question => ({ ...q, golden: true });
+
+test("golden rounds count twice in the reveal, the standings and the report", async () => {
+  const questions = [item(), item(), item(2, "popular", []), steps()].map(
+    (q, i) => (i ? golden(q) : q),
+  );
+  const game = party(
+    room(questions, { quiz: { samePoints: true } }),
+    "Ari",
+    "Bo",
+    "Cleo",
+  );
+  const gains: number[][] = [];
+  let before = [0, 0, 0];
+  for (const answers of [
+    [[0], [0], [1]],
+    [[0], [1], undefined],
+    [[1], [1], [0]],
+    ["1", "1700", "2"],
+  ]) {
+    await game.play(...answers);
+    const scores = game.phones.map((p) => p.screen.state!.me!.score);
+    gains.push(scores.map((score, i) => score - before[i]));
+    before = scores;
+    const results = game.state().results!;
+    for (const [i, { name }] of game.phones.entries())
+      assert.equal(
+        results.find((r) => r.name === name)?.points ?? 0,
+        gains.at(-1)![i],
+      );
+  }
+  assert.deepEqual(gains, [
+    [1000, 1000, 0],
+    [2000, 0, 0],
+    [2000, 2000, 0],
+    [0, 2000, 0],
+  ]);
+  game.next();
+  const [report] = game.reports;
+  assert.deepEqual(
+    report.ranks.map(({ score }) => score),
+    [5000, 5000, 0],
+  );
+});
+
+test("the owl announces a golden question before it can be read or answered", async () => {
+  const timings = { goldenMs: 30, lockedMs: 0, spotlightMs: 0 };
+  const photos = { present: (q: Question) => q, clear() {} };
+  const pictures = { ...golden(item()), prompt: "The secret prompt" };
+  const game = party(room([pictures], { timings, photos }), "Ari");
+  const [ari] = game.phones;
+  game.next();
+  assert.equal(game.state().phase, "loading");
+  game.next();
+  // Pictures come first, so that the timer starts right after the announcement.
+  for (const { screen } of [game.host, ari]) {
+    assert.equal(screen.state!.phase, "golden");
+    assert.equal(screen.state!.question, undefined);
+  }
+  const heard = JSON.stringify([game.host.screen.log, ari.screen.log]);
+  assert.doesNotMatch(heard, /secret prompt/);
+  assert.match(game.control("next").error!, /Wait/);
+  assert.ok(ari.send("vote", { index: 0, answer: [0] }).error);
+  const again = game.device();
+  again.send("join", { pin: game.pin, token: ari.token });
+  assert.equal(again.screen.state!.phase, "golden");
+  while (game.state().phase === "golden") await delay(1);
+  const { phase, question, deadline, serverTime } = game.state();
+  assert.equal(phase, "question");
+  assert.equal(question!.golden, true);
+  assert.equal(deadline - serverTime!, 20_000);
+  assert.equal(ari.send("vote", { index: 0, answer: [0] }).myCorrect, true);
+  assert.equal(game.control("end").error, undefined);
+});
+
+test("ending during the announcement stops the game for good", async () => {
+  const timings = { goldenMs: 5, lockedMs: 0, spotlightMs: 0 };
+  const game = party(room([golden(item())], { timings }), "Ari");
+  game.next();
+  assert.equal(game.state().phase, "golden");
+  assert.equal(game.control("end").error, undefined);
+  const { length } = game.host.screen.events;
+  await delay(20);
+  assert.equal(game.host.screen.events.length, length);
+});

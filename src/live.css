@@ -365,6 +365,13 @@ button:disabled {
   font-weight: 700;
   text-align: center;
 }
+.vote-rule[data-golden] {
+  background: linear-gradient(120deg, #ffcc48, #ffed94 55%, var(--yellow));
+  box-shadow: 0 0 0 2px #b9791f;
+}
+.study .vote-rule {
+  width: fit-content;
+}
 .vote-rule span {
   display: inline-block;
 }

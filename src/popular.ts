@@ -17,6 +17,10 @@ export function favorites(results: Pick<Result, "answer">[]): number[] {
 }
 
 // Speed does not count, so every vote for a winner earns the same.
-export function popularScore(winners: number[], answer: Answer) {
-  return winners.includes(Number(answer[0])) ? popularPoints : 0;
+export function popularScore(
+  winners: number[],
+  answer: Answer,
+  reward = popularPoints,
+) {
+  return winners.includes(Number(answer[0])) ? reward : 0;
 }

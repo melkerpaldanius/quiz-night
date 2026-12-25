@@ -27,6 +27,8 @@ export type Question = {
   accept?: string[];
   // A number where the nearest guess wins, instead of only the exact one.
   closest?: boolean;
+  // Worth twice as much, and announced as such.
+  golden?: boolean;
   seconds: number;
   meme?: Meme;
 };
@@ -67,6 +69,7 @@ export type State = {
   phase:
     | "lobby"
     | "loading"
+    | "golden"
     | "question"
     | "locked"
     | "spotlight"

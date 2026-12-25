@@ -2,7 +2,7 @@ import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
 import { blank, hasChoiceKey } from "./quiz.ts";
 import { isEmptyMeme } from "./meme.ts";
-import { hasKey, valid } from "./scoring.ts";
+import { awardsPoints, hasKey, valid } from "./scoring.ts";
 
 export function duplicateQuiz(source: Quiz): Quiz {
   // The title input counts UTF-16 code units. Drop a partial surrogate pair.
@@ -31,8 +31,9 @@ export function changeQuestionType(q: Question, next: Kind): Question {
     }
   }
   // These only make sense for the typed answer that they were chosen for.
-  const { accept: _, closest: __, ...kept } = q;
-  return { ...kept, ...init, prompt: q.prompt, seconds: q.seconds };
+  const { accept: _, closest: __, golden, ...kept } = q;
+  const changed = { ...kept, ...init, prompt: q.prompt, seconds: q.seconds };
+  return golden && awardsPoints(changed) ? { ...changed, golden } : changed;
 }
 
 export function copyQuestion(questions: Question[], index: number) {

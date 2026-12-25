@@ -11,6 +11,7 @@ import {
 import { maxSpellings } from "./answers.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
+import { awardsPoints } from "./scoring.ts";
 import { popularReward } from "./verdicts.ts";
 import {
   type DraftIssue,
@@ -535,8 +536,13 @@ function QuestionList({
 }
 
 function QuestionSettings({ state }: { state: Draft }) {
-  const { q, index, questions, update } = state;
+  const { q, index, questions, edit, update } = state;
   const { type } = q;
+  // Replace the question. An update would bring back what the change removed.
+  function changeType(next: Kind) {
+    const changed = changeQuestionType(q, next);
+    edit({ questions: questions.map((q, i) => (i === index ? changed : q)) });
+  }
   return (
     <div className="row">
       <strong>
@@ -545,7 +551,7 @@ function QuestionSettings({ state }: { state: Draft }) {
       <select
         aria-label="Question type"
         value={type}
-        onChange={(e) => update(changeQuestionType(q, e.target.value as Kind))}
+        onChange={(e) => changeType(e.target.value as Kind)}
       >
         {kinds.map((kind) => (
           <option key={kind} value={kind}>
@@ -554,6 +560,16 @@ function QuestionSettings({ state }: { state: Draft }) {
         ))}
       </select>
       <Timer state={state} />
+      {awardsPoints(q) && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!q.golden}
+            onChange={(e) => update({ golden: e.target.checked || undefined })}
+          />
+          Golden question
+        </label>
+      )}
     </div>
   );
 }

@@ -304,6 +304,26 @@ export function Reveal({ s, q }: { s: State; q: Question }) {
   );
 }
 
+// Before the question, so that everyone knows what is at stake.
+export function GoldenAnnouncement({ s }: { s: State }) {
+  return (
+    <section role="status" className="reveal-stage golden-stage mood-happy">
+      <div className="owl-wrap">
+        <div className="stage-halo" />
+        <Sparks />
+        <Owl mood="happy" />
+      </div>
+      <div className="stage-copy">
+        <p className="show-kicker">Golden question</p>
+        <h1>Worth twice as much!</h1>
+        <p>
+          Question {s.index + 1} of {s.total}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function Receipt({ s, q }: { s: State; q: Question }) {
   const verdict = isScored(q) ? s.myCorrect : undefined;
   const Icon = verdict === undefined ? LockKeyhole : verdict ? Check : X;

@@ -1748,3 +1748,36 @@ test("closest wins tells its rule, keeps the verdict back and names the winner",
   assert.match(mine, /Your pick · 1700/);
   assert.match(await show("results", { me: bo }), /Not closest · 0 points/);
 });
+
+test("the golden announcement fits both screens, holds no controls and respects reduced motion", async (t) => {
+  const p = await setup(t);
+  for (const [width, height] of [
+    [1280, 720],
+    [320, 568],
+    [640, 360],
+  ]) {
+    const host = width === 1280;
+    await p.setViewportSize({ width, height });
+    await p.emulateMedia({ reducedMotion: host ? "reduce" : "no-preference" });
+    const me = host ? undefined : { name: "Mimi", score: 100 };
+    await p.evaluate(
+      ({ me, host }) =>
+        (window as any).tv("golden", { me, question: undefined }, host),
+      { me, host },
+    );
+    const text = await p.locator("main").innerText();
+    assert.match(text, /Golden question/i);
+    assert.match(text, /Worth twice as much/);
+    assert.match(text, /Question 1 of 2/);
+    assert.equal(await p.locator("footer").count(), 0);
+    const moving = await p
+      .locator(".golden-stage")
+      .evaluate((el) => el.getAnimations({ subtree: true }).length);
+    assert.equal(moving > 0, !host);
+    const { scrollWidth, scrollHeight } = await p.evaluate(() => {
+      const { scrollWidth, scrollHeight } = document.body;
+      return { scrollWidth, scrollHeight };
+    });
+    assert.ok(scrollWidth <= width && scrollHeight <= height + 1, text);
+  }
+});

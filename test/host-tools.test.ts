@@ -166,3 +166,36 @@ test("practice mixes an ordering question, and flashcards show the right order",
   await click(page, "Show answer");
   await page.getByText("One → Two → Three → Four").waitFor();
 });
+
+test("a golden question with a photo is announced, then asked with its pictures", async (t) => {
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const quiz = draft({ questions: [question({ golden: true, image })] });
+  const { host, player, open } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Ari");
+  await page.getByText("1 joined").waitFor();
+  await click(page, "Start quiz");
+  const screens = [page, phone];
+  await Promise.all(
+    screens.map((p) => p.getByText("Worth twice as much!").waitFor()),
+  );
+  await phone.locator("button.vote-tile").first().waitFor();
+  for (const p of screens) {
+    await p.getByText("Golden question").waitFor();
+    // The announcement must not lose the picture that was loaded before it.
+    const src = await p.getByAltText("Question").getAttribute("src");
+    assert.match(src!, /^data:image\/gif/);
+  }
+  await phone.locator("button.vote-tile").first().click();
+  await click(page, "Reveal answers");
+  await phone.locator(".live-results").waitFor();
+  const outcome = await phone.locator(".live-summary strong").innerText();
+  const points = Number(outcome.match(/\+(\d+) points/)![1]);
+  assert.ok(points > 1500 && points <= 2000, outcome);
+  const alone = await open();
+  await alone.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(alone, "Practice");
+  await alone.getByText("Worth twice as much").waitFor();
+  await alone.locator(".vote-tile").first().click();
+  await alone.getByText("+2000 pts").waitFor();
+});
