@@ -33,13 +33,8 @@ import { standingsCsv } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
-import {
-  breakdown,
-  isScored,
-  place,
-  fastestMs,
-  formatTime,
-} from "./scoring.ts";
+import { place } from "./scoring.ts";
+import { describeRound } from "./report.ts";
 import { answerText } from "./answers.ts";
 import type { Answer, Question, Quiz, Report } from "./types.ts";
 import { Mark, Nightscape } from "./Owl.tsx";
@@ -95,7 +90,7 @@ async function api(action: string, body: object = {}) {
   if (!res.ok) throw Error(data.error);
   return data;
 }
-function Network({ path }: { path: string }) {
+function useNetwork(path: string) {
   const [network, setNetwork] = useState<Pick<Library, "addresses" | "port">>();
   const [preferred, choose] = useState<string>(
     () => localStorage.address || "",
@@ -144,6 +139,21 @@ function Network({ path }: { path: string }) {
       current = false;
     };
   }, [url]);
+  return {
+    network,
+    error,
+    qrImage: code?.url === url ? code.src : undefined,
+    address,
+    choose,
+    link: path.startsWith("/?pin") ? base : url,
+    refreshAddresses,
+  };
+}
+
+function Network({ path }: { path: string }) {
+  const { network, error, qrImage, address, choose, link, refreshAddresses } =
+    useNetwork(path);
+  const addresses = network?.addresses ?? [];
   return (
     <div className="network">
       {error ? (
@@ -154,8 +164,8 @@ function Network({ path }: { path: string }) {
         <p>No LAN address found. Connect to Wi-Fi and refresh.</p>
       ) : (
         <>
-          {code?.url === url && <img src={code.src} alt="Scan QR code" />}
-          <div>{path.startsWith("/?pin") ? base : url}</div>
+          {qrImage && <img src={qrImage} alt="Scan QR code" />}
+          <div>{link}</div>
           {addresses.length > 1 && (
             <select
               aria-label="Network address"
@@ -218,55 +228,53 @@ function ReportDetails({ id }: { id: string }) {
   if (!report) return <p>Loading rounds…</p>;
   return (
     <>
-      {report.rounds.map(({ question: q, results, participants }, j) => {
-        const scored = isScored(q);
-        const fastest = scored ? fastestMs(results) : undefined;
-        const stats = breakdown(q, results, participants ?? results.length);
-        return (
-          <details key={j}>
-            <summary>
-              {j + 1}. {q.prompt}
-              <span className="stats">
-                {count(results.length, "vote")}
-                {scored && ` · ${stats.correct} correct · ${stats.wrong} wrong`}
-                {participants !== undefined && ` · ${stats.skipped} skipped`}
-              </span>
-            </summary>
-            {q.image && <img className="sample" src={q.image} alt="Question" />}
-            {q.options.map(
-              (o, k) =>
-                o.image && (
-                  <figure key={k}>
-                    <img className="sample" src={o.image} alt={o.text} />
-                    <figcaption>Picture {"ABCD"[k]}</figcaption>
-                  </figure>
-                ),
-            )}
-            {scored && <p>Answer · {answerText(q, q.correct)}</p>}
-            {results.map((v, k) => (
-              <div key={k} className="round-response">
-                {q.type === "anonymous" ? "Anonymous" : (v.name ?? "Anonymous")}{" "}
-                · {answerText(q, v.answer)}
-                {scored && ` · ${v.points} pts`}
-                {scored &&
-                  v.elapsedMs !== undefined &&
-                  ` · ${formatTime(v.elapsedMs)}`}
-                {fastest !== undefined &&
-                  v.points > 0 &&
-                  v.elapsedMs === fastest && (
-                    <strong className="fastest-correct">
-                      {" "}
-                      Fastest correct
-                    </strong>
-                  )}
-              </div>
-            ))}
-          </details>
-        );
-      })}
+      {report.rounds.map((round, index) => (
+        <ReportRound key={index} round={round} number={index + 1} />
+      ))}
     </>
   );
 }
+
+function ReportRound({
+  round,
+  number,
+}: {
+  round: Report["rounds"][number];
+  number: number;
+}) {
+  const { question } = round;
+  const { summary, answer, responses } = describeRound(round);
+  return (
+    <details>
+      <summary>
+        {number}. {question.prompt}
+        <span className="stats">{summary}</span>
+      </summary>
+      {question.image && (
+        <img className="sample" src={question.image} alt="Question" />
+      )}
+      {question.options.map(
+        (option, index) =>
+          option.image && (
+            <figure key={index}>
+              <img className="sample" src={option.image} alt={option.text} />
+              <figcaption>Picture {"ABCD"[index]}</figcaption>
+            </figure>
+          ),
+      )}
+      {answer !== undefined && <p>Answer · {answer}</p>}
+      {responses.map(({ text, fastest }, index) => (
+        <div key={index} className="round-response">
+          {text}
+          {fastest && (
+            <strong className="fastest-correct"> Fastest correct</strong>
+          )}
+        </div>
+      ))}
+    </details>
+  );
+}
+
 function Reports({ reports }: { reports: Library["reports"] }) {
   const [expanded, setExpanded] = useState<string | null>();
   const open = expanded === undefined ? reports[0]?.id : expanded;
@@ -364,15 +372,7 @@ function StudyAnswer({
   );
 }
 
-function Study({
-  quiz,
-  mode,
-  exit,
-}: {
-  quiz: Quiz;
-  mode: string;
-  exit: () => void;
-}) {
+function useStudy(quiz: Quiz, mode: string) {
   const [answers, set] = useState<Answer[]>([]);
   const [attemptId] = useState(operationId);
   const [name, rename] = useState("");
@@ -400,6 +400,116 @@ function Study({
       wait(false);
     }
   }
+  return {
+    q,
+    answered,
+    assigned,
+    cards,
+    name,
+    rename,
+    index,
+    total: quiz.questions.length,
+    answer: answers[index],
+    record: (a: Answer) => set([...answers, a]),
+    busy,
+    advance,
+    earned,
+    streak,
+    score,
+    error,
+  };
+}
+
+type StudySession = ReturnType<typeof useStudy>;
+
+function StudyFeedback({ session }: { session: StudySession }) {
+  const {
+    q,
+    answer,
+    assigned,
+    cards,
+    earned,
+    streak,
+    busy,
+    name,
+    advance,
+    index,
+    total,
+  } = session;
+  return (
+    <>
+      {assigned ? (
+        <p>Answer saved for submission · {answerText(q, answer)}</p>
+      ) : (
+        <StudyAnswer
+          question={q}
+          answer={answer}
+          cards={cards}
+          earned={earned}
+          streak={streak}
+        />
+      )}
+      <button disabled={busy || (assigned && !name.trim())} onClick={advance}>
+        {index + 1 < total ? "Next" : assigned ? "Submit assignment" : "Finish"}
+      </button>
+      {assigned && !name.trim() && <p>Enter your name to continue.</p>}
+    </>
+  );
+}
+
+function StudyRound({ session }: { session: StudySession }) {
+  const {
+    q,
+    index,
+    total,
+    assigned,
+    name,
+    rename,
+    answered,
+    cards,
+    record,
+    error,
+  } = session;
+  return (
+    <>
+      <p>
+        {index + 1} / {total}
+      </p>
+      {assigned && (
+        <input
+          placeholder="Your name"
+          aria-label="Your name"
+          maxLength={30}
+          value={name}
+          onChange={(e) => rename(e.target.value)}
+        />
+      )}
+      <h1>{q.prompt}</h1>
+      {q.image && <img className="sample" src={q.image} />}
+      {!answered &&
+        (cards ? (
+          <button onClick={() => record([])}>Show answer</button>
+        ) : (
+          <Vote key={index} question={q} onVote={record} />
+        ))}
+
+      {answered && <StudyFeedback session={session} />}
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
+function Study({
+  quiz,
+  mode,
+  exit,
+}: {
+  quiz: Quiz;
+  mode: string;
+  exit: () => void;
+}) {
+  const session = useStudy(quiz, mode);
+  const { assigned, cards, score } = session;
   return (
     <main className="study">
       {!assigned && (
@@ -417,101 +527,18 @@ function Study({
             {!cards && <h2>{score} points</h2>}
           </>
         ) : (
-          <>
-            <p>
-              {index + 1} / {quiz.questions.length}
-            </p>
-            {assigned && (
-              <input
-                placeholder="Your name"
-                aria-label="Your name"
-                maxLength={30}
-                value={name}
-                onChange={(e) => rename(e.target.value)}
-              />
-            )}
-            <h1>{q.prompt}</h1>
-            {q.image && <img className="sample" src={q.image} />}
-            {!answered &&
-              (cards ? (
-                <button onClick={() => set([...answers, []])}>
-                  Show answer
-                </button>
-              ) : (
-                <Vote
-                  key={index}
-                  question={q}
-                  onVote={(a) => set([...answers, a])}
-                />
-              ))}
-            {answered && (
-              <>
-                {assigned ? (
-                  <p>
-                    Answer saved for submission ·{" "}
-                    {answerText(q, answers[index])}
-                  </p>
-                ) : (
-                  <StudyAnswer
-                    question={q}
-                    answer={answers[index]}
-                    cards={cards}
-                    earned={earned}
-                    streak={streak}
-                  />
-                )}
-                <button
-                  disabled={busy || (assigned && !name.trim())}
-                  onClick={advance}
-                >
-                  {index + 1 < quiz.questions.length
-                    ? "Next"
-                    : assigned
-                      ? "Submit assignment"
-                      : "Finish"}
-                </button>
-                {assigned && !name.trim() && (
-                  <p>Enter your name to continue.</p>
-                )}
-              </>
-            )}
-            {error && <p role="alert">{error}</p>}
-          </>
+          <StudyRound session={session} />
         )}
       </div>
     </main>
   );
 }
 
-function Home({ initial }: { initial: Library }) {
+function useLibrary(initial: Library) {
   const [l, update] = useState(initial);
-  const [id, select] = useState("");
-  const [screen, show] = useState("Library");
-  const [edit, editor] = useState<{
-    quiz: Quiz;
-    version?: string;
-    creationId?: string;
-    paste?: boolean;
-  }>();
   const revision = useRef(0);
-  function create(paste = false) {
-    editor({
-      creationId: operationId(),
-      quiz: {
-        title: "",
-        id: "",
-        questions: [blank()],
-        theme: "#00655f",
-        music: false,
-      },
-      paste,
-    });
-  }
-  const [path, share] = useState("");
-  const [live, play] = useState("");
   const [active, resume] = useState("");
   const [error, fail] = useState("");
-  const q = l.quizzes.find((q) => q.id === id) || l.quizzes[0];
   function checkActive(request: number) {
     socket.emit("active", {}, ({ pin }: { pin?: string }) => {
       if (request === revision.current) resume(pin || "");
@@ -534,26 +561,119 @@ function Home({ initial }: { initial: Library }) {
       if (request === revision.current) fail(String(e));
     }
   }
+  return { l, update, revision, active, resume, error, fail, refresh, run };
+}
+
+type EditSession = {
+  quiz: Quiz;
+  version?: string;
+  creationId?: string;
+  paste?: boolean;
+};
+
+function useHome(initial: Library) {
+  const library = useLibrary(initial);
+  const { l, run, refresh } = library;
+  const [id, select] = useState("");
+  const [screen, show] = useState("Library");
+  const [edit, editor] = useState<EditSession>();
+  const [path, share] = useState("");
+  const [live, play] = useState("");
+  const q = l.quizzes.find((q) => q.id === id) || l.quizzes[0];
   function nav(page: string) {
     show(page);
     share("");
     run(refresh);
   }
-  async function startGame() {
-    show("Starting");
-    try {
-      const result = await socket
-        .timeout(5000)
-        .emitWithAck("start", { id: q.id });
-      if (result.error) {
-        resume(result.pin || "");
-        throw Error(result.error);
-      }
-      play(result.pin);
-    } finally {
-      show("Library");
-    }
-  }
+  return {
+    ...library,
+    q,
+    select,
+    screen,
+    show,
+    edit,
+    editor,
+    path,
+    share,
+    live,
+    play,
+    nav,
+  };
+}
+
+type HomeState = ReturnType<typeof useHome>;
+
+function LibraryEditor({
+  state,
+  edit,
+}: {
+  state: HomeState;
+  edit: EditSession;
+}) {
+  const { editor, nav, select, refresh, revision, l, update, fail } = state;
+  return (
+    <Editor
+      quiz={edit.quiz}
+      initialPaste={edit.paste}
+      onCancel={() => {
+        editor(undefined);
+        nav("Library");
+      }}
+      onSave={async (quiz) => {
+        const { id, version } = await api("save", {
+          quiz,
+          version: edit.version,
+          creationId: edit.creationId,
+        });
+        select(id);
+        try {
+          await refresh(++revision.current);
+        } catch {
+          // The write succeeded. Use its exact version for the next edit.
+          update({
+            ...l,
+            quizzes: [{ ...quiz, id }, ...l.quizzes.filter((q) => q.id !== id)],
+            versions: { ...l.versions, [id]: version },
+          });
+          fail(
+            "Quiz saved. Refresh the library to see changes from other hosts.",
+          );
+        }
+        editor(undefined);
+      }}
+      generate={async (topic) => (await api("generate", { topic })).text}
+    />
+  );
+}
+
+function Navigation({ screen, nav }: Pick<HomeState, "screen" | "nav">) {
+  return (
+    <header className="top">
+      <div className="bar row">
+        <div className="brand">
+          <Mark /> Quiz Night
+        </div>
+        {["Library", "Reports", "Connect"].map((page, i) => {
+          const Icon = [Layers, ChartColumn, Wifi][i];
+          return (
+            <button
+              key={page}
+              aria-current={screen === page}
+              onClick={() => nav(page)}
+            >
+              <Icon size={19} />
+              {page}
+            </button>
+          );
+        })}
+      </div>
+    </header>
+  );
+}
+
+function Home({ initial }: { initial: Library }) {
+  const state = useHome(initial);
+  const { screen, live, play, nav, edit, q, error, l, active, run } = state;
   if (screen === "Starting")
     return (
       <main className="study" role="status">
@@ -573,67 +693,12 @@ function Home({ initial }: { initial: Library }) {
         network={(code) => <Network path={"/?pin=" + code} />}
       />
     );
-  if (edit)
-    return (
-      <Editor
-        quiz={edit.quiz}
-        initialPaste={edit.paste}
-        onCancel={() => {
-          editor(undefined);
-          nav("Library");
-        }}
-        onSave={async (quiz) => {
-          const { id, version } = await api("save", {
-            quiz,
-            version: edit.version,
-            creationId: edit.creationId,
-          });
-          select(id);
-          try {
-            await refresh(++revision.current);
-          } catch {
-            // The write succeeded. Use its exact version for the next edit.
-            update({
-              ...l,
-              quizzes: [
-                { ...quiz, id },
-                ...l.quizzes.filter((q) => q.id !== id),
-              ],
-              versions: { ...l.versions, [id]: version },
-            });
-            fail(
-              "Quiz saved. Refresh the library to see changes from other hosts.",
-            );
-          }
-          editor(undefined);
-        }}
-        generate={async (topic) => (await api("generate", { topic })).text}
-      />
-    );
+  if (edit) return <LibraryEditor state={state} edit={edit} />;
   if (screen === "Practice" || screen === "Flashcards")
     return <Study quiz={q} mode={screen} exit={() => nav("Library")} />;
   return (
     <>
-      <header className="top">
-        <div className="bar row">
-          <div className="brand">
-            <Mark /> Quiz Night
-          </div>
-          {["Library", "Reports", "Connect"].map((page, i) => {
-            const Icon = [Layers, ChartColumn, Wifi][i];
-            return (
-              <button
-                key={page}
-                aria-current={screen === page}
-                onClick={() => nav(page)}
-              >
-                <Icon size={19} />
-                {page}
-              </button>
-            );
-          })}
-        </div>
-      </header>
+      <Navigation screen={screen} nav={nav} />
       <main className="home">
         {error && <p role="alert">{error}</p>}
         {l.warnings?.map((message, i) => (
@@ -649,244 +714,333 @@ function Home({ initial }: { initial: Library }) {
         {screen === "Reports" ? (
           <Reports reports={l.reports} />
         ) : screen === "Connect" ? (
-          <>
-            <h1>Connect devices</h1>
-            <div className="layout">
-              <div className="sheet">
-                <h2>Test your Wi-Fi</h2>
-                <p>
-                  Scan with a phone on the same network. Look for “Connected to
-                  Quiz Night”. If it fails, choose a different address, allow
-                  incoming connections for Node, or switch from guest Wi-Fi to a
-                  hotspot that allows devices to talk.
-                </p>
-                <button onClick={() => run(() => share("/api/check"))}>
-                  <Wifi />
-                  Test connection
-                </button>
-                {l.laptop && (
-                  <>
-                    <h2>Invite a co-host</h2>
-                    <p>
-                      Give a trusted device full access to quizzes, reports and
-                      game controls until the server stops. This single-use link
-                      expires in two minutes. Keep it off the TV.
-                    </p>
-                    <button
-                      onClick={() =>
-                        run(async (request) => {
-                          share("");
-                          const { key } = await api("pair");
-                          if (request === revision.current)
-                            share("/#pair=" + key);
-                        })
-                      }
-                    >
-                      <Users />
-                      Pair device
-                    </button>
-                  </>
-                )}
-                <h2>Assignments</h2>
-                {!l.tasks.length && (
-                  <p>Choose Assign in your library to share a quiz.</p>
-                )}
-                {l.tasks.map((t) => (
-                  <div className="row" key={t.id}>
-                    <button onClick={() => run(() => share("/?task=" + t.id))}>
-                      {t.title}
-                    </button>
-                    <button
-                      className="secondary"
-                      onClick={() =>
-                        run(async (request) => {
-                          await api("stop", { id: t.id });
-                          if (request !== revision.current) return;
-                          share("");
-                          await refresh(request);
-                        })
-                      }
-                    >
-                      Close assignment
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <div className="sheet share">
-                <h2>
-                  {path.includes("pair")
-                    ? "Pair a trusted device"
-                    : path.includes("task")
-                      ? "Scan for assignment"
-                      : "Scan to test"}
-                </h2>
-                <Network
-                  key={JSON.stringify([l.addresses, l.port, path])}
-                  path={path || "/api/check"}
-                />
-              </div>
-            </div>
-          </>
+          <ConnectDevices state={state} />
         ) : (
-          <>
-            <div className="row heading">
-              <h1>My quizzes</h1>
-              <button
-                className="secondary"
-                title="Refresh library"
-                aria-label="Refresh library"
-                onClick={() => nav("Library")}
-              >
-                <RefreshCw size={18} />
-              </button>
-              <button
-                className="secondary"
-                onClick={() => run(() => create(true))}
-              >
-                Import or paste
-              </button>
-              <button onClick={() => run(() => create())}>
-                <Plus />
-                Create quiz
-              </button>
-            </div>
-            {q ? (
-              <div className="layout">
-                <div className="shelf">
-                  {l.quizzes.map((pack) => {
-                    const Icon =
-                      [
-                        Globe2,
-                        PawPrint,
-                        ChefHat,
-                        Orbit,
-                        Music,
-                        Snowflake,
-                        Dices,
-                      ][Number(pack.id.split("pack-")[1])] || Star;
-                    return (
-                      <button
-                        className="pack"
-                        key={pack.id}
-                        aria-pressed={pack === q}
-                        onClick={() => select(pack.id)}
-                      >
-                        <span style={{ backgroundColor: pack.theme }}>
-                          <Icon size={24} />
-                        </span>
-                        <div>
-                          {pack.title}
-                          <small>
-                            {count(pack.questions.length, "question")}
-                          </small>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-                <section className="feature">
-                  <div
-                    className="cover"
-                    style={{ "--stage": q.theme } as React.CSSProperties}
-                  >
-                    <Nightscape />
-                    <div className="copy">
-                      <b>{count(q.questions.length, "question")}</b>
-                      <h2>{q.title}</h2>
-                      <button onClick={() => run(startGame)}>
-                        <Play fill="currentColor" size={20} />
-                        Start game
-                      </button>
-                    </div>
-                  </div>
-                  <div className="controls">
-                    <div className="row">
-                      <button
-                        className="secondary"
-                        onClick={() => run(() => show("Practice"))}
-                      >
-                        <BookOpen />
-                        Practice
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() => run(() => show("Flashcards"))}
-                      >
-                        <Layers />
-                        Flashcards
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() =>
-                          run(async (request) => {
-                            const task = await api("assign", { id: q.id });
-                            await refresh(request);
-                            if (request !== revision.current) return;
-                            share("/?task=" + task.id);
-                            show("Connect");
-                          })
-                        }
-                      >
-                        <Send />
-                        Assign
-                      </button>
-                    </div>
-                    <div className="row">
-                      <button
-                        onClick={() =>
-                          run(() =>
-                            editor({ quiz: q, version: l.versions[q.id] }),
-                          )
-                        }
-                      >
-                        <Pencil />
-                        Edit quiz
-                      </button>
-                      <button
-                        onClick={() =>
-                          run(() =>
-                            editor({
-                              quiz: duplicateQuiz(q),
-                              creationId: operationId(),
-                            }),
-                          )
-                        }
-                      >
-                        <Copy />
-                        Duplicate quiz
-                      </button>
-                      <button onClick={() => exportQuiz(q)}>
-                        <Download />
-                        Export
-                      </button>
-                      <button
-                        aria-label="Delete quiz"
-                        onClick={() => {
-                          if (confirm("Delete “" + q.title + "”?"))
-                            run(async (request) => {
-                              await api("delete", {
-                                id: q.id,
-                                version: l.versions[q.id],
-                              });
-                              await refresh(request);
-                            });
-                        }}
-                      >
-                        <Trash2 />
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              </div>
-            ) : (
-              <p>Create or import your first quiz.</p>
-            )}
-          </>
+          <QuizLibrary state={state} />
         )}
       </main>
     </>
   );
 }
+
+function ConnectDevices({ state }: { state: HomeState }) {
+  const { path, l, run, share } = state;
+  return (
+    <>
+      <h1>Connect devices</h1>
+      <div className="layout">
+        <div className="sheet">
+          <h2>Test your Wi-Fi</h2>
+          <p>
+            Scan with a phone on the same network. Look for “Connected to Quiz
+            Night”. If it fails, choose a different address, allow incoming
+            connections for Node, or switch from guest Wi-Fi to a hotspot that
+            allows devices to talk.
+          </p>
+          <button onClick={() => run(() => share("/api/check"))}>
+            <Wifi />
+            Test connection
+          </button>
+          {l.laptop && <PairDevice state={state} />}
+          <Assignments state={state} />
+        </div>
+        <div className="sheet share">
+          <h2>
+            {path.includes("pair")
+              ? "Pair a trusted device"
+              : path.includes("task")
+                ? "Scan for assignment"
+                : "Scan to test"}
+          </h2>
+          <Network
+            key={JSON.stringify([l.addresses, l.port, path])}
+            path={path || "/api/check"}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function PairDevice({
+  state,
+}: {
+  state: Pick<HomeState, "run" | "share" | "revision">;
+}) {
+  const { run, share, revision } = state;
+  return (
+    <>
+      <h2>Invite a co-host</h2>
+      <p>
+        Give a trusted device full access to quizzes, reports and game controls
+        until the server stops. This single-use link expires in two minutes.
+        Keep it off the TV.
+      </p>
+      <button
+        onClick={() =>
+          run(async (request) => {
+            share("");
+            const { key } = await api("pair");
+            if (request === revision.current) share("/#pair=" + key);
+          })
+        }
+      >
+        <Users />
+        Pair device
+      </button>
+    </>
+  );
+}
+
+function Assignments({
+  state,
+}: {
+  state: Pick<HomeState, "l" | "run" | "share" | "revision" | "refresh">;
+}) {
+  const { l, run, share, revision, refresh } = state;
+  return (
+    <>
+      <h2>Assignments</h2>
+      {!l.tasks.length && <p>Choose Assign in your library to share a quiz.</p>}
+      {l.tasks.map((t) => (
+        <div className="row" key={t.id}>
+          <button onClick={() => run(() => share("/?task=" + t.id))}>
+            {t.title}
+          </button>
+          <button
+            className="secondary"
+            onClick={() =>
+              run(async (request) => {
+                await api("stop", { id: t.id });
+                if (request !== revision.current) return;
+                share("");
+                await refresh(request);
+              })
+            }
+          >
+            Close assignment
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function QuizLibrary({ state }: { state: HomeState }) {
+  const { editor, nav, run, q } = state;
+  function create(paste = false) {
+    editor({
+      creationId: operationId(),
+      quiz: {
+        title: "",
+        id: "",
+        questions: [blank()],
+        theme: "#00655f",
+        music: false,
+      },
+      paste,
+    });
+  }
+  return (
+    <>
+      <div className="row heading">
+        <h1>My quizzes</h1>
+        <button
+          className="secondary"
+          title="Refresh library"
+          aria-label="Refresh library"
+          onClick={() => nav("Library")}
+        >
+          <RefreshCw size={18} />
+        </button>
+        <button className="secondary" onClick={() => run(() => create(true))}>
+          Import or paste
+        </button>
+        <button onClick={() => run(() => create())}>
+          <Plus />
+          Create quiz
+        </button>
+      </div>
+      {q ? (
+        <div className="layout">
+          <QuizShelf state={state} />
+          <FeaturedQuiz state={state} />
+        </div>
+      ) : (
+        <p>Create or import your first quiz.</p>
+      )}
+    </>
+  );
+}
+
+function QuizShelf({
+  state,
+}: {
+  state: Pick<HomeState, "l" | "q" | "select">;
+}) {
+  const { l, q, select } = state;
+  return (
+    <div className="shelf">
+      {l.quizzes.map((pack) => {
+        const Icon =
+          [Globe2, PawPrint, ChefHat, Orbit, Music, Snowflake, Dices][
+            Number(pack.id.split("pack-")[1])
+          ] || Star;
+        return (
+          <button
+            className="pack"
+            key={pack.id}
+            aria-pressed={pack === q}
+            onClick={() => select(pack.id)}
+          >
+            <span style={{ backgroundColor: pack.theme }}>
+              <Icon size={24} />
+            </span>
+            <div>
+              {pack.title}
+              <small>{count(pack.questions.length, "question")}</small>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function FeaturedQuiz({ state }: { state: HomeState }) {
+  const { q, show, resume, play, run } = state;
+  async function startGame() {
+    show("Starting");
+    try {
+      const result = await socket
+        .timeout(5000)
+        .emitWithAck("start", { id: q.id });
+      if (result.error) {
+        resume(result.pin || "");
+        throw Error(result.error);
+      }
+      play(result.pin);
+    } finally {
+      show("Library");
+    }
+  }
+  return (
+    <section className="feature">
+      <div
+        className="cover"
+        style={{ "--stage": q.theme } as React.CSSProperties}
+      >
+        <Nightscape />
+        <div className="copy">
+          <b>{count(q.questions.length, "question")}</b>
+          <h2>{q.title}</h2>
+          <button onClick={() => run(startGame)}>
+            <Play fill="currentColor" size={20} />
+            Start game
+          </button>
+        </div>
+      </div>
+      <div className="controls">
+        <StudyActions state={state} />
+        <QuizActions state={state} />
+      </div>
+    </section>
+  );
+}
+
+function StudyActions({
+  state,
+}: {
+  state: Pick<
+    HomeState,
+    "run" | "show" | "share" | "revision" | "refresh" | "q"
+  >;
+}) {
+  const { run, show, share, revision, refresh, q } = state;
+  return (
+    <div className="row">
+      <button className="secondary" onClick={() => run(() => show("Practice"))}>
+        <BookOpen />
+        Practice
+      </button>
+      <button
+        className="secondary"
+        onClick={() => run(() => show("Flashcards"))}
+      >
+        <Layers />
+        Flashcards
+      </button>
+      <button
+        className="secondary"
+        onClick={() =>
+          run(async (request) => {
+            const task = await api("assign", { id: q.id });
+            await refresh(request);
+            if (request !== revision.current) return;
+            share("/?task=" + task.id);
+            show("Connect");
+          })
+        }
+      >
+        <Send />
+        Assign
+      </button>
+    </div>
+  );
+}
+
+function QuizActions({
+  state,
+}: {
+  state: Pick<HomeState, "run" | "editor" | "q" | "l" | "refresh">;
+}) {
+  const { run, editor, q, l, refresh } = state;
+  return (
+    <div className="row">
+      <button
+        onClick={() =>
+          run(() => editor({ quiz: q, version: l.versions[q.id] }))
+        }
+      >
+        <Pencil />
+        Edit quiz
+      </button>
+      <button
+        onClick={() =>
+          run(() =>
+            editor({
+              quiz: duplicateQuiz(q),
+              creationId: operationId(),
+            }),
+          )
+        }
+      >
+        <Copy />
+        Duplicate quiz
+      </button>
+      <button onClick={() => exportQuiz(q)}>
+        <Download />
+        Export
+      </button>
+      <button
+        aria-label="Delete quiz"
+        onClick={() => {
+          if (confirm("Delete “" + q.title + "”?"))
+            run(async (request) => {
+              await api("delete", {
+                id: q.id,
+                version: l.versions[q.id],
+              });
+              await refresh(request);
+            });
+        }}
+      >
+        <Trash2 />
+      </button>
+    </div>
+  );
+}
+
 const root = createRoot(document.getElementById("root")!);
 async function start() {
   if (task)

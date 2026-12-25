@@ -1,15 +1,77 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
-test("offline assets, host and two independent phone screens through podium", async (t) => {
+import type { Quiz, Question } from "../src/types.ts";
+
+const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+
+async function browserFixture(t: test.TestContext) {
   const server = await launch(mkdtempSync(tmpdir() + "/browser-"), 0);
   t.after(() => server.close());
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(() => browser.close());
+  return { server, browser };
+}
+
+async function saveAndStart(
+  host: Page,
+  server: Awaited<ReturnType<typeof launch>>,
+  quiz: Quiz,
+) {
+  const res = await fetch(server.url + "/api/save", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + server.secret,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ quiz }),
+  });
+  assert.equal(res.status, 200);
+  await host.goto(server.url);
+  await host.getByRole("button", { name: "Start game", exact: true }).click();
+  const pin = (await host.locator(".live-ticket strong").innerText()).replace(
+    /\s/g,
+    "",
+  );
+  assert.match(pin, /^\d{6}$/);
+  return server.url + "/?pin=" + pin;
+}
+
+function pictureQuiz(): Quiz {
+  return {
+    ...starters[0],
+    id: "demo",
+    title: "Picture test",
+    questions: starters[0].questions.map((q) => ({
+      ...q,
+      image,
+      options: q.options.map((o) => ({ ...o, image })),
+    })),
+  };
+}
+
+async function checkPictureQuestion(page: Page, q: Question) {
+  await page.getByText(q.prompt, { exact: true }).waitFor();
+  assert.equal(await page.locator(".vote-tile").count(), q.options.length);
+  assert.ok(
+    await page
+      .locator("img")
+      .evaluateAll(
+        (imgs) =>
+          imgs.length > 1 &&
+          imgs.every(
+            (i) => i instanceof HTMLImageElement && i.naturalWidth > 0,
+          ),
+      ),
+  );
+}
+
+test("offline assets, host and two independent phone screens through podium", async (t) => {
+  const { server, browser } = await browserFixture(t);
   const host = await browser.newPage();
   const phones = await Promise.all(
     [360, 390].map((width) =>
@@ -24,36 +86,12 @@ test("offline assets, host and two independent phone screens through podium", as
       r.request().url().startsWith(server.url) ? r.continue() : r.abort(),
     );
   }
-  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
-  const quiz = {
-    ...starters[0],
-    id: "demo",
-    title: "Picture test",
-    questions: starters[0].questions.map((q) => ({
-      ...q,
-      image,
-      options: q.options.map((o) => ({ ...o, image })),
-    })),
-  };
-  const res = await fetch(server.url + "/api/save", {
-    method: "POST",
-    headers: {
-      authorization: "Bearer " + server.secret,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ quiz }),
-  });
-  assert.equal(res.status, 200);
-  await host.goto(server.url);
+  const quiz = pictureQuiz();
+  const link = await saveAndStart(host, server, quiz);
   const click = (name: string) =>
     host.getByRole("button", { name, exact: true }).click();
-  await click("Start game");
-  const pin = (await host.locator(".live-ticket strong").innerText()).replace(
-    /\s/g,
-    "",
-  );
   for (const [i, page] of phones.entries()) {
-    await page.goto(server.url + "/?pin=" + pin);
+    await page.goto(link);
     await page.getByLabel("Nickname").fill("Player " + i);
     await page.getByRole("button", { name: "Join game" }).click();
   }
@@ -61,19 +99,7 @@ test("offline assets, host and two independent phone screens through podium", as
   await click("Start quiz");
   for (const [j, q] of quiz.questions.entries()) {
     for (const page of [host, ...phones]) {
-      await page.getByText(q.prompt, { exact: true }).waitFor();
-      assert.equal(await page.locator(".vote-tile").count(), q.options.length);
-      assert.ok(
-        await page
-          .locator("img")
-          .evaluateAll(
-            (imgs) =>
-              imgs.length > 1 &&
-              imgs.every(
-                (i) => i instanceof HTMLImageElement && i.naturalWidth > 0,
-              ),
-          ),
-      );
+      await checkPictureQuestion(page, q);
     }
     for (const page of phones) {
       await page.locator(".vote-tile").nth(Number(q.correct[0])).click();
@@ -97,10 +123,7 @@ test("offline assets, host and two independent phone screens through podium", as
   assert.deepEqual(errors, []);
 });
 test("solo practice, flashcards and a self-paced assignment", async (t) => {
-  const server = await launch(mkdtempSync(tmpdir() + "/solo-"), 0);
-  t.after(() => server.close());
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const { server, browser } = await browserFixture(t);
   const host = await browser.newPage();
   host.setDefaultTimeout(4000);
   const click = (name: string) =>
@@ -146,10 +169,7 @@ test("solo practice, flashcards and a self-paced assignment", async (t) => {
 });
 
 test("an interrupted script download shows a retry link that preserves the game PIN", async (t) => {
-  const server = await launch(mkdtempSync(tmpdir() + "/retry-"), 0);
-  t.after(() => server.close());
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
+  const { server, browser } = await browserFixture(t);
   const p = await browser.newPage({ viewport: { width: 360, height: 740 } });
   p.setDefaultTimeout(2500);
   await p.route("**/app.js", (route) => route.abort(), { times: 1 });
@@ -162,35 +182,17 @@ test(
   "a slow phone downloads the round pictures before a fresh voting timer starts",
   { timeout: 20000 },
   async (t) => {
-    const server = await launch(mkdtempSync(tmpdir() + "/delayed-"), 0);
-    t.after(() => server.close());
-    const browser = await chromium.launch({ channel: "chrome" });
-    t.after(() => browser.close());
+    const { server, browser } = await browserFixture(t);
     const host = await browser.newPage(),
       phone = await browser.newPage({ viewport: { width: 375, height: 760 } });
     for (const page of [host, phone]) page.setDefaultTimeout(6500);
-    const photo = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
     const quiz = {
       ...starters[0],
       id: "slow-picture",
-      questions: [{ ...starters[0].questions[0], image: photo, seconds: 5 }],
+      questions: [{ ...starters[0].questions[0], image, seconds: 5 }],
     };
-    const r = await fetch(server.url + "/api/save", {
-      method: "POST",
-      headers: {
-        authorization: "Bearer " + server.secret,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ quiz }),
-    });
-    assert.equal(r.status, 200);
-    await host.goto(server.url);
-    await host.getByRole("button", { name: "Start game" }).click();
-    const pin = (await host.locator(".live-ticket strong").innerText()).replace(
-      /\D/g,
-      "",
-    );
-    await phone.goto(server.url + "/?pin=" + pin);
+    const link = await saveAndStart(host, server, quiz);
+    await phone.goto(link);
     await phone.getByLabel("Nickname").fill("Slow phone");
     await phone.getByText("Join game").click();
     const imageStarted = Promise.withResolvers<void>(),

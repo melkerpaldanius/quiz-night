@@ -243,34 +243,36 @@ test("missing image isolates a damaged quiz and keeps the remaining library usab
   assert.equal((await post("save", { quiz: photoQuiz })).status, 422);
 });
 
-test("admin is local, cross-origin requests are refused and pairing expires", async (t) => {
+function wrongHost(url: string, action: string, token = "") {
+  return new Promise<{ status: number | undefined; data: string }>(
+    (resolve, reject) => {
+      const r = request(
+        url + "/api/" + action,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            host: "example.invalid",
+            authorization: "Bearer " + token,
+          },
+        },
+        (res) => {
+          let data = "";
+          res.on("data", (d) => (data += d));
+          res.on("end", () => resolve({ status: res.statusCode, data }));
+        },
+      );
+      r.on("error", reject);
+      r.end("{}");
+    },
+  );
+}
+
+test("admin is local and cross-origin requests are refused", async (t) => {
   const { url, secret, post, data } = await fixture(t);
   assert.equal((await data("bootstrap")).token, secret);
-  const wrongHost = (action: string, token = "") =>
-    new Promise<{ status: number | undefined; data: string }>(
-      (resolve, reject) => {
-        const r = request(
-          url + "/api/" + action,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              host: "example.invalid",
-              authorization: "Bearer " + token,
-            },
-          },
-          (res) => {
-            let data = "";
-            res.on("data", (d) => (data += d));
-            res.on("end", () => resolve({ status: res.statusCode, data }));
-          },
-        );
-        r.on("error", reject);
-        r.end("{}");
-      },
-    );
-  assert.equal(JSON.parse((await wrongHost("bootstrap")).data).token, "");
-  assert.equal((await wrongHost("pair", secret)).status, 403);
+  assert.equal(JSON.parse((await wrongHost(url, "bootstrap")).data).token, "");
+  assert.equal((await wrongHost(url, "pair", secret)).status, 403);
   assert.equal(
     (await post("library", {}, secret, { origin: "http://example.invalid" }))
       .status,
@@ -295,6 +297,10 @@ test("admin is local, cross-origin requests are refused and pairing expires", as
   } finally {
     socket.disconnect();
   }
+});
+
+test("a paired administrator cannot issue new pairing keys and unused keys expire", async (t) => {
+  const { post, data } = await fixture(t);
   const pair = await data("pair");
   const { token } = await data("redeem", pair);
   assert.equal((await post("pair", {}, token)).status, 403);
@@ -303,6 +309,10 @@ test("admin is local, cross-origin requests are refused and pairing expires", as
   t.mock.method(Date, "now", () => now + 121000);
   assert.equal((await post("redeem", other)).status, 403);
   t.mock.restoreAll();
+});
+
+test("a quiz with an anonymous question cannot become an assignment", async (t) => {
+  const { post, data } = await fixture(t);
   await data("save", {
     quiz: {
       ...photoQuiz,
@@ -314,24 +324,32 @@ test("admin is local, cross-origin requests are refused and pairing expires", as
   assert.equal((await post("assign", { id: photoQuiz.id })).status, 400);
 });
 
-test("live photo URLs work during play, expire on close, and never replace report pictures", async (t) => {
+async function photoRoom(
+  t: test.TestContext,
+  transport: "websocket" | "default",
+) {
   const { data, url, secret } = await fixture(t);
   await data("save", { quiz: photoQuiz });
-  const host = io(url, { auth: { token: secret }, transports: ["websocket"] });
-  const player = io(url, { transports: ["websocket"] });
+  const options =
+    transport === "websocket" ? { transports: ["websocket"] } : {};
+  const host = io(url, { ...options, auth: { token: secret } });
+  const player = io(url, options);
   t.after(() => {
     host.disconnect();
     player.disconnect();
   });
+  const timeout = transport === "websocket" ? 2000 : 2500;
   const { pin } = await host
-    .timeout(2000)
+    .timeout(timeout)
     .emitWithAck("start", { id: photoQuiz.id });
   assert.ok(pin);
   const { token } = await player
-    .timeout(2000)
+    .timeout(timeout)
     .emitWithAck("join", { pin, name: "Phone" });
   assert.ok(token);
-  const waitFor = (phase: string) =>
+  const next = (phase: State["phase"]) =>
+    host.timeout(timeout).emitWithAck("next", { pin, phase, index: 0 });
+  const waitFor = (phase: State["phase"]) =>
     new Promise<State>((resolve, reject) => {
       const timeout = setTimeout(() => reject(Error(phase + " timeout")), 6000);
       function read(s: State) {
@@ -343,11 +361,27 @@ test("live photo URLs work during play, expire on close, and never replace repor
       }
       player.on("state", read);
     });
-  async function advance(phase: string) {
-    const result = await host
-      .timeout(2000)
-      .emitWithAck("next", { pin, phase, index: 0 });
-    assert.equal(result.error, undefined);
+  return { data, url, host, player, pin, next, waitFor };
+}
+
+async function checkLivePhoto(url: string, path: string) {
+  assert.match(path, /^\/photos\/[a-z0-9-]+$/);
+  const response = await fetch(url + path);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/png");
+  assert.equal(
+    Buffer.from(await response.arrayBuffer()).toString("base64"),
+    photo.split(",")[1],
+  );
+}
+
+test("live photo URLs work during play, expire on close, and never replace report pictures", async (t) => {
+  const { data, url, host, player, pin, next, waitFor } = await photoRoom(
+    t,
+    "websocket",
+  );
+  async function advance(phase: State["phase"]) {
+    assert.equal((await next(phase)).error, undefined);
   }
   const question = waitFor("question");
   const preparing = waitFor("loading");
@@ -358,14 +392,7 @@ test("live photo URLs work during play, expire on close, and never replace repor
   host.emit("picturesReady", { pin, index: 0 });
   player.emit("picturesReady", { pin, index: 0 });
   const path = (await question).question!.image!;
-  assert.match(path, /^\/photos\/[a-z0-9-]+$/);
-  const response = await fetch(url + path);
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("content-type"), "image/png");
-  assert.equal(
-    Buffer.from(await response.arrayBuffer()).toString("base64"),
-    photo.split(",")[1],
-  );
+  await checkLivePhoto(url, path);
   const reveal = waitFor("results");
   const suspense = waitFor("locked");
   const highlight = waitFor("spotlight");
@@ -528,20 +555,7 @@ test("Mac, Windows and Linux Wi-Fi and hotspot interfaces outrank virtual networ
 });
 
 test("a stalled picture client cannot vote before ready or block a host from starting manually", async (t) => {
-  const { data, url, secret } = await fixture(t);
-  await data("save", { quiz: photoQuiz });
-  const host = io(url, { auth: { token: secret } }),
-    guest = io(url);
-  t.after(() => {
-    host.close();
-    guest.close();
-  });
-  const { pin } = await host
-    .timeout(2500)
-    .emitWithAck("start", { id: photoQuiz.id });
-  await guest.timeout(2500).emitWithAck("join", { pin, name: "Slow" });
-  const send = (phase: string) =>
-    host.timeout(2500).emitWithAck("next", { pin, phase, index: 0 });
+  const { player: guest, pin, next: send } = await photoRoom(t, "default");
   let state: State | undefined;
   guest.on("state", (s) => {
     state = s;

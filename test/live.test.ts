@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
+import type { Rank } from "../src/types.ts";
 
 let browser: import("playwright").Browser;
 let bundle: string;
@@ -120,6 +121,10 @@ test("mobile controls submit exactly one answer with the expected shape", async 
   await page.locator("input").fill("9007199254740993");
   await click("Submit");
   assert.deepEqual(await votes(), ["9007199254740993"]);
+});
+
+test("lobby, question and podium fit an HD TV without scrolling", async (t) => {
+  const page = await setup(t);
   await page.setViewportSize({ width: 1280, height: 720 });
   for (const phase of ["lobby", "question", "finished"]) {
     await page.evaluate((phase) => (window as any).tv(phase), phase);
@@ -307,6 +312,29 @@ test("nickname errors are actionable, disconnected and expired rounds block vote
   assert.equal(await page.locator(".vote-tile").count(), 0);
 });
 
+async function showPictureStandings(page: Page, phase: string, ranks: Rank[]) {
+  await page.evaluate(
+    ({ phase, ranks, picture }) =>
+      (window as any).tv(phase, {
+        ranks,
+        question: picture,
+        results: [],
+        count: 0,
+      }),
+    { phase, ranks, picture },
+  );
+  await page.evaluate(() =>
+    Promise.all(Array.from(document.images, (img) => img.decode())),
+  );
+}
+
+async function assertTVHeight(page: Page, message = "no TV scroll") {
+  assert.ok(
+    await page.evaluate(() => document.body.scrollHeight <= innerHeight + 1),
+    message,
+  );
+}
+
 test("TV fits 20 standings, pages larger games and handles equal scores", async (t) => {
   const page = await setup(t);
   for (const width of [1280, 1920]) {
@@ -318,19 +346,7 @@ test("TV fits 20 standings, pages larger games and handles equal scores", async 
           name: "Player " + (i + 1),
           score: i < 2 ? 10000 : 9999 - i,
         }));
-        await page.evaluate(
-          ({ phase, ranks, picture }) =>
-            (window as any).tv(phase, {
-              ranks,
-              question: picture,
-              results: [],
-              count: 0,
-            }),
-          { phase, ranks, picture },
-        );
-        await page.evaluate(() =>
-          Promise.all(Array.from(document.images, (i) => i.decode())),
-        );
+        await showPictureStandings(page, phase, ranks);
         const list = page.locator(".live-board ol");
         const fits = async () => {
           assert.ok(
@@ -341,10 +357,8 @@ test("TV fits 20 standings, pages larger games and handles equal scores", async 
             ),
             "all rows fit",
           );
-          assert.ok(
-            await page.evaluate(
-              () => document.body.scrollHeight <= innerHeight + 1,
-            ),
+          await assertTVHeight(
+            page,
             "no TV scroll " + phase + " " + width + " " + count,
           );
         };
@@ -432,18 +446,7 @@ test("TV long names and large scores fit with every page size", async (t) => {
     await page.setViewportSize({ width, height: (width * 9) / 16 });
     for (const count of [1, 8, 10, 11, 20, 21, 22, 23, 24, 99, 100]) {
       for (const phase of ["results", "finished"]) {
-        await page.evaluate(
-          ({ phase, ranks, picture }) =>
-            (window as any).tv(phase, {
-              ranks,
-              question: picture,
-              results: [],
-            }),
-          { phase, ranks: guestList(count), picture },
-        );
-        await page.evaluate(() =>
-          Promise.all(Array.from(document.images, (img) => img.decode())),
-        );
+        await showPictureStandings(page, phase, guestList(count));
         const problem = await page.evaluate(() => {
           const list = document.querySelector(".live-board ol");
           if (document.body.scrollHeight > innerHeight + 1)
@@ -498,11 +501,7 @@ test("TV short last pages use full-width rows and preserve their first rank", as
             (row) => row.clientWidth > row.parentElement!.clientWidth * 0.75,
           ),
       );
-      assert.ok(
-        await page.evaluate(
-          () => document.body.scrollHeight <= innerHeight + 1,
-        ),
-      );
+      await assertTVHeight(page);
     }
   }
 });
@@ -559,12 +558,7 @@ test("TV long answer alternatives keep all results and the host controls onscree
       await page.evaluate(() =>
         Promise.all(Array.from(document.images, (img) => img.decode())),
       );
-      assert.ok(
-        await page.evaluate(
-          () => document.body.scrollHeight <= innerHeight + 1,
-        ),
-        phase + " at " + width,
-      );
+      await assertTVHeight(page, phase + " at " + width);
       assert.equal(
         await page
           .locator(phase === "question" ? ".vote-tile" : ".live-bar")
@@ -613,6 +607,11 @@ test("dense TV podium digits fit their steps and long names retain distinctive e
   );
 });
 
+async function assertStandingsFit(page: Page, host: boolean) {
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  if (host) await assertTVHeight(page);
+}
+
 test("TV and phone announce rank changes without changing the score text or hiding long names", async (t) => {
   const page = await setup(t);
   const ranks = guestList(100).map((r, i) => ({
@@ -658,29 +657,13 @@ test("TV and phone announce rank changes without changing the score text or hidi
         text.replaceAll(/\s/g, ""),
         ranks[i].name + ranks[i].score.toLocaleString("en-US"),
       );
-    assert.ok(
-      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
-    );
-    if (host)
-      assert.ok(
-        await page.evaluate(
-          () => document.body.scrollHeight <= innerHeight + 1,
-        ),
-      );
+    await assertStandingsFit(page, host);
     await page.evaluate(
       ({ patch, host }) => (window as any).tv("finished", patch, host),
       { patch, host },
     );
     assert.equal(await page.locator(".live-podium .rank-change").count(), 3);
-    assert.ok(
-      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
-    );
-    if (host)
-      assert.ok(
-        await page.evaluate(
-          () => document.body.scrollHeight <= innerHeight + 1,
-        ),
-      );
+    await assertStandingsFit(page, host);
   }
 });
 
@@ -960,21 +943,18 @@ test("optional host music changes with the reveal, respects mute and stops after
   assert.deepEqual((await notes()).slice(-3), [784, 988, 1175]);
 });
 
-test("similar TV names stay distinct beside rank movements without changing full names", async (t) => {
-  const p = await setup(t);
-  const ranks = Array.from({ length: 20 }, (_, i) => ({
-    name:
-      [
-        "Team VikingA",
-        "Team VikingB",
-        "Player 1",
-        "Team ABC",
-        "Name AB",
-        "Team 1",
-      ][i] ?? "Member " + i,
+function teamStandings(...otherNames: string[]) {
+  const names = ["Team VikingA", "Team VikingB", ...otherNames];
+  return Array.from({ length: 20 }, (_, i) => ({
+    name: names[i] ?? "Member " + i,
     score: 50000 - i,
     movement: i ? 2 : -1,
   }));
+}
+
+test("similar TV names stay distinct beside rank movements without changing full names", async (t) => {
+  const p = await setup(t);
+  const ranks = teamStandings("Player 1", "Team ABC", "Name AB", "Team 1");
   await p.setViewportSize({ width: 1920, height: 1080 });
   await p.evaluate(
     (ranks) =>
@@ -1037,11 +1017,7 @@ const q = {
   prompt: "Spelling",
   seconds: 20,
 };
-const ranks = Array.from({ length: 20 }, (_, i) => ({
-  name: i < 2 ? "Team Viking" + (i ? "B" : "A") : "Member " + i,
-  score: 50000 - i,
-  movement: i ? 2 : -1,
-}));
+const ranks = teamStandings();
 test("long typed answers fit both the phone and TV spotlight", async (t) => {
   const p = await setup(t);
   const heights = [];

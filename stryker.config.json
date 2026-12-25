@@ -8,6 +8,7 @@
     "src/draft.ts",
     "src/practice.ts",
     "src/quiz.ts",
+    "src/report.ts",
     "src/scoring.ts",
     "src/text.ts",
     "src/verdicts.ts"

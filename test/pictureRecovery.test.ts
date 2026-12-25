@@ -8,15 +8,7 @@ import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
 
 const photo = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
-async function room(t: test.TestContext) {
-  const app = await launch(mkdtempSync(join(tmpdir(), "photo-recovery-")), 0);
-  t.after(() => app.close());
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
-  const host = await browser.newPage();
-  const phone = await browser.newPage({
-    viewport: { width: 360, height: 720 },
-  });
+async function savePhotoQuiz(app: { url: string; secret: string }) {
   const q = starters[0].questions[0];
   const quiz = {
     ...starters[0],
@@ -39,6 +31,19 @@ async function room(t: test.TestContext) {
     body: JSON.stringify({ quiz }),
   });
   assert.ok(r.ok);
+  return quiz.questions[0];
+}
+
+async function room(t: test.TestContext) {
+  const app = await launch(mkdtempSync(join(tmpdir(), "photo-recovery-")), 0);
+  t.after(() => app.close());
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const host = await browser.newPage();
+  const phone = await browser.newPage({
+    viewport: { width: 360, height: 720 },
+  });
+  const q = await savePhotoQuiz(app);
   await host.goto(app.url);
   await host.getByText("Start game").click();
   const pin = (await host.locator(".live-ticket strong").innerText()).replace(

@@ -36,6 +36,117 @@ function tiles(q: Question) {
 }
 const label = (index: number) => "ABCD"[index];
 
+const instructions = {
+  order: "Tap in order. Tap again to remove.",
+  multi: "Choose all that apply.",
+  anonymous: "Anonymous poll",
+  poll: "Poll",
+  cloud: "Add to the word cloud",
+  text: "Type your answer",
+  number: "Use a decimal point or comma. No thousands separators.",
+  rating: "Rate from 1 to 5",
+  picture: "Pick one picture",
+  boolean: "True or false?",
+  single: "Choose one answer",
+};
+
+type CastVote = (answer: Answer) => void;
+
+function TypedAnswer({
+  q,
+  text,
+  write,
+  onVote,
+}: {
+  q: Question;
+  text: string;
+  write: (text: string) => void;
+  onVote: CastVote;
+}) {
+  const numeric = q.type === "number";
+  const answer = numeric
+    ? text.trim().replace(",", ".").replace("−", "-")
+    : text.trim();
+  const ready = answer.length > 0 && (!numeric || validNumber(answer));
+  return (
+    <form
+      className="row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) onVote(answer);
+      }}
+    >
+      <input
+        aria-label="Your answer"
+        placeholder="Your answer"
+        inputMode={numeric ? "decimal" : "text"}
+        aria-invalid={!!answer && !ready}
+        maxLength={q.type === "cloud" ? 40 : 180}
+        value={text}
+        onChange={(e) => write(e.target.value)}
+      />
+      <button disabled={!ready}>
+        <Send size={18} />
+        Submit
+      </button>
+      {answer && !ready && (
+        <p role="alert">Enter a number such as 7 or −3.5.</p>
+      )}
+    </form>
+  );
+}
+function ChoiceGrid({
+  options,
+  choice,
+  choose,
+  order,
+  many,
+  rating,
+}: {
+  options: ReturnType<typeof tiles>;
+  choice: number[];
+  choose?: (index: number) => void;
+  order: boolean;
+  many: boolean;
+  rating: boolean;
+}) {
+  return (
+    <div
+      className={rating ? "vote-stars" : "vote-grid"}
+      data-photos={options.some((o) => o.image) || undefined}
+    >
+      {options.map(({ index, text, image }) => {
+        const chosen = choice.indexOf(index);
+        const contents = (
+          <>
+            {!rating && (
+              <b>{order && chosen >= 0 ? chosen + 1 : label(index)}</b>
+            )}
+            {image && (
+              <img src={image} alt={text ? "" : "Picture " + label(index)} />
+            )}
+            <span>{text}</span>
+            {chosen >= 0 && <Check aria-hidden />}
+          </>
+        );
+        return choose ? (
+          <button
+            className="vote-tile"
+            key={index}
+            aria-pressed={many ? chosen >= 0 : undefined}
+            onClick={() => choose(index)}
+          >
+            {contents}
+          </button>
+        ) : (
+          <div className="vote-tile" key={index}>
+            {contents}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 export function Vote({
   question: q,
   onVote,
@@ -48,25 +159,18 @@ export function Vote({
   const order = q.type === "order",
     many = q.type === "multi" || order,
     rating = q.type === "rating";
-  const instructions = {
-    order: "Tap in order. Tap again to remove.",
-    multi: "Choose all that apply.",
-    anonymous: "Anonymous poll",
-    poll: "Poll",
-    cloud: "Add to the word cloud",
-    text: "Type your answer",
-    number: "Use a decimal point or comma. No thousands separators.",
-    rating: "Rate from 1 to 5",
-    picture: "Pick one picture",
-    boolean: "True or false?",
-    single: "Choose one answer",
-  };
   const options = tiles(q);
-  const numeric = q.type === "number";
-  const answer = numeric
-    ? text.trim().replace(",", ".").replace("−", "-")
-    : text.trim();
-  const ready = answer.length > 0 && (!numeric || validNumber(answer));
+  function choose(index: number) {
+    if (!onVote) return;
+    if (!many) onVote([index]);
+    else
+      select(
+        choice.includes(index)
+          ? choice.filter((v) => v !== index)
+          : [...choice, index],
+      );
+  }
+
   return (
     <div
       className={
@@ -75,77 +179,17 @@ export function Vote({
     >
       <p>{instructions[q.type]}</p>
       {options.length ? (
-        <div
-          className={rating ? "vote-stars" : "vote-grid"}
-          data-photos={options.some((o) => o.image) || undefined}
-        >
-          {options.map(({ index, text, image }) => {
-            const chosen = choice.indexOf(index);
-            const contents = (
-              <>
-                {!rating && (
-                  <b>{order && chosen >= 0 ? chosen + 1 : label(index)}</b>
-                )}
-                {image && (
-                  <img
-                    src={image}
-                    alt={text ? "" : "Picture " + label(index)}
-                  />
-                )}
-                <span>{text}</span>
-                {chosen >= 0 && <Check aria-hidden />}
-              </>
-            );
-            return onVote ? (
-              <button
-                className="vote-tile"
-                key={index}
-                aria-pressed={many ? chosen >= 0 : undefined}
-                onClick={() => {
-                  if (!many) onVote([index]);
-                  else
-                    select(
-                      chosen < 0
-                        ? [...choice, index]
-                        : choice.filter((v) => v !== index),
-                    );
-                }}
-              >
-                {contents}
-              </button>
-            ) : (
-              <div className="vote-tile" key={index}>
-                {contents}
-              </div>
-            );
-          })}
-        </div>
+        <ChoiceGrid
+          options={options}
+          choice={choice}
+          choose={onVote ? choose : undefined}
+          order={order}
+          many={many}
+          rating={rating}
+        />
       ) : (
         onVote && (
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (ready) onVote(answer);
-            }}
-          >
-            <input
-              aria-label="Your answer"
-              placeholder="Your answer"
-              inputMode={numeric ? "decimal" : "text"}
-              aria-invalid={!!answer && !ready}
-              maxLength={q.type === "cloud" ? 40 : 180}
-              value={text}
-              onChange={(e) => write(e.target.value)}
-            />
-            <button disabled={!ready}>
-              <Send size={18} />
-              Submit
-            </button>
-            {answer && !ready && (
-              <p role="alert">Enter a number such as 7 or −3.5.</p>
-            )}
-          </form>
+          <TypedAnswer q={q} text={text} write={write} onVote={onVote} />
         )
       )}
       {many && onVote && (
@@ -331,7 +375,8 @@ type Props = {
   onExit: () => void;
   network: (pin: string) => ReactNode;
 };
-export function Live({ socket, host, initialPin, onExit, network }: Props) {
+
+function useSession({ socket, host, initialPin, onExit }: Props) {
   const [state, update] = useState<State>();
   const [pin, setPin] = useState(initialPin);
   const [name, setName] = useState("");
@@ -346,206 +391,65 @@ export function Live({ socket, host, initialPin, onExit, network }: Props) {
   const pending = useRef(0);
   const exit = useRef(onExit);
   exit.current = onExit;
-  function request(event: string, data: object, done?: (ack: Ack) => void) {
-    if (!socket.connected) return;
-    const id = ++pending.current;
-    wait(true);
-    setError("");
-    socket.timeout(8000).emit(event, data, (err: Error | null, ack: Ack) => {
-      if (id !== pending.current) return;
-      wait(false);
-      if (err || ack?.error) {
-        if (event === "resume") update(undefined);
-        if (ack?.error && event === "join") {
-          const attempted = identity.current;
-          identity.current = undefined;
-          try {
-            const stored = identityFor(activeCode.current);
-            if (
-              stored &&
-              (stored.token
-                ? stored.token === attempted?.token &&
-                  ack.error === "Please join again"
-                : stored.joinKey === attempted?.joinKey)
-            )
-              localStorage.removeItem("player-" + activeCode.current);
-            sessionStorage.removeItem("current-game");
-          } catch {}
-          activeCode.current = "";
-          update(undefined);
-        }
-        setError(ack?.error || "No response. Check Wi-Fi and try again.");
-      } else done?.(ack);
-    });
-  }
-  function join(code: string, nickname: string) {
-    const saved =
-      activeCode.current === code ? identity.current : identityFor(code);
-    const player =
-      saved?.name && readAs(saved.name) === readAs(nickname)
-        ? saved
-        : {
-            name: nickname,
-            joinKey: Array.from(
-              crypto.getRandomValues(new Uint8Array(16)),
-              (n) => n.toString(16).padStart(2, "0"),
-            ).join(""),
-          };
-    activeCode.current = code;
-    function remember(value: Identity) {
-      identity.current = value;
-      try {
-        // Never replace an acknowledged identity with a tentative nickname.
-        if (value.token || !identityFor(code)?.token)
-          localStorage.setItem("player-" + code, JSON.stringify(value));
-        sessionStorage.setItem("current-game", code);
-      } catch {
-        /* Reconnect in memory when private browsing blocks storage. */
-      }
-    }
-    remember(player);
-    request("join", { pin: code, ...player }, (ack) => {
-      if (ack.token) remember({ name: player.name, token: ack.token });
-    });
-  }
-  useEffect(() => {
-    function resume() {
-      connect(true);
-      if (host) request("resume", { pin: initialPin });
-      else {
-        try {
-          activeCode.current ||= sessionStorage.getItem("current-game") || "";
-        } catch {}
-        const code = activeCode.current;
-        if (!code) return;
-        identity.current ??= identityFor(code);
-        if (identity.current?.name) {
-          setPin(code);
-          setName(identity.current.name);
-          join(code, identity.current.name);
-        }
-      }
-    }
-    let loading: AbortController | undefined;
-    const photos = new Map<string, string>();
-    async function prepare(
-      pin: string,
-      index: number,
-      urls: string[],
-      signal: AbortSignal,
-    ) {
-      try {
-        await Promise.all(
-          urls.map(async (url) => {
-            const data = await loadPhoto(url, signal);
-            if (!signal.aborted) photos.set(url, data);
-          }),
-        );
-      } catch {
-        if (!signal.aborted)
-          setError(
-            "A picture failed to load. Check Wi-Fi and reload the page.",
-          );
-        return;
-      }
-      for (let attempt = 0; attempt < 2; attempt++) {
-        if (signal.aborted || !socket.connected) return;
-        try {
-          await socket
-            .timeout(2000)
-            .emitWithAck("picturesReady", { pin, index });
-          return;
-        } catch {
-          /* A second, identical signal is safe for this round. */
-        }
-      }
-      if (!signal.aborted)
-        setError("No reply from the host. Check Wi-Fi and reload the page.");
-    }
-    function offline() {
-      loading?.abort();
-      pending.current++;
-      wait(false);
-      connect(false);
-    }
-    function closed() {
-      loading?.abort();
-      pending.current++;
-      wait(false);
-      if (!host) {
-        try {
-          sessionStorage.removeItem("current-game");
-          localStorage.removeItem("player-" + activeCode.current);
-        } catch {}
-        identity.current = undefined;
-        activeCode.current = "";
-      }
-      update(undefined);
-      if (host) exit.current();
-      else {
-        setError("The host closed this game.");
-        setPin("");
-      }
-    }
-    function progress(
-      data: Pick<State, "count" | "voted" | "myCorrect" | "waiting"> & {
-        ranks?: Rank[];
-      },
-    ) {
-      update((s) => (s ? { ...s, ...data } : s));
-    }
-    function receive(s: State) {
-      loading?.abort();
-      if (s.phase === "loading" && s.pictures) {
-        photos.clear();
-        loading = new AbortController();
-        void prepare(s.pin, s.index, s.pictures, loading.signal);
-      } else if (s.question && photos.size) {
-        // Display the bytes we actually decoded, including a successful retry.
-        const local = (src?: string) =>
-          src ? (photos.get(src) ?? src) : undefined;
-        s = {
-          ...s,
-          question: {
-            ...s.question,
-            image: local(s.question.image),
-            options: s.question.options.map((o) => ({
-              ...o,
-              image: local(o.image),
-            })),
-          },
-        };
-      } else if (!s.question) photos.clear();
-      update(s);
-      setExpired(false);
-      setError("");
-      window.scrollTo(0, 0);
-    }
-    socket
-      .on("connect", resume)
-      .on("disconnect", offline)
-      .on("connect_error", offline)
-      .on("closed", closed)
-      .on("progress", progress)
-      .on("state", receive);
-    if (socket.connected) resume();
-    return () => {
-      loading?.abort();
-      socket
-        .off("connect", resume)
-        .off("disconnect", offline)
-        .off("connect_error", offline)
-        .off("closed", closed)
-        .off("progress", progress)
-        .off("state", receive);
-    };
-  }, [socket, initialPin, host]);
+
+  // Socket listeners keep only stable refs and setters between renders.
+  const connection = {
+    socket,
+    host,
+    initialPin,
+    update,
+    setPin,
+    setName,
+    setError,
+    connect,
+    wait,
+    setExpired,
+    identity,
+    activeCode,
+    pending,
+    exit,
+  };
+  useEffect(() => listen(connection), [socket, initialPin, host]);
+  useMusic({ state, audio, muted, expired, online });
+  return {
+    host,
+    state,
+    update,
+    pin,
+    setPin,
+    name,
+    setName,
+    error,
+    setError,
+    online,
+    busy,
+    expired,
+    setExpired,
+    muted,
+    mute,
+    audio,
+    join: (pin: string, name: string) => join(connection, pin, name),
+    request: (event: string, data: object, done?: (ack: Ack) => void) =>
+      request(connection, event, data, done),
+  };
+}
+
+type Session = ReturnType<typeof useSession>;
+
+function useMusic({
+  state,
+  audio,
+  muted,
+  expired,
+  online,
+}: Pick<Session, "state" | "audio" | "muted" | "expired" | "online">) {
   useEffect(
     () => () => {
       void audio.current?.close();
     },
     [],
   );
+
   useEffect(() => {
     const context = audio.current;
     if (
@@ -591,70 +495,534 @@ export function Live({ socket, host, initialPin, onExit, network }: Props) {
     );
     return () => clearInterval(id);
   }, [state?.phase, state?.music, muted, expired, online]);
-  const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
-  const s = state;
-  if (!s)
-    return (
-      <main className="live live-join">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            join(pin, name.trim());
-          }}
-        >
-          <h1>
-            <Mark /> Quiz Night
-          </h1>
-          {!host && (
-            <>
-              <label>
-                Game PIN
-                <input
-                  inputMode="numeric"
-                  required
-                  pattern="[0-9]{6}"
-                  value={pin}
-                  onChange={(e) => {
-                    setPin(e.target.value.replace(/\D/g, "").slice(0, 6));
-                    setError("");
-                  }}
-                />
-              </label>
-              <label>
-                Nickname
-                <input
-                  required
-                  maxLength={24}
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setError("");
-                  }}
-                />
-              </label>
-              <button
-                disabled={!online || busy || !name.trim() || pin.length !== 6}
-              >
-                Join game <ArrowRight />
-              </button>
-            </>
-          )}
-          {notice && <p role="alert">{notice}</p>}
-          {host &&
-            (error ? (
-              <button type="button" onClick={onExit}>
-                Back to library
-              </button>
-            ) : (
-              <p>Opening game…</p>
-            ))}
-        </form>
-      </main>
+}
+
+type Connection = Pick<Props, "socket" | "host" | "initialPin"> & {
+  update: React.Dispatch<React.SetStateAction<State | undefined>>;
+  setPin: (pin: string) => void;
+  setName: (name: string) => void;
+  setError: (message: string) => void;
+  connect: (online: boolean) => void;
+  wait: (busy: boolean) => void;
+  setExpired: (expired: boolean) => void;
+  identity: React.RefObject<Identity | undefined>;
+  activeCode: React.RefObject<string>;
+  pending: React.RefObject<number>;
+  exit: React.RefObject<() => void>;
+};
+function request(
+  session: Connection,
+  event: string,
+  data: object,
+  done?: (ack: Ack) => void,
+) {
+  const { socket, pending, wait, setError, update, identity, activeCode } =
+    session;
+  if (!socket.connected) return;
+  const id = ++pending.current;
+  wait(true);
+  setError("");
+  socket.timeout(8000).emit(event, data, (err: Error | null, ack: Ack) => {
+    if (id !== pending.current) return;
+    wait(false);
+    if (err || ack?.error) {
+      if (event === "resume") update(undefined);
+      if (ack?.error && event === "join") {
+        const attempted = identity.current;
+        identity.current = undefined;
+        try {
+          const stored = identityFor(activeCode.current);
+          if (
+            stored &&
+            (stored.token
+              ? stored.token === attempted?.token &&
+                ack.error === "Please join again"
+              : stored.joinKey === attempted?.joinKey)
+          )
+            localStorage.removeItem("player-" + activeCode.current);
+          sessionStorage.removeItem("current-game");
+        } catch {}
+        activeCode.current = "";
+        update(undefined);
+      }
+      setError(ack?.error || "No response. Check Wi-Fi and try again.");
+    } else done?.(ack);
+  });
+}
+
+function join(session: Connection, code: string, nickname: string) {
+  const { identity, activeCode } = session;
+  const saved =
+    activeCode.current === code ? identity.current : identityFor(code);
+  const player =
+    saved?.name && readAs(saved.name) === readAs(nickname)
+      ? saved
+      : {
+          name: nickname,
+          joinKey: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+            n.toString(16).padStart(2, "0"),
+          ).join(""),
+        };
+  activeCode.current = code;
+  function remember(value: Identity) {
+    identity.current = value;
+    try {
+      // Never replace an acknowledged identity with a tentative nickname.
+      if (value.token || !identityFor(code)?.token)
+        localStorage.setItem("player-" + code, JSON.stringify(value));
+      sessionStorage.setItem("current-game", code);
+    } catch {
+      /* Reconnect in memory when private browsing blocks storage. */
+    }
+  }
+  remember(player);
+  request(session, "join", { pin: code, ...player }, (ack) => {
+    if (ack.token) remember({ name: player.name, token: ack.token });
+  });
+}
+
+function resume(session: Connection) {
+  const { connect, host, initialPin, activeCode, identity, setPin, setName } =
+    session;
+  connect(true);
+  if (host) request(session, "resume", { pin: initialPin });
+  else {
+    try {
+      activeCode.current ||= sessionStorage.getItem("current-game") || "";
+    } catch {}
+    const code = activeCode.current;
+    if (!code) return;
+    identity.current ??= identityFor(code);
+    if (identity.current?.name) {
+      setPin(code);
+      setName(identity.current.name);
+      join(session, code, identity.current.name);
+    }
+  }
+}
+
+function closeSession({
+  host,
+  activeCode,
+  identity,
+  update,
+  exit,
+  setError,
+  setPin,
+}: Connection) {
+  if (!host) {
+    try {
+      sessionStorage.removeItem("current-game");
+      localStorage.removeItem("player-" + activeCode.current);
+    } catch {}
+    identity.current = undefined;
+    activeCode.current = "";
+  }
+  update(undefined);
+  if (host) exit.current();
+  else {
+    setError("The host closed this game.");
+    setPin("");
+  }
+}
+
+async function prepare(
+  { socket, setError }: Connection,
+  photos: Map<string, string>,
+  pin: string,
+  index: number,
+  urls: string[],
+  signal: AbortSignal,
+) {
+  try {
+    await Promise.all(
+      urls.map(async (url) => {
+        const data = await loadPhoto(url, signal);
+        if (!signal.aborted) photos.set(url, data);
+      }),
     );
-  const q = s.question;
+  } catch {
+    if (!signal.aborted)
+      setError("A picture failed to load. Check Wi-Fi and reload the page.");
+    return;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal.aborted || !socket.connected) return;
+    try {
+      await socket.timeout(2000).emitWithAck("picturesReady", { pin, index });
+      return;
+    } catch {
+      /* A second, identical signal is safe for this round. */
+    }
+  }
+  if (!signal.aborted)
+    setError("No reply from the host. Check Wi-Fi and reload the page.");
+}
+
+function roundReceiver(session: Connection) {
+  const { update, setExpired, setError } = session;
+  let loading: AbortController | undefined;
+  const photos = new Map<string, string>();
+
+  function receive(s: State) {
+    loading?.abort();
+    if (s.phase === "loading" && s.pictures) {
+      photos.clear();
+      loading = new AbortController();
+      void prepare(session, photos, s.pin, s.index, s.pictures, loading.signal);
+    } else if (s.question && photos.size) {
+      // Display the bytes we actually decoded, including a successful retry.
+      const local = (src?: string) =>
+        src ? (photos.get(src) ?? src) : undefined;
+      s = {
+        ...s,
+        question: {
+          ...s.question,
+          image: local(s.question.image),
+          options: s.question.options.map((o) => ({
+            ...o,
+            image: local(o.image),
+          })),
+        },
+      };
+    } else if (!s.question) photos.clear();
+    update(s);
+    setExpired(false);
+    setError("");
+    window.scrollTo(0, 0);
+  }
+  return { receive, abort: () => loading?.abort() };
+}
+
+function listen(session: Connection) {
+  const { socket, pending, wait, connect, update } = session;
+  const resumeGame = () => resume(session);
+  const { receive, abort } = roundReceiver(session);
+  function cancel() {
+    abort();
+    pending.current++;
+    wait(false);
+  }
+  function offline() {
+    cancel();
+    connect(false);
+  }
+  function closed() {
+    cancel();
+    closeSession(session);
+  }
+  function progress(
+    data: Pick<State, "count" | "voted" | "myCorrect" | "waiting"> & {
+      ranks?: Rank[];
+    },
+  ) {
+    update((s) => (s ? { ...s, ...data } : s));
+  }
+  socket
+    .on("connect", resumeGame)
+    .on("disconnect", offline)
+    .on("connect_error", offline)
+    .on("closed", closed)
+    .on("progress", progress)
+    .on("state", receive);
+  if (socket.connected) resumeGame();
+  return () => {
+    abort();
+    socket
+      .off("connect", resumeGame)
+      .off("disconnect", offline)
+      .off("connect_error", offline)
+      .off("closed", closed)
+      .off("progress", progress)
+      .off("state", receive);
+  };
+}
+
+function JoinFields({ session }: { session: Session }) {
+  const { pin, name, setPin, setName, setError, online, busy } = session;
+  return (
+    <>
+      <label>
+        Game PIN
+        <input
+          inputMode="numeric"
+          required
+          pattern="[0-9]{6}"
+          value={pin}
+          onChange={(e) => {
+            setPin(e.target.value.replace(/\D/g, "").slice(0, 6));
+            setError("");
+          }}
+        />
+      </label>
+      <label>
+        Nickname
+        <input
+          required
+          maxLength={24}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError("");
+          }}
+        />
+      </label>
+      <button disabled={!online || busy || !name.trim() || pin.length !== 6}>
+        Join game <ArrowRight />
+      </button>
+    </>
+  );
+}
+function JoinGame({
+  session,
+  onExit,
+  notice,
+}: {
+  session: Session;
+  onExit: () => void;
+  notice: string;
+}) {
+  const { host, pin, name, error } = session;
+  return (
+    <main className="live live-join">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          session.join(pin, name.trim());
+        }}
+      >
+        <h1>
+          <Mark /> Quiz Night
+        </h1>
+        {!host && <JoinFields session={session} />}
+        {notice && <p role="alert">{notice}</p>}
+        {host &&
+          (error ? (
+            <button type="button" onClick={onExit}>
+              Back to library
+            </button>
+          ) : (
+            <p>Opening game…</p>
+          ))}
+      </form>
+    </main>
+  );
+}
+type StageProps = { s: State; session: Session };
+
+function LiveHeader({ session, s, end }: StageProps & { end: () => void }) {
+  const { host, muted, mute, online, busy } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
     asking = s.phase === "question";
+  const revealing = s.phase === "locked" || s.phase === "spotlight";
+  return (
+    <header className="row">
+      <strong>
+        {host ? (
+          <>
+            <Mark /> Quiz Night
+          </>
+        ) : (
+          s.me?.name
+        )}
+      </strong>
+      {!lobby && !finished && (
+        <span>
+          {s.index + 1} / {s.total}
+        </span>
+      )}
+      {s.me && !revealing && (
+        <strong>
+          {s.me.score.toLocaleString()} pts
+          {!lobby && !asking && (
+            <small className="my-place">
+              #{place(s.ranks, s.me.score)} of {s.ranks.length}
+            </small>
+          )}
+        </strong>
+      )}
+      {host && s.music && (
+        <button
+          className="secondary"
+          aria-label={muted ? "Enable music" : "Mute music"}
+          onClick={() => mute(!muted)}
+        >
+          {muted ? <VolumeX /> : <Volume2 />}
+        </button>
+      )}
+      {host && !finished && (
+        <button className="secondary" onClick={end} disabled={busy || !online}>
+          End game
+        </button>
+      )}
+    </header>
+  );
+}
+
+function Lobby({
+  session,
+  s,
+  network,
+  next,
+}: StageProps & { network: Props["network"]; next: () => void }) {
+  const { host, busy, online } = session;
+  return (
+    <div className="live-lobby">
+      {host && (
+        <div className="live-ticket">
+          <h2>Scan to join</h2>
+          {network(s.pin)}
+          <div>
+            Game PIN
+            <strong>
+              {s.pin.slice(0, 3)} {s.pin.slice(3)}
+            </strong>
+          </div>
+        </div>
+      )}
+      <div>
+        <h1>{s.title}</h1>
+        {!host && <p>You're in! Waiting for the host to start.</p>}
+        <h2 className="row">
+          <Users /> {s.ranks.length} joined
+        </h2>
+        <div className="live-roster">
+          {s.ranks.map((p) => (
+            <span key={p.name}>{p.name}</span>
+          ))}
+        </div>
+        {host && (
+          <button disabled={busy || !online || !s.ranks.length} onClick={next}>
+            Start quiz <ArrowRight />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Round({ session, s, q }: StageProps & { q: Question }) {
+  const { host, update, setExpired, expired, busy, online } = session;
+  const asking = s.phase === "question";
+  function vote(answer: Answer) {
+    session.request("vote", { index: s.index, answer }, (ack) =>
+      update((prev) =>
+        prev?.phase === "question" && prev.index === s.index
+          ? {
+              ...prev,
+              voted: true,
+              myCorrect: ack.myCorrect,
+            }
+          : prev,
+      ),
+    );
+  }
+  return (
+    <>
+      {asking && (
+        <div className="row live-progress">
+          <Clock state={s} onExpired={setExpired} />
+          {s.count} / {s.ranks.length} answered
+        </div>
+      )}
+      {(!asking || !s.voted || !isScored(q)) && (
+        <div
+          className="live-prompt"
+          data-long={q.prompt.length > 80 || undefined}
+        >
+          {q.image && <img src={q.image} alt="Question" />}
+          <h1>{q.prompt}</h1>
+        </div>
+      )}
+      {asking ? (
+        s.voted ? (
+          <Receipt s={s} q={q} />
+        ) : expired ? (
+          <p role="status">Time’s up. Waiting for results…</p>
+        ) : (
+          <fieldset disabled={busy || !online}>
+            <Vote key={s.index} question={q} onVote={host ? undefined : vote} />
+          </fieldset>
+        )
+      ) : (
+        <Results s={s} q={q} />
+      )}
+    </>
+  );
+}
+
+function HostControls({
+  s,
+  session,
+  next,
+  end,
+}: StageProps & { next: () => void; end: () => void }) {
+  const { busy, online } = session;
+  const finished = s.phase === "finished",
+    asking = s.phase === "question";
+  return (
+    <footer className="row">
+      <span>PIN {s.pin}</span>
+      <button disabled={busy || !online} onClick={finished ? end : next}>
+        {finished
+          ? "Finish"
+          : s.phase === "loading"
+            ? "Start anyway"
+            : asking
+              ? "Reveal answers"
+              : s.index + 1 === s.total
+                ? "Show podium"
+                : "Next question"}
+        <ArrowRight />
+      </button>
+    </footer>
+  );
+}
+function Stage({
+  s,
+  session,
+  network,
+  next,
+}: StageProps & { network: Props["network"]; next: () => void }) {
+  const { host } = session;
+  const q = s.question;
+  if ((s.phase === "locked" || s.phase === "spotlight") && q)
+    return <Reveal s={s} q={q} key={s.phase} />;
+  if (s.phase === "lobby")
+    return <Lobby s={s} session={session} network={network} next={next} />;
+  if (s.phase === "loading")
+    return (
+      <div className="live-final" role="status">
+        <h1>Loading pictures…</h1>
+        <p>The timer starts when the pictures are ready.</p>
+        {host && (
+          <p>
+            Waiting for {s.waiting} {s.waiting === 1 ? "screen" : "screens"}.
+            You can start anyway if a phone is asleep.
+          </p>
+        )}
+      </div>
+    );
+  if (s.phase === "finished")
+    return (
+      <div className="live-final">
+        <h1>Final scores</h1>
+        <Board ranks={s.ranks} finished me={s.me} />
+      </div>
+    );
+  return q && <Round s={s} session={session} q={q} />;
+}
+
+export function Live(props: Props) {
+  const session = useSession(props);
+  const { host, network, onExit } = props;
+  const { online, error, state, audio } = session;
+  const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
+  const s = state;
+  if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
+  const lobby = s.phase === "lobby",
+    finished = s.phase === "finished";
   const revealing = s.phase === "locked" || s.phase === "spotlight";
   const expected = { pin: s.pin, index: s.index, phase: s.phase };
   function next() {
@@ -662,11 +1030,11 @@ export function Live({ socket, host, initialPin, onExit, network }: Props) {
       audio.current ??= new AudioContext();
       void audio.current.resume();
     }
-    request("next", expected);
+    session.request("next", expected);
   }
   function end() {
     if (finished || confirm("Close the game for everyone?"))
-      request("end", expected);
+      session.request("end", expected);
   }
   return (
     <main
@@ -674,174 +1042,11 @@ export function Live({ socket, host, initialPin, onExit, network }: Props) {
       data-phase={s.phase}
       style={{ "--stage": s.theme } as React.CSSProperties}
     >
-      <header className="row">
-        <strong>
-          {host ? (
-            <>
-              <Mark /> Quiz Night
-            </>
-          ) : (
-            s.me?.name
-          )}
-        </strong>
-        {!lobby && !finished && (
-          <span>
-            {s.index + 1} / {s.total}
-          </span>
-        )}
-        {s.me && !revealing && (
-          <strong>
-            {s.me.score.toLocaleString()} pts
-            {!lobby && !asking && (
-              <small className="my-place">
-                #{place(s.ranks, s.me.score)} of {s.ranks.length}
-              </small>
-            )}
-          </strong>
-        )}
-        {host && s.music && (
-          <button
-            className="secondary"
-            aria-label={muted ? "Enable music" : "Mute music"}
-            onClick={() => mute(!muted)}
-          >
-            {muted ? <VolumeX /> : <Volume2 />}
-          </button>
-        )}
-        {host && !finished && (
-          <button
-            className="secondary"
-            onClick={end}
-            disabled={busy || !online}
-          >
-            End game
-          </button>
-        )}
-      </header>
+      <LiveHeader session={session} s={s} end={end} />
       {notice && <p role="alert">{notice}</p>}
-      {revealing && q ? (
-        <Reveal s={s} q={q} key={s.phase} />
-      ) : lobby ? (
-        <div className="live-lobby">
-          {host && (
-            <div className="live-ticket">
-              <h2>Scan to join</h2>
-              {network(s.pin)}
-              <div>
-                Game PIN
-                <strong>
-                  {s.pin.slice(0, 3)} {s.pin.slice(3)}
-                </strong>
-              </div>
-            </div>
-          )}
-          <div>
-            <h1>{s.title}</h1>
-            {!host && <p>You're in! Waiting for the host to start.</p>}
-            <h2 className="row">
-              <Users /> {s.ranks.length} joined
-            </h2>
-            <div className="live-roster">
-              {s.ranks.map((p) => (
-                <span key={p.name}>{p.name}</span>
-              ))}
-            </div>
-            {host && (
-              <button
-                disabled={busy || !online || !s.ranks.length}
-                onClick={next}
-              >
-                Start quiz <ArrowRight />
-              </button>
-            )}
-          </div>
-        </div>
-      ) : s.phase === "loading" ? (
-        <div className="live-final" role="status">
-          <h1>Loading pictures…</h1>
-          <p>The timer starts when the pictures are ready.</p>
-          {host && (
-            <p>
-              Waiting for {s.waiting} {s.waiting === 1 ? "screen" : "screens"}.
-              You can start anyway if a phone is asleep.
-            </p>
-          )}
-        </div>
-      ) : finished ? (
-        <div className="live-final">
-          <h1>Final scores</h1>
-          <Board ranks={s.ranks} finished me={s.me} />
-        </div>
-      ) : (
-        q && (
-          <>
-            {asking && (
-              <div className="row live-progress">
-                <Clock state={s} onExpired={setExpired} />
-                {s.count} / {s.ranks.length} answered
-              </div>
-            )}
-            {(!asking || !s.voted || !isScored(q)) && (
-              <div
-                className="live-prompt"
-                data-long={q.prompt.length > 80 || undefined}
-              >
-                {q.image && <img src={q.image} alt="Question" />}
-                <h1>{q.prompt}</h1>
-              </div>
-            )}
-            {asking ? (
-              s.voted ? (
-                <Receipt s={s} q={q} />
-              ) : expired ? (
-                <p role="status">Time’s up. Waiting for results…</p>
-              ) : (
-                <fieldset disabled={busy || !online}>
-                  <Vote
-                    key={s.index}
-                    question={q}
-                    onVote={
-                      host
-                        ? undefined
-                        : (answer) =>
-                            request("vote", { index: s.index, answer }, (ack) =>
-                              update((prev) =>
-                                prev?.phase === "question" &&
-                                prev.index === s.index
-                                  ? {
-                                      ...prev,
-                                      voted: true,
-                                      myCorrect: ack.myCorrect,
-                                    }
-                                  : prev,
-                              ),
-                            )
-                    }
-                  />
-                </fieldset>
-              )
-            ) : (
-              <Results s={s} q={q} />
-            )}
-          </>
-        )
-      )}
+      <Stage s={s} session={session} network={network} next={next} />
       {host && !lobby && !revealing && (
-        <footer className="row">
-          <span>PIN {s.pin}</span>
-          <button disabled={busy || !online} onClick={finished ? end : next}>
-            {finished
-              ? "Finish"
-              : s.phase === "loading"
-                ? "Start anyway"
-                : asking
-                  ? "Reveal answers"
-                  : s.index + 1 === s.total
-                    ? "Show podium"
-                    : "Next question"}
-            <ArrowRight />
-          </button>
-        </footer>
+        <HostControls session={session} s={s} next={next} end={end} />
       )}
     </main>
   );
