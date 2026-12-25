@@ -1,7 +1,8 @@
 import type { Kind, Question, Quiz } from "./types.ts";
-import { blank, hasChoiceKey } from "./quiz.ts";
+import { maxSpellings, otherSpellings } from "./answers.ts";
+import { blank, checkSize, hasChoiceKey } from "./quiz.ts";
 import { isEmptyMeme } from "./meme.ts";
-import { isScored, valid } from "./scoring.ts";
+import { awardsPoints, hasKey, valid } from "./scoring.ts";
 
 export function duplicateQuiz(source: Quiz): Quiz {
   // The title input counts UTF-16 code units. Drop a partial surrogate pair.
@@ -29,12 +30,41 @@ export function changeQuestionType(q: Question, next: Kind): Question {
         hasChoiceKey(q.type) && valid(init, q.correct) ? q.correct : [];
     }
   }
-  return { ...q, ...init, prompt: q.prompt, seconds: q.seconds };
+  // These only make sense for the typed answer that they were chosen for.
+  const { accept: _, closest: __, golden, ...kept } = q;
+  const changed = { ...kept, ...init, prompt: q.prompt, seconds: q.seconds };
+  return golden && awardsPoints(changed) ? { ...changed, golden } : changed;
 }
 
 export function copyQuestion(questions: Question[], index: number) {
   const list = [...questions];
   list.splice(index + 1, 0, structuredClone(questions[index]));
+  return list;
+}
+
+// A new draft starts with one empty question. Nobody misses it.
+export function isUntouched([q, ...more]: Question[]) {
+  return (
+    !more.length &&
+    !q.prompt &&
+    !q.image &&
+    !(typeof q.correct === "string" && q.correct) &&
+    (!q.meme || isEmptyMeme(q.meme)) &&
+    q.options.every((option) => !option.text && !option.image)
+  );
+}
+
+// Adds all of the questions after the current one, or none if they do not fit.
+export function insertQuestions(quiz: Quiz, index: number, added: Question[]) {
+  const { questions } = quiz;
+  const at = isUntouched(questions) ? 0 : index + 1;
+  const list = [
+    ...questions.slice(0, at),
+    ...structuredClone(added),
+    ...(at ? questions.slice(at) : []),
+  ];
+  if (list.length > 100) throw Error("A quiz can have up to 100 questions.");
+  checkSize({ ...quiz, questions: list });
   return list;
 }
 
@@ -65,7 +95,7 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
       if (!option.text.trim() && !option.image)
         return issue("option-" + i, `Add text or a photo to answer ${i + 1}.`);
     }
-    if (isScored(q) && !valid(q, q.correct))
+    if (hasKey(q) && !valid(q, q.correct))
       return issue(
         "correct",
         q.type === "number"
@@ -74,6 +104,11 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
             ? "Enter the correct answer."
             : "Select a correct answer.",
       );
+    const spellings = q.type === "text" ? otherSpellings(q) : [];
+    if (spellings.length > maxSpellings)
+      return issue("accept", `Accept up to ${maxSpellings} other spellings.`);
+    if (spellings.some((spelling) => spelling.length > 180))
+      return issue("accept", "Use up to 180 characters for each spelling.");
     if (q.meme && !q.meme.image && !isEmptyMeme(q.meme))
       return issue("meme-photo", "Add a photo to the meme.");
   }

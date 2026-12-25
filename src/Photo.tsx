@@ -1,26 +1,6 @@
-import { useRef } from "react";
-
-async function resize(file: File) {
-  if (
-    !/^image\/(png|jpeg|webp|gif)$/i.test(file.type) ||
-    file.size > 15 * 1024 * 1024
-  )
-    throw Error("Use a PNG, JPG, GIF or WebP up to 15 MB.");
-  const bitmap = await createImageBitmap(file);
-  try {
-    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(scale * bitmap.width));
-    canvas.height = Math.max(1, Math.round(scale * bitmap.height));
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.82);
-  } finally {
-    bitmap.close();
-  }
-}
+import { useRef, useState } from "react";
+import { Picture } from "./Picture.tsx";
+import { preparePhoto } from "./photoFile.ts";
 
 type PhotoProps = {
   value?: string;
@@ -30,12 +10,26 @@ type PhotoProps = {
   change: (value?: string) => void;
 };
 
-export function Photo({ value, label, invalid, change, run }: PhotoProps) {
+function usePhotoFile({ change, run }: Pick<PhotoProps, "change" | "run">) {
   const input = useRef<HTMLInputElement>(null);
+  const [stopped, setStopped] = useState(false);
   function accept(file?: File) {
     if (!file || input.current?.matches(":disabled")) return;
-    run("Preparing photo…", async () => change(await resize(file)));
+    run("Preparing photo…", async () => {
+      const { image, stopped } = await preparePhoto(file);
+      change(image);
+      setStopped(!!stopped);
+    });
   }
+  function remove() {
+    change();
+    setStopped(false);
+  }
+  return { input, stopped, accept, remove };
+}
+
+export function Photo({ value, label, invalid, change, run }: PhotoProps) {
+  const { input, stopped, accept, remove } = usePhotoFile({ change, run });
   return (
     <div className="qe-photo">
       <input
@@ -66,16 +60,15 @@ export function Photo({ value, label, invalid, change, run }: PhotoProps) {
           accept(e.clipboardData.files[0]);
         }}
       >
-        {value ? <img src={value} alt={label} /> : "＋ Photo"}
+        {value ? <Picture src={value} alt={label} /> : "＋ Photo"}
       </button>
       {value && (
-        <button
-          type="button"
-          aria-label={"Remove " + label}
-          onClick={() => change()}
-        >
+        <button type="button" aria-label={"Remove " + label} onClick={remove}>
           ×
         </button>
+      )}
+      {value && stopped && (
+        <small role="status">Stands still. GIFs over 1 MB do not move.</small>
       )}
     </div>
   );

@@ -1,6 +1,9 @@
+import { maxSpellings, otherSpellings } from "./answers.ts";
+import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
-import { isScored, valid, normalizeNumberKey } from "./scoring.ts";
+import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
+import { spreadsheetRows, type Row } from "./spreadsheet.ts";
 import * as z from "zod";
 import {
   kinds,
@@ -53,18 +56,71 @@ export function blank(type: Kind = "single"): Question {
   };
 }
 
+const isTooLong = (prompt: string, options: { text: string }[]) =>
+  prompt.length > 300 || options.some((o) => o.text.length > 120);
+
+// Answers with a star before each correct one, as in both paste formats.
+function readAnswers(lines: string[]) {
+  const correct: number[] = [];
+  const options = lines.map((line, i) => {
+    if (line.startsWith("*")) correct.push(i);
+    return { text: line.replace(/^\*\s*/, "") };
+  });
+  return { options, correct };
+}
+
+const pasted = (prompt: string, answers: ReturnType<typeof readAnswers>) => ({
+  ...blank(answers.correct.length > 1 ? "multi" : "single"),
+  prompt,
+  ...answers,
+});
+
+function rowProblem({ cells: [prompt, ...cells] }: Row) {
+  const { options, correct } = readAnswers(cells);
+  return !prompt
+    ? "needs a question in the first cell."
+    : options.length < 2 || options.length > 4
+      ? "needs two to four answers after the question."
+      : options.some((o) => !o.text)
+        ? "has an empty cell between its answers."
+        : !correct.length
+          ? "needs * before each correct answer."
+          : isTooLong(prompt, options)
+            ? "is too long. Use up to 300 characters for the question and 120 per answer."
+            : undefined;
+}
+
+function questionFromRow(row: Row): Question {
+  const problem = rowProblem(row);
+  if (problem) throw Error(`Row ${row.number} ${problem}`);
+  const [prompt, ...cells] = row.cells;
+  return pasted(prompt, readAnswers(cells));
+}
+
+// Text can hold a tab too. Read it as a spreadsheet when most rows are whole
+// questions, or when it makes no sense as text and starts with several cells.
 export function parsePaste(source: string): Question[] {
+  const rows = spreadsheetRows(source);
+  const whole = rows.filter((row) => !rowProblem(row)).length;
+  if (whole && whole * 2 >= rows.length) return rows.map(questionFromRow);
+  try {
+    return parseBlocks(source);
+  } catch (problem) {
+    if (rows[0]?.cells.filter((text) => text).length > 1)
+      return rows.map(questionFromRow);
+    throw problem;
+  }
+}
+
+function parseBlocks(source: string): Question[] {
   return source
     .trim()
     .split(/\r?\n\s*\r?\n/)
     .map((group, i) => {
       const [prompt, ...lines] = group.split(/\r?\n/).map((s) => s.trim());
-      const correct: number[] = [];
-      const options = lines.map((line, j) => {
-        if (line.startsWith("*")) correct.push(j);
-        return { text: line.replace(/^\*\s*/, "") };
-      });
-      if (prompt.length > 300 || options.some((o) => o.text.length > 120))
+      const answers = readAnswers(lines);
+      const { options, correct } = answers;
+      if (isTooLong(prompt, options))
         throw Error(
           "Question " +
             (i + 1) +
@@ -82,12 +138,7 @@ export function parsePaste(source: string): Question[] {
             (i + 1) +
             " needs a prompt, 2–4 choices and * before each correct answer.",
         );
-      return {
-        ...blank(correct.length > 1 ? "multi" : "single"),
-        prompt,
-        options,
-        correct,
-      };
+      return pasted(prompt, answers);
     });
 }
 
@@ -131,6 +182,8 @@ const schema = z.object({
   title: z.string().trim().min(1).max(100),
   theme: z.string().regex(/^#[0-9a-f]{6}$/i),
   music: z.boolean(),
+  samePoints: z.boolean().optional(),
+  secret: z.boolean().optional(),
   questions: z
     .array(
       z.object({
@@ -144,6 +197,9 @@ const schema = z.object({
           z.array(z.number().int().min(0).max(3)).max(4),
           z.string().trim().min(1).max(180),
         ]),
+        accept: z.array(z.string().trim().max(180)).optional(),
+        closest: z.boolean().optional(),
+        golden: z.boolean().optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
       }),
@@ -151,6 +207,21 @@ const schema = z.object({
     .min(1)
     .max(100),
 });
+
+// Settings that a question does not use are no mistake. Leave them out, so that
+// they cannot surprise anyone after a change of type.
+function dropUnused(q: Question) {
+  if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
+  if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
+  if (!q.accept?.length) delete q.accept;
+  if (!isClosest(q)) delete q.closest;
+  if (!q.golden || !awardsPoints(q)) delete q.golden;
+}
+
+export function checkSize(quiz: Quiz) {
+  if (new TextEncoder().encode(JSON.stringify(quiz)).length > 8_000_000)
+    throw Error("Quiz too large. Use fewer photos (8 MB per quiz).");
+}
 
 export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
   const result = schema.safeParse(raw);
@@ -162,8 +233,9 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     throw Error(path + " · " + issue.message);
   }
   const quiz = result.data;
-  if (new TextEncoder().encode(JSON.stringify(quiz)).length > 8_000_000)
-    throw Error("Quiz too large. Use fewer photos (8 MB per quiz).");
+  if (!quiz.samePoints) delete quiz.samePoints;
+  if (!quiz.secret) delete quiz.secret;
+  checkSize(quiz);
   quiz.questions.forEach((q, i) => {
     if (fromFile && q.type === "number" && typeof q.correct === "string")
       q.correct = normalizeNumberKey(q.correct);
@@ -171,9 +243,10 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     function fail(msg: string): never {
       throw Error("Question " + (i + 1) + " · " + msg);
     }
-    // A meme is a bonus. One that was added but never filled in is no mistake.
-    if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
+    dropUnused(q);
     if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
+    if (q.accept && q.accept.length > maxSpellings)
+      fail(`Accept up to ${maxSpellings} other spellings.`);
     const n = options.length;
     if (blank(type).options.length) {
       if (n < 2 || options.some((o) => !o.text && !o.image))
@@ -186,7 +259,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
       if (type === "picture" && options.some((o) => !o.image))
         fail("Add a photo to each answer.");
     } else if (n) fail("Unexpected choices.");
-    if (isScored(q) ? !valid(q, correct) : correct.length !== 0)
+    if (hasKey(q) ? !valid(q, correct) : correct.length !== 0)
       fail(
         type === "number"
           ? "Enter a decimal number, for example 1.25."

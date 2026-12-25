@@ -5,12 +5,14 @@ import {
   copyQuestion,
   duplicateQuiz,
   firstDraftIssue,
+  insertQuestions,
   validTimer,
   withTimer,
 } from "../src/draft.ts";
 import { blank, parsePaste, validate } from "../src/quiz.ts";
 import { points } from "../src/scoring.ts";
-import type { Quiz } from "../src/types.ts";
+import type { Question, Quiz } from "../src/types.ts";
+import { item } from "./question.ts";
 
 function draft(): Quiz {
   return {
@@ -235,4 +237,68 @@ test("a meme follows its question to a new type and into an independent copy", (
   assert.deepEqual(copy.meme, meme);
   copy.meme!.text = "Changed";
   assert.equal(source.meme.text, "Told you so");
+});
+
+const prompts = (questions: Question[]) => questions.map((q) => q.prompt);
+const asked = (...names: string[]) =>
+  names.map((prompt) => ({ ...item(2), prompt }));
+
+test("picked questions land after the current one, in their own order", () => {
+  const quiz = { ...draft(), questions: asked("a", "b", "c") };
+  const picked = asked("x", "y");
+  for (const [index, expected] of [
+    [0, "axybc"],
+    [2, "abcxy"],
+  ] as const)
+    assert.equal(
+      prompts(insertQuestions(quiz, index, picked)).join(""),
+      expected,
+    );
+  assert.deepEqual(prompts(quiz.questions), ["a", "b", "c"]);
+});
+
+test("picked questions bring everything along and are independent of the original", () => {
+  const meme = { image: "/images/m", text: "Ha", motion: "pop" as const };
+  const [source] = asked("x").map((q) => ({
+    ...q,
+    seconds: 45,
+    golden: true,
+    meme,
+  }));
+  const before = structuredClone(source);
+  const questions = insertQuestions({ ...draft(), questions: asked("a") }, 0, [
+    source,
+  ]);
+  assert.deepEqual(questions[1], source);
+  questions[1].options[0].text = "Changed";
+  questions[1].meme!.text = "Changed";
+  assert.deepEqual(source, before);
+});
+
+test("an untouched new draft is replaced, and any work in it is kept", () => {
+  const fresh = { ...draft(), questions: [blank()] };
+  assert.deepEqual(prompts(insertQuestions(fresh, 0, asked("x"))), ["x"]);
+  for (const patch of [
+    { prompt: "Half a quest" },
+    { image: "/images/1" },
+    { options: [{ text: "Yes" }, { text: "" }] },
+    { meme: { text: "Ha", motion: "pop" as const } },
+    { ...blank("text"), correct: "Paris" },
+  ]) {
+    const quiz = { ...fresh, questions: [{ ...blank(), ...patch }] };
+    assert.equal(insertQuestions(quiz, 0, asked("x")).length, 2);
+  }
+});
+
+test("too many or too large questions add nothing", () => {
+  const many = (n: number) => asked(...Array(n).fill("q"));
+  const quiz = { ...draft(), questions: many(98) };
+  assert.equal(insertQuestions(quiz, 0, many(2)).length, 100);
+  assert.throws(() => insertQuestions(quiz, 0, many(3)), /up to 100 questions/);
+  const heavy = (n: number) =>
+    many(n).map((q) => ({ ...q, image: "x".repeat(1_900_000) }));
+  const large = { ...draft(), questions: heavy(2) };
+  assert.equal(insertQuestions(large, 0, heavy(2)).length, 4);
+  assert.throws(() => insertQuestions(large, 0, heavy(3)), /8 MB per quiz/);
+  assert.equal(large.questions.length, 2);
 });

@@ -1,6 +1,7 @@
 import { answerText } from "./answers.ts";
+import { isClosest, offBy } from "./closest.ts";
 import { favorites, popularPoints } from "./popular.ts";
-import { fastestMs } from "./scoring.ts";
+import { fastestMs, worth } from "./scoring.ts";
 import type { Question, Result, State } from "./types.ts";
 
 // The words of the reveal. Kept apart from the screens so that each rule can
@@ -45,7 +46,48 @@ export function roomVerdict(answered: number, right: number, players: number) {
   return right + " of " + players + " got it right";
 }
 
-export const popularReward = popularPoints.toLocaleString("en-US") + " points";
+const inPoints = (n: number) => n.toLocaleString("en-US") + " points";
+export const popularReward = inPoints(popularPoints);
+const reward = (q: Question) => inPoints(popularPoints * worth(q));
+
+// What is special about how a question gives points. Told before anyone votes.
+export function voteRule(q: Question) {
+  if (q.type === "popular")
+    return {
+      name: q.golden ? "Golden popular vote" : "Popular vote",
+      rule: "Most votes wins " + reward(q),
+    };
+  if (isClosest(q))
+    return {
+      name: q.golden ? "Golden question, closest wins" : "Closest wins",
+      rule: "The nearest guess wins " + reward(q),
+    };
+  if (q.golden) return { name: "Golden question", rule: "Worth twice as much" };
+}
+
+// What players should know before the first question.
+export const secretRule = "The standings are secret until the podium.";
+export function lobbyRules({ samePoints, secret }: State) {
+  const speed = samePoints
+    ? "Same points for everyone. No need to rush."
+    : "Faster answers earn more points.";
+  return secret ? [speed, secretRule] : [speed];
+}
+
+const distance = (off: string) => (off === "0" ? "Spot on!" : off + " off");
+
+// Who was nearest, and by how much.
+export function closestVerdict(q: Question, votes: Result[]) {
+  const winners = votes.filter(({ points }) => points > 0);
+  if (!winners.length) return "No guesses this time";
+  const who =
+    winners.length > 2
+      ? winners.length + " players"
+      : winners.map(({ name }) => name).join(" and ");
+  const be = winners.length > 1 ? " were " : " was ";
+  const off = offBy(String(q.correct), String(winners[0].answer));
+  return who + be + (off === "0" ? "spot on!" : `closest · ${off} off`);
+}
 
 // What the shared screen says about a popular vote. Its key holds the winners.
 export function popularHeadline(q: Question) {
@@ -54,8 +96,8 @@ export function popularHeadline(q: Question) {
   const tied = q.correct.length > 1;
   return {
     kicker: tied
-      ? "It’s a tie! · " + popularReward + " each"
-      : "Most votes · " + popularReward,
+      ? "It’s a tie! · " + reward(q) + " each"
+      : "Most votes · " + reward(q),
     title: answerText(q, q.correct),
   };
 }
@@ -74,6 +116,11 @@ export function popularCount(votes: Result[], players: number) {
 
 // What a player reads on their own phone.
 export function playerVerdict(s: State, q: Question, mine?: Result) {
+  if (mine && isClosest(q))
+    return {
+      kicker: distance(offBy(String(q.correct), String(mine.answer))),
+      title: mine.points ? "Closest!" : "Not closest",
+    };
   const popular = q.type === "popular";
   if (mine?.points)
     return popular
@@ -86,6 +133,6 @@ export function playerVerdict(s: State, q: Question, mine?: Result) {
     };
   return {
     kicker: s.index + 1 === s.total ? "Round over" : "Next one’s yours",
-    title: popular ? "No vote" : "No answer",
+    title: popular ? "No vote" : isClosest(q) ? "No guess" : "No answer",
   };
 }

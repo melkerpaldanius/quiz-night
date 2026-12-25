@@ -26,14 +26,16 @@ import {
   ArrowLeft,
   RefreshCw,
 } from "lucide-react";
+import { Picture } from "./Picture.tsx";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
 import { downloadFile } from "./download.ts";
-import { standingsCsv } from "./standings.ts";
+import { answersCsv, standingsCsv } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
+import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
-import { place } from "./scoring.ts";
+import { isScored, place } from "./scoring.ts";
 import { describeRound } from "./report.ts";
 import { answerText } from "./answers.ts";
 import type { Answer, Question, Quiz, Report } from "./types.ts";
@@ -193,6 +195,31 @@ function count(n: number, word: string) {
   return n + " " + word + (n === 1 ? "" : "s");
 }
 
+function CsvDownload({
+  name,
+  label,
+  csv,
+}: {
+  name: string;
+  label: string;
+  csv: () => string;
+}) {
+  return (
+    <button
+      className="secondary standings-download"
+      onClick={() =>
+        downloadFile(
+          "quiz-night-" + name + ".csv",
+          new Blob([csv()], { type: "text/csv;charset=utf-8" }),
+        )
+      }
+    >
+      <Download size={18} aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
 function ReportDetails({ id }: { id: string }) {
   const [report, setReport] = useState<Report>();
   const [error, fail] = useState("");
@@ -228,6 +255,11 @@ function ReportDetails({ id }: { id: string }) {
   if (!report) return <p>Loading rounds…</p>;
   return (
     <>
+      <CsvDownload
+        name={"answers-" + id}
+        label="Download answers (CSV)"
+        csv={() => answersCsv(report.rounds)}
+      />
       {report.rounds.map((round, index) => (
         <ReportRound key={index} round={round} number={index + 1} />
       ))}
@@ -251,13 +283,17 @@ function ReportRound({
         <span className="stats">{summary}</span>
       </summary>
       {question.image && (
-        <img className="sample" src={question.image} alt="Question" />
+        <Picture className="sample" src={question.image} alt="Question" />
       )}
       {question.options.map(
         (option, index) =>
           option.image && (
             <figure key={index}>
-              <img className="sample" src={option.image} alt={option.text} />
+              <Picture
+                className="sample"
+                src={option.image}
+                alt={option.text}
+              />
               <figcaption>Picture {"ABCD"[index]}</figcaption>
             </figure>
           ),
@@ -307,20 +343,11 @@ function Reports({ reports }: { reports: Library["reports"] }) {
                   </li>
                 ))}
               </ol>
-              <button
-                className="secondary standings-download"
-                onClick={() =>
-                  downloadFile(
-                    "quiz-night-standings-" + r.id + ".csv",
-                    new Blob([standingsCsv(r.ranks)], {
-                      type: "text/csv;charset=utf-8",
-                    }),
-                  )
-                }
-              >
-                <Download size={18} aria-hidden="true" />
-                Download standings (CSV)
-              </button>
+              <CsvDownload
+                name={"standings-" + r.id}
+                label="Download standings (CSV)"
+                csv={() => standingsCsv(r.ranks)}
+              />
               <ReportDetails id={r.id} />
             </>
           )}
@@ -369,14 +396,18 @@ function StudyAnswer({
         q.correct.map(
           (i) =>
             q.options[i].image && (
-              <img key={i} className="sample" src={q.options[i].image} />
+              <Picture key={i} className="sample" src={q.options[i].image} />
             ),
         )}
     </>
   );
 }
 
-function useStudy(quiz: Quiz, mode: string) {
+function useStudy(source: Quiz, mode: string) {
+  // An assignment was mixed when it was created. Flashcards show no choices.
+  const [quiz] = useState(() =>
+    mode === "Practice" ? mixOrderings(source) : source,
+  );
   const [answers, set] = useState<Answer[]>([]);
   const [attemptId] = useState(operationId);
   const [name, rename] = useState("");
@@ -488,8 +519,13 @@ function StudyRound({ session }: { session: StudySession }) {
           onChange={(e) => rename(e.target.value)}
         />
       )}
+      {q.golden && isScored(q) && (
+        <p className="vote-rule" data-golden>
+          Golden question · <span>Worth twice as much</span>
+        </p>
+      )}
       <h1>{q.prompt}</h1>
-      {q.image && <img className="sample" src={q.image} />}
+      {q.image && <Picture className="sample" src={q.image} />}
       {!answered &&
         (cards ? (
           <button onClick={() => record([])}>Show answer</button>
@@ -618,6 +654,7 @@ function LibraryEditor({
   return (
     <Editor
       quiz={edit.quiz}
+      library={l.quizzes}
       initialPaste={edit.paste}
       onCancel={() => {
         editor(undefined);
@@ -913,12 +950,15 @@ function QuizShelf({
 
 function FeaturedQuiz({ state }: { state: HomeState }) {
   const { q, show, resume, play, run } = state;
+  // Off for every new choice of quiz, because some answers need their place.
+  const [mixed, setMixed] = useState<string>();
+  const mix = mixed === q.id;
   async function startGame() {
     show("Starting");
     try {
       const result = await socket
         .timeout(5000)
-        .emitWithAck("start", { id: q.id });
+        .emitWithAck("start", { id: q.id, mix });
       if (result.error) {
         resume(result.pin || "");
         throw Error(result.error);
@@ -942,6 +982,14 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
             <Play fill="currentColor" size={20} />
             Start game
           </button>
+          <label className="mix">
+            <input
+              type="checkbox"
+              checked={mix}
+              onChange={(e) => setMixed(e.target.checked ? q.id : undefined)}
+            />
+            Mix the questions and answers
+          </label>
         </div>
       </div>
       <div className="controls">

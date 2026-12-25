@@ -19,8 +19,11 @@ import {
 import type { Question, Rank, Result, State } from "./types.ts";
 import "./reveal.css";
 
+import { Picture } from "./Picture.tsx";
 import { answerText } from "./answers.ts";
+import { isClosest } from "./closest.ts";
 import {
+  closestVerdict,
   openHeadline,
   playerVerdict,
   popularCount,
@@ -154,7 +157,13 @@ function OpenVote({ s, q }: { s: State; q: Question }) {
 function Locked({ s, q }: { s: State; q: Question }) {
   return (
     <>
-      <h1>{isScored(q) ? "Answers locked!" : "Voting closed!"}</h1>
+      <h1>
+        {isScored(q)
+          ? "Answers locked!"
+          : isClosest(q)
+            ? "Guesses locked!"
+            : "Voting closed!"}
+      </h1>
       <p>
         {s.count} of {s.participants ?? s.ranks.length} answered
       </p>
@@ -201,7 +210,7 @@ function PhoneVerdict({
         ) : null}
       </div>
       <PersonalBadges me={me} mine={mine} streaks={isScored(q)} />
-      {s.ranks.length > 1 && (
+      {s.ranks.length > 1 && !s.secret && (
         <p className="place-caption">
           #{place(s.ranks, me.score)} of {s.ranks.length}
         </p>
@@ -210,21 +219,20 @@ function PhoneVerdict({
   );
 }
 
+const keyNames: Partial<Record<Question["type"], string>> = {
+  order: "Correct order",
+  multi: "Correct choices",
+};
+const keyHeadline = (q: Question) => ({
+  kicker: keyNames[q.type] ?? "Correct answer",
+  title: answerText(q, q.correct),
+});
+
 // What everyone sees on the shared screen.
 function RoomResult({ s, q, right }: { s: State; q: Question; right: number }) {
   const players = s.participants ?? s.ranks.length;
   const popular = q.type === "popular";
-  const { kicker, title } = popular
-    ? popularHeadline(q)
-    : {
-        kicker:
-          q.type === "order"
-            ? "Correct order"
-            : q.type === "multi"
-              ? "Correct choices"
-              : "Correct answer",
-        title: answerText(q, q.correct),
-      };
+  const { kicker, title } = popular ? popularHeadline(q) : keyHeadline(q);
   const snapshot =
     Array.isArray(q.correct) && q.correct.length === 1
       ? q.options[q.correct[0]]?.image
@@ -233,13 +241,15 @@ function RoomResult({ s, q, right }: { s: State; q: Question; right: number }) {
     <>
       <p className="show-kicker">{kicker}</p>
       <h1 className={title.length > 24 ? "long-answer" : ""}>
-        {snapshot && <img src={snapshot} alt="" />}
+        {snapshot && <Picture src={snapshot} alt="" />}
         {title}
       </h1>
       <p>
         {popular
           ? popularCount(s.results ?? [], players)
-          : roomVerdict(s.count, right, players)}
+          : isClosest(q)
+            ? closestVerdict(q, s.results ?? [])
+            : roomVerdict(s.count, right, players)}
       </p>
       <RoomKudos s={s} />
     </>
@@ -295,6 +305,26 @@ export function Reveal({ s, q }: { s: State; q: Question }) {
   );
 }
 
+// Before the question, so that everyone knows what is at stake.
+export function GoldenAnnouncement({ s }: { s: State }) {
+  return (
+    <section role="status" className="reveal-stage golden-stage mood-happy">
+      <div className="owl-wrap">
+        <div className="stage-halo" />
+        <Sparks />
+        <Owl mood="happy" />
+      </div>
+      <div className="stage-copy">
+        <p className="show-kicker">Golden question</p>
+        <h1>Worth twice as much!</h1>
+        <p>
+          Question {s.index + 1} of {s.total}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function Receipt({ s, q }: { s: State; q: Question }) {
   const verdict = isScored(q) ? s.myCorrect : undefined;
   const Icon = verdict === undefined ? LockKeyhole : verdict ? Check : X;
@@ -304,7 +334,10 @@ export function Receipt({ s, q }: { s: State; q: Question }) {
         <Icon aria-hidden strokeWidth={3} />
       </div>
       {verdict === undefined ? (
-        <h2>{q.type === "popular" ? "Vote" : "Answer"} received</h2>
+        <h2>
+          {q.type === "popular" ? "Vote" : isClosest(q) ? "Guess" : "Answer"}{" "}
+          received
+        </h2>
       ) : (
         <>
           <h2>{verdict ? "Correct!" : "Not quite!"}</h2>
