@@ -23,7 +23,7 @@ export function checkQuality(report: Health) {
     throw Error(
       "Functions exceed 60 lines. Run npx fallow@4.0.1 health to inspect them.",
     );
-  return score;
+  return { score, goalMet: score > 95 };
 }
 
 if (import.meta.main) {
@@ -47,6 +47,7 @@ if (import.meta.main) {
     ],
     { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
   );
-  const score = checkQuality(JSON.parse(json));
-  console.log(`Fallow ${score}/100. No functions exceed 60 lines.`);
+  const { score, goalMet } = checkQuality(JSON.parse(json));
+  const status = goalMet ? "Goal met." : "Passed. Aim for a score above 95.";
+  console.log(`Fallow ${score}/100. ${status} No functions exceed 60 lines.`);
 }

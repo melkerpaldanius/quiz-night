@@ -25,3 +25,12 @@ test("an incomplete or empty analysis cannot pass", () => {
   empty.summary.functions_analyzed = 0;
   assert.throws(() => checkQuality(empty), /incomplete/);
 });
+
+test("the advisory goal requires more than 95 without raising the minimum", () => {
+  for (const score of [90, 95, 95.1]) {
+    assert.deepEqual(checkQuality(report(score, 0)), {
+      score,
+      goalMet: score === 95.1,
+    });
+  }
+});

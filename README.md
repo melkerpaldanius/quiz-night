@@ -110,7 +110,7 @@ A quiz night should not stop halfway. Every change is tested automatically, from
 - **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 15 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
-- **Code quality** is checked on every branch push and pull request. Run `npm run quality` locally to check both requirements. [Fallow](https://github.com/fallow-rs/fallow) must score the project at least **90/100**, and every function it measures must be **60 lines or fewer**, including in tests.
+- **Code quality** is checked on every branch push and pull request. Run `npm run quality` locally to check both requirements. We require a [Fallow](https://github.com/fallow-rs/fallow) score of at least **90/100**. Our goal is **above 95/100**. Every measured function must be **60 lines or fewer**, including in tests.
 
 See [development and testing](docs/guide.md#development-and-testing) for the commands.
 
