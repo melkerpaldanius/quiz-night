@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generate } from "../src/generate.ts";
+import { generate, generateDraft } from "../src/generate.ts";
 import { parsePaste } from "../src/quiz.ts";
 
 test("local generation uses an installed model and produces editable questions", async () => {
@@ -122,4 +122,102 @@ test("the right answer moves from question to question", async () => {
   );
   for (const { options, correct } of drafts)
     assert.equal(options[Number(correct[0])].text, "Right");
+});
+
+const settings = {
+  topic: "",
+  source: "x".repeat(900) + " Paris",
+  language: "Swedish",
+  count: 10,
+  difficulty: "Easy",
+  boolean: true,
+  text: true,
+};
+
+test("a local model gets the source and settings and only usable questions reach review", async () => {
+  const questions = [
+    null,
+    { prompt: "?", options: ["a", "a"] },
+    { prompt: "City?", options: ["Paris", "Oslo"] },
+    { type: "boolean", prompt: "Paris ligger i Norge.", answer: false },
+    { type: "boolean", prompt: "Sant?", answer: "false" },
+    { type: "text", prompt: "Tom?", answer: "  " },
+    { type: "text", prompt: "Land?", answer: " Frankrike " },
+  ];
+  const drafts = await generateDraft(settings, async (url, init) => {
+    if (url.endsWith("tags"))
+      return Response.json({ models: [{ name: "local" }] });
+    const { prompt } = JSON.parse(String(init.body));
+    for (const word of [
+      "10",
+      "Easy",
+      "Swedish",
+      settings.source,
+      "boolean",
+      "text",
+    ])
+      assert.ok(prompt.includes(word));
+    return Response.json({ response: JSON.stringify({ questions }) });
+  });
+  assert.deepEqual(
+    drafts.map((q) => [q.type, q.prompt, q.correct]),
+    [
+      ["single", "City?", [0]],
+      ["boolean", "Paris ligger i Norge.", [1]],
+      ["text", "Land?", "Frankrike"],
+    ],
+  );
+  assert.deepEqual(drafts[1].options, [{ text: "True" }, { text: "False" }]);
+});
+
+test("respect the requested count and kinds, rejecting invalid settings before Ollama", async () => {
+  const models = [{ name: "local" }];
+  const questions = [
+    { type: "text", prompt: "Country?", answer: "France" },
+    { type: "boolean", prompt: "Yes?", answer: true },
+    { prompt: "Q", options: ["a", "b"] },
+    { prompt: "Extra", options: ["a", "b"] },
+  ];
+  const drafts = await generateDraft(
+    { ...settings, count: 1, boolean: false, text: false },
+    local(models, questions),
+  );
+  assert.deepEqual(
+    drafts.map((q) => q.prompt),
+    ["Q"],
+  );
+  for (const bad of [
+    { count: 0 },
+    { count: 21 },
+    { count: 2.5 },
+    { source: " " },
+    { source: "a".repeat(10001) },
+  ]) {
+    const used: string[] = [];
+    await assert.rejects(() =>
+      generateDraft({ ...settings, ...bad }, local(models, questions, used)),
+    );
+    assert.deepEqual(used, []);
+  }
+});
+
+test("broken JSON or no valid questions fails instead of inserting an empty draft", async () => {
+  for (const response of ["bad", '{"questions":[{}]}', '{"questions":[]}']) {
+    await assert.rejects(() =>
+      generateDraft(settings, async (url) =>
+        Response.json(
+          url.endsWith("tags") ? { models: [{ name: "mine" }] } : { response },
+        ),
+      ),
+    );
+  }
+});
+
+test("older editors expecting paste blocks still reject a partial draft", async () => {
+  await assert.rejects(() =>
+    generate(
+      "Paris",
+      local([{ name: "local" }], [{ prompt: "Q", options: ["a", "b"] }, {}]),
+    ),
+  );
 });
