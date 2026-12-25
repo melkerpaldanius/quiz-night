@@ -19,14 +19,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/bin/ephyra
@@ -49,7 +49,7 @@ jobs:
           EPHYRA_BUDGET_MS: ${{ inputs.budget_ms || '180000' }}
           EPHYRA_TESTS: "1000000"
           EPHYRA_REPORT_JSON: ${{ github.workspace }}/test/ephyra/.ephyra/reports/weekly.jsonl
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: property-failures
