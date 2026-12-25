@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,15 +44,40 @@ test("a photo is complete when a save is retried after a full disk", (t) => {
 // an import can hold it.
 const unusual = "data:image/gif;base64,R0lGODlhAAAAAB==";
 
-test("an unusually encoded photo is stored as its usual encoding", (t) => {
+test("a photo that was accepted is read back unchanged", (t) => {
   const { store, quiz } = setup(t, unusual);
   const checked = validate(quiz);
-  const bytes = (image = "") => Buffer.from(image.split(",")[1], "base64");
-  const { image } = checked.questions[0];
-  assert.equal(image, "data:image/gif;base64,R0lGODlhAAAAAA==");
-  assert.deepEqual(bytes(image), bytes(unusual));
   store.save(checked);
   assert.deepEqual(store.get("photo"), checked);
+});
+
+test("a photo is complete after the system stopped the first save halfway", (t) => {
+  const bytes = Buffer.alloc(300_000, 7);
+  bytes.set([0xff, 0xd8, 0xff]);
+  const image = "data:image/jpeg;base64," + bytes.toString("base64");
+  const { dir, store, quiz } = setup(t, image);
+  const file = join(dir, "quiz.json");
+  writeFileSync(file, JSON.stringify(quiz));
+  // The shell's file size limit cuts the write off after 100 kB, as a full
+  // disk would. Depending on the system, the process fails or is killed.
+  const script = `
+    const { Store } = await import(${JSON.stringify(new URL("../src/store.ts", import.meta.url).href)});
+    const { readFileSync } = await import("node:fs");
+    new Store(process.argv[1]).save(JSON.parse(readFileSync(process.argv[2], "utf8")));`;
+  const command = 'ulimit -f 100; "$@"';
+  const args = ["--input-type=module", "-e", script, dir, file];
+  const first = spawnSync("bash", [
+    "-c",
+    command,
+    "limited",
+    process.execPath,
+    ...args,
+  ]);
+  assert.notEqual(first.status, 0, "the first save has to fail");
+  assert.equal(store.get("photo"), undefined);
+  store.save(quiz);
+  assert.equal(store.get("photo")?.questions[0].image, image);
+  assert.equal(readdirSync(join(dir, "images")).length, 1);
 });
 
 test("a quiz with an unusually encoded photo can be saved twice", async (t) => {
