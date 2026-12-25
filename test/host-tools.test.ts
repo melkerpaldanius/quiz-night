@@ -1,6 +1,6 @@
-import { test, before, after } from "node:test";
+import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { click, draft, evening, question } from "./evening.ts";
 
 // A host's buttons on the shared screen, played with real phones' pages.
@@ -369,30 +369,40 @@ test("a host who plays along on a phone gets from the lobby to the podium in two
   assert.equal((await api("library")).reports.length, 1);
 });
 
-test("a host approves a typed answer on the results, and takes it back", async (t) => {
+// A phone for each answer to one typed question, up to the results.
+async function typedResults(t: TestContext, ...answers: string[]) {
   const typed = question({
     type: "text",
     prompt: "Who wrote the ninth symphony?",
     options: [],
     correct: "Beethoven",
   });
-  const { host, player, open, api } = await evening(
-    t,
-    browser,
-    draft({ samePoints: true, questions: [typed] }),
-  );
-  const { page, pin } = await host("Draft");
-  const phones = [];
-  for (const name of ["Ari", "Bo", "Cy"]) phones.push(await player(pin, name));
-  await page.getByText("3 joined").waitFor();
+  const quiz = draft({ samePoints: true, questions: [typed] });
+  const game = await evening(t, browser, quiz);
+  const { page, pin } = await game.host("Draft");
+  const phones: Page[] = [];
+  for (const i of answers.keys())
+    phones.push(await game.player(pin, ["Ari", "Bo", "Cy"][i]));
+  await page.getByText(answers.length + " joined").waitFor();
   await click(page, "Start quiz");
-  const answers = ["Bethoven", "Beethoven", "bethoven"];
   for (const [i, phone] of phones.entries()) {
     await phone.locator("input").fill(answers[i]);
     await click(phone, "Submit");
   }
-  await page.getByText("3 / 3 answered").waitFor();
+  await page
+    .getByText(`${answers.length} / ${answers.length} answered`)
+    .waitFor();
   await click(page, "Reveal answers");
+  return { ...game, page, phones };
+}
+
+test("a host approves a typed answer on the results, and takes it back", async (t) => {
+  const { page, phones, open, api } = await typedResults(
+    t,
+    "Bethoven",
+    "Beethoven",
+    "bethoven",
+  );
   const chip = page.getByRole("button", {
     name: "bethoven ×2, count as right",
   });
