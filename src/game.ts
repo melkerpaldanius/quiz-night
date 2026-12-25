@@ -154,6 +154,29 @@ function recordRound(g: Session, players: Player[]) {
   g.rounds.push({ question, results, participants: players.length });
 }
 
+// Why a new player cannot join, if there is a reason.
+function newcomerProblem(g: Session, socket: Socket, name: string) {
+  if (g.phase === "finished") return "Game over";
+  if (g.viewers.has(socket)) return "Already joined";
+  if (!name || name.length > 24) return "Choose a name of 1 to 24 characters";
+  for (const { rank } of g.players.values())
+    if (readAs(rank.name) === readAs(name)) return "That name is taken";
+}
+
+// Gives a player who has joined before their place back.
+function rejoin(g: Session, socket: Socket, token: string): Reply {
+  const player = g.players.get(token);
+  if (!player) return { error: "Please join again" };
+  g.viewers.set(socket, player);
+  publish(g, socket);
+  return { pin: g.pin, token };
+}
+
+function picturesIn({ image, options }: Question) {
+  const all = [image, ...options.map((option) => option.image)];
+  return [...new Set(all.filter((url): url is string => !!url))];
+}
+
 export function games(
   io: Server,
   getQuiz: (id: string) => Quiz | undefined,
@@ -193,6 +216,53 @@ export function games(
         publish(g);
       });
     });
+  }
+
+  function startRound(g: Session, index: number): Reply {
+    const question = g.quiz.questions[index];
+    try {
+      g.displayed = photos ? photos.present(question) : question;
+    } catch {
+      return { error: "Cannot load question photos." };
+    }
+    g.index = index;
+    g.previousOrder = undefined;
+    for (const p of g.players.values()) {
+      delete p.vote;
+      delete p.rank.movement;
+    }
+    const pictures = photos ? picturesIn(g.displayed) : [];
+    if (!pictures.length) {
+      beginVoting(g);
+      return {};
+    }
+    // Wait only for screens connected at the start of the round. A host can
+    // continue explicitly if a phone is locked or a download has failed.
+    g.phase = "loading";
+    g.deadline = 0;
+    g.loading = {
+      pictures,
+      waiting: new Set(
+        [...g.viewers.keys()].filter((s) => s.id !== g.pendingHostId),
+      ),
+    };
+    publish(g);
+    return {};
+  }
+  function finish(g: Session): Reply {
+    try {
+      save({
+        title: g.quiz.title,
+        date: new Date().toISOString(),
+        ranks: ranks(g),
+        rounds: g.rounds,
+      });
+    } catch {
+      return { error: "Could not save report. Check disk space and retry." };
+    }
+    g.phase = "finished";
+    publish(g);
+    return {};
   }
 
   function close(g: Session) {
@@ -298,36 +368,18 @@ export function games(
         (typeof joinKey !== "string" || !/^[a-f0-9]{32}$/.test(joinKey))
       )
         return { error: "Invalid join key" };
+      const nickname = typeof name === "string" ? name.trim() : "";
+      if (typeof token === "string") return rejoin(g, socket, token);
       // A retry can arrive before the client ever received its server-issued token.
-      if (!token && joinKey) {
-        for (const [key, p] of g.players) {
-          if (p.joinKey === joinKey) {
-            if (typeof name !== "string" || p.rank.name !== name.trim())
-              return { error: "Join key already used" };
-            token = key;
-            break;
-          }
-        }
-      }
-      if (typeof token === "string" && token) {
-        const player = g.players.get(token);
-        if (!player) return { error: "Please join again" };
-        g.viewers.set(socket, player);
-        publish(g, socket);
-        return { pin, token };
-      }
-      if (g.phase === "finished") return { error: "Game over" };
-      if (g.viewers.has(socket)) return { error: "Already joined" };
-      if (typeof name !== "string" || !name.trim() || name.trim().length > 24)
-        return { error: "Choose a name of 1 to 24 characters" };
-      if (
-        [...g.players.values()].some(
-          (p) => readAs(p.rank.name) === readAs(name),
-        )
-      )
-        return { error: "That name is taken" };
+      for (const [key, p] of g.players)
+        if (joinKey && p.joinKey === joinKey)
+          return p.rank.name === nickname
+            ? rejoin(g, socket, key)
+            : { error: "Join key already used" };
+      const problem = newcomerProblem(g, socket, nickname);
+      if (problem) return { error: problem };
       const key = randomBytes(24).toString("hex");
-      const player = { rank: { name: name.trim(), score: 0 }, joinKey };
+      const player = { rank: { name: nickname, score: 0 }, joinKey };
       g.players.set(key, player);
       g.viewers.set(socket, player);
       if (g.phase !== "lobby") publish(g, socket);
@@ -385,61 +437,10 @@ export function games(
         lock(g);
         return {};
       }
-      if (g.phase === "results" && g.index === g.quiz.questions.length - 1) {
-        try {
-          save({
-            title: g.quiz.title,
-            date: new Date().toISOString(),
-            ranks: ranks(g),
-            rounds: g.rounds,
-          });
-        } catch {
-          return {
-            error: "Could not save report. Check disk space and retry.",
-          };
-        }
-        g.phase = "finished";
-      } else {
-        const index = g.phase === "results" ? g.index + 1 : g.index;
-        const question = g.quiz.questions[index];
-        try {
-          g.displayed = photos ? photos.present(question) : question;
-        } catch {
-          return { error: "Cannot load question photos." };
-        }
-        g.index = index;
-        g.previousOrder = undefined;
-        for (const p of g.players.values()) {
-          delete p.vote;
-          delete p.rank.movement;
-        }
-        const pictures = photos
-          ? [
-              ...new Set(
-                [
-                  g.displayed.image,
-                  ...g.displayed.options.map((o) => o.image),
-                ].filter((image): image is string => !!image),
-              ),
-            ]
-          : [];
-        if (!pictures.length) {
-          beginVoting(g);
-          return {};
-        }
-        // Wait only for screens connected at the start of the round. A host can
-        // continue explicitly if a phone is locked or a download has failed.
-        g.phase = "loading";
-        g.deadline = 0;
-        g.loading = {
-          pictures,
-          waiting: new Set(
-            [...g.viewers.keys()].filter((s) => s.id !== g.pendingHostId),
-          ),
-        };
-      }
-      publish(g);
-      return {};
+      if (g.phase === "lobby") return startRound(g, 0);
+      if (g.index + 1 < g.quiz.questions.length)
+        return startRound(g, g.index + 1);
+      return finish(g);
     });
 
     control("end", (g) => {
