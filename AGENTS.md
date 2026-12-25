@@ -37,6 +37,18 @@ Identify coverage gaps before adding tests. Check which failures could still pas
 
 Do not run mutation testing or Ephyra for every change. They take minutes, search for unknown gaps and are not needed to verify ordinary work. Start one by hand only after a large change to the rules or files it covers, or when you doubt the tests. What they find becomes an ordinary test, which then runs every time.
 
+### Keep CI and tests fast
+
+Slow checks slow down development. Keep CI, tests and builds as fast as possible, and run everything that does not depend on something else in parallel.
+
+- Split independent work into parallel CI jobs. Let a job wait for another only when it needs its result.
+- Write tests that can run beside each other. Give each its own temporary folder, a free port and its own browser context, and share no state between files.
+- Test at the lowest level of the pyramid. Add a step to an existing browser flow before starting a new one.
+- Wait for a condition, never for a fixed time. Pass in short timings or a controlled clock when a rule depends on time.
+- Run fast checks on every push. Keep slow checks, and jobs that queue for scarce runners, from holding up a branch.
+- When something is slow, measure queue time and run time for each job and test first, then fix the largest one.
+- Say so when a change makes a suite noticeably slower, and why it is worth it. Never gain speed by skipping, weakening or retrying a test.
+
 ### Regression tests
 
 Every confirmed bug gets a regression test, whether it came from Ephyra, mutation analysis, a player or a review.
