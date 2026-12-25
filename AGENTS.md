@@ -122,6 +122,7 @@ The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpret
 Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`, then `npm start`. Open the printed host URL. Rebuild after client changes because the server serves compiled assets.
 
 - `src/app.tsx` contains the host library, study modes and reports. `src/standings.ts` formats standings for CSV export. `src/Editor.tsx` and `src/editor.css` implement quiz editing.
+- `src/practice.ts` scores practice and counts streaks.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play.

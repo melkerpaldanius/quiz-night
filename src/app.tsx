@@ -32,8 +32,8 @@ import { downloadFile } from "./download.ts";
 import { standingsCsv } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
+import { practiceFeedback, practiceScore } from "./practice.ts";
 import {
-  points,
   breakdown,
   isScored,
   place,
@@ -41,7 +41,7 @@ import {
   formatTime,
 } from "./scoring.ts";
 import { answerText } from "./answers.ts";
-import type { Answer, Quiz, Report } from "./types.ts";
+import type { Answer, Question, Quiz, Report } from "./types.ts";
 import { Mark, Nightscape } from "./Owl.tsx";
 import "./home.css";
 
@@ -317,6 +317,53 @@ function Reports({ reports }: { reports: Library["reports"] }) {
     </>
   );
 }
+function StudyAnswer({
+  question: q,
+  answer,
+  cards,
+  earned,
+  streak,
+}: {
+  question: Question;
+  answer: Answer;
+  cards: boolean;
+  earned?: number;
+  streak: number;
+}) {
+  const heading = !q.correct.length
+    ? "Open vote"
+    : cards
+      ? "Answer"
+      : earned
+        ? "Correct!"
+        : "Correct answer";
+  return (
+    <>
+      <h2>{heading}</h2>
+      <p>{answerText(q, q.correct)}</p>
+      {earned !== undefined && (
+        <p role="status">
+          {earned > 0 ? (
+            <strong className="practice-reward">
+              +{earned} pts
+              {streak > 1 && " · " + streak + " correct in a row"}
+            </strong>
+          ) : (
+            <>Your answer · {answerText(q, answer)}</>
+          )}
+        </p>
+      )}
+      {Array.isArray(q.correct) &&
+        q.correct.map(
+          (i) =>
+            q.options[i].image && (
+              <img key={i} className="sample" src={q.options[i].image} />
+            ),
+        )}
+    </>
+  );
+}
+
 function Study({
   quiz,
   mode,
@@ -337,25 +384,13 @@ function Study({
   const assigned = mode === "Assignment",
     cards = mode === "Flashcards";
   const answered = answers.length > index;
-  const earned =
-    mode === "Practice" && answered && isScored(q)
-      ? points(q, answers[index], 1)
-      : undefined;
-  let streak = 0;
-  if (earned) {
-    streak = 1;
-    for (let i = index - 1; i >= 0; i--) {
-      if (!isScored(quiz.questions[i])) continue;
-      if (!points(quiz.questions[i], answers[i], 1)) break;
-      streak++;
-    }
-  }
+  const { earned, streak } =
+    mode === "Practice"
+      ? practiceFeedback(quiz.questions, answers, index)
+      : { earned: undefined, streak: 0 };
   async function advance() {
     if (index + 1 < quiz.questions.length) return next(index + 1);
-    if (!assigned)
-      return done(
-        answers.reduce((sum, a, i) => sum + points(quiz.questions[i], a, 1), 0),
-      );
+    if (!assigned) return done(practiceScore(quiz.questions, answers));
     wait(true);
     try {
       done((await api("submit", { id: task, name, answers, attemptId })).score);
@@ -417,41 +452,13 @@ function Study({
                     {answerText(q, answers[index])}
                   </p>
                 ) : (
-                  <>
-                    <h2>
-                      {!q.correct.length
-                        ? "Open vote"
-                        : cards
-                          ? "Answer"
-                          : earned
-                            ? "Correct!"
-                            : "Correct answer"}
-                    </h2>
-                    <p>{answerText(q, q.correct)}</p>
-                    {earned !== undefined && (
-                      <p role="status">
-                        {earned > 0 ? (
-                          <strong className="practice-reward">
-                            +{earned} pts
-                            {streak > 1 && " · " + streak + " correct in a row"}
-                          </strong>
-                        ) : (
-                          <>Your answer · {answerText(q, answers[index])}</>
-                        )}
-                      </p>
-                    )}
-                    {Array.isArray(q.correct) &&
-                      q.correct.map(
-                        (i) =>
-                          q.options[i].image && (
-                            <img
-                              key={i}
-                              className="sample"
-                              src={q.options[i].image}
-                            />
-                          ),
-                      )}
-                  </>
+                  <StudyAnswer
+                    question={q}
+                    answer={answers[index]}
+                    cards={cards}
+                    earned={earned}
+                    streak={streak}
+                  />
                 )}
                 <button
                   disabled={busy || (assigned && !name.trim())}
