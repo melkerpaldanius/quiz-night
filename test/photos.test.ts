@@ -131,7 +131,7 @@ test("a large GIF stands still, and the editor says so until the photo is replac
   await notice.waitFor();
   // Another question takes the place on the screen, but not the message.
   await click(page, "Duplicate question");
-  await choose(gif(1));
+  await choose(png(300, 200, 128), "png");
   await notice.waitFor({ state: "detached" });
   await page.getByRole("button", { name: /^1\. / }).click();
   await choose(gif(2, { padding: 1024 * 1024 }));
