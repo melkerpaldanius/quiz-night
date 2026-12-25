@@ -5,7 +5,7 @@ import { answerText } from "../src/answers.ts";
 import { awardsPoints, isScored } from "../src/scoring.ts";
 import type { Question, Rank, Result, State } from "../src/types.ts";
 import { item } from "./question.ts";
-import { party, position, room, settled } from "./room.ts";
+import { party, position, room, until } from "./room.ts";
 
 // One host and a phone per vote. A missing vote is a player who skips.
 function popularRoom(choices: (number | undefined)[], questions: Question[]) {
@@ -570,7 +570,10 @@ test("golden rounds count twice in the reveal, the standings and the report", as
   );
 });
 
-test("the owl announces a golden question before it can be read or answered", async () => {
+test("the owl announces a golden question before it can be read or answered", async (t) => {
+  // The clock stands still, so that every time can be compared exactly.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const timings = { goldenMs: 30, lockedMs: 0, spotlightMs: 0 };
   const photos = { present: (q: Question) => q, clear() {} };
   const pictures = { ...golden(item()), prompt: "The secret prompt" };
@@ -592,23 +595,26 @@ test("the owl announces a golden question before it can be read or answered", as
   again.send("join", { pin: game.pin, token: ari.token });
   assert.equal(again.screen.state!.phase, "golden");
   while (game.state().phase === "golden") await delay(1);
-  const { phase, question, deadline, serverTime } = game.state();
+  const { phase, question, deadline } = game.state();
   assert.equal(phase, "question");
   assert.equal(question!.golden, true);
-  // Read a moment apart, but nowhere near the time of the announcement.
-  assert.ok(Math.abs(deadline - serverTime! - 20_000) < 15);
+  assert.equal(deadline - now, 20_000, "the announcement takes no time");
   assert.equal(ari.send("vote", { index: 0, answer: [0] }).myCorrect, true);
   assert.equal(game.control("end").error, undefined);
 });
 
 test("ending during the announcement stops the game for good", async () => {
   const timings = { goldenMs: 5, lockedMs: 0, spotlightMs: 0 };
-  const game = party(room([golden(item())], { timings }), "Ari");
+  const same = room([golden(item())], { timings });
+  const game = party(same, "Ari");
   game.next();
   assert.equal(game.state().phase, "golden");
   assert.equal(game.control("end").error, undefined);
   const { length } = game.host.screen.events;
-  await delay(20);
+  // The timer of a later game runs out after that of the first one.
+  const later = party(same, "Bo");
+  later.next();
+  await until(() => later.state().phase === "question");
   assert.equal(game.host.screen.events.length, length);
 });
 
@@ -654,8 +660,8 @@ test("secret standings reach no screen before the podium, however it connects", 
     await game.play(...answers);
     const again = visit({ token: game.phones[1].token });
     visit({ name: "Late " + i });
-    await settled();
     const { screen } = game.phones[1];
+    await until(() => screen.state!.ranks.length === 4 + i);
     for (const { state } of [screen, again.screen]) {
       assert.equal(state!.secret, true);
       assert.equal(state!.ranks.length, 4 + i);

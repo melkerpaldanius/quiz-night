@@ -99,24 +99,25 @@ export function party({ device, reports }: Room, ...names: string[]) {
   function next() {
     assert.equal(control("next").error, undefined);
   }
-  async function until(phase: State["phase"]) {
-    while (state().phase !== phase) await delay(1);
-  }
+  const reach = (phase: State["phase"]) => until(() => state().phase === phase);
   // Asks the next question, takes an answer per phone and shows the results.
   async function play(...answers: (Question["correct"] | undefined)[]) {
     next();
-    await until("question");
+    await reach("question");
     const replies = answers.map((answer, i) =>
       answer === undefined
         ? undefined
         : phones[i].send("vote", { index: state().index, answer }),
     );
     next();
-    await until("results");
+    await reach("results");
     return replies;
   }
   return { device, reports, host, pin, phones, state, control, next, play };
 }
 
-// Votes and arrivals are gathered for 50 ms before they are sent.
-export const settled = () => delay(60);
+// Votes and arrivals are gathered for a moment before they are sent, so wait for
+// what they should change.
+export async function until(ready: () => boolean) {
+  while (!ready()) await delay(1);
+}

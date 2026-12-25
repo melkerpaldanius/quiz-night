@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { item } from "./question.ts";
-import { party, room, settled } from "./room.ts";
+import { party, room, until } from "./room.ts";
 
 // What a host can do beside asking the next question.
 
@@ -113,7 +113,7 @@ test("a removed player is told on every screen, and the name is free at once", a
   const again = ari.send("join", { pin: game.pin, name: "Ari" });
   assert.equal(again.error, undefined);
   assert.notEqual(again.token, ari.token);
-  await settled();
+  await until(() => names(game).length === 2);
   assert.deepEqual(names(game).sort(), ["Ari", "Bo"]);
 });
 
@@ -122,7 +122,7 @@ test("a removed phone does not slip back in with what it saved", async () => {
   const game = party(room(), "Ari");
   const cleo = game.device();
   cleo.send("join", { pin: game.pin, name: "Cleo", joinKey });
-  await settled();
+  await until(() => names(game).includes("Cleo"));
   cleo.drop();
   for (const name of ["Ari", "Cleo"])
     assert.equal(game.control("remove", { name }).error, undefined);
