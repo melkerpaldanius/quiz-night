@@ -21,6 +21,7 @@ import {
 import "./live.css";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
+import { LiveMeme } from "./Meme.tsx";
 import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
@@ -979,6 +980,9 @@ function HostControls({
   return (
     <footer className="row">
       <span>PIN {s.pin}</span>
+      {s.phase === "results" && s.question?.meme && (
+        <LiveMeme key={s.index} meme={s.question.meme} />
+      )}
       <button disabled={busy || !online} onClick={finished ? end : next}>
         {finished
           ? "Finish"

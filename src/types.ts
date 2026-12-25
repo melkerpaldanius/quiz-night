@@ -14,6 +14,9 @@ export const kinds = [
 ] as const;
 export type Kind = (typeof kinds)[number];
 export type Answer = number[] | string;
+export type Motion = "glide" | "pop" | "bounce";
+// A draft can lack the photo. A saved quiz cannot.
+export type Meme = { image?: string; text: string; motion: Motion };
 export type Question = {
   type: Kind;
   prompt: string;
@@ -21,6 +24,7 @@ export type Question = {
   options: { text: string; image?: string }[];
   correct: Answer;
   seconds: number;
+  meme?: Meme;
 };
 export type Quiz = {
   id: string;

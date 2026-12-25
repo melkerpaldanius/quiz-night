@@ -7,6 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ### Added
 
 - Popular vote, a question type without a correct answer. Everyone who picks the answer with the most votes earns 1,000 points, and tied answers all win.
+- Memes. Give a question a photo and a quote that move across the shared screen when the results are up.
 
 ## 1.1.0 - 2026-12-25
 

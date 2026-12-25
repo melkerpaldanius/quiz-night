@@ -45,8 +45,8 @@ test.before(async () => {
 });
 test.after(() => browser?.close());
 
-async function setup(t: import("node:test").TestContext) {
-  const page = await browser.newPage({
+async function setup(t: import("node:test").TestContext, from = browser) {
+  const page = await from.newPage({
     viewport: { width: 360, height: 640 },
   });
   t.after(() => page.close());
@@ -60,6 +60,7 @@ async function setup(t: import("node:test").TestContext) {
   await page.goto("http://localhost/");
   await page.addStyleTag({ content: readFileSync("src/live.css", "utf8") });
   await page.addStyleTag({ content: readFileSync("src/reveal.css", "utf8") });
+  await page.addStyleTag({ content: readFileSync("src/meme.css", "utf8") });
   await page.addScriptTag({ content: bundle });
   return page;
 }
@@ -1518,4 +1519,174 @@ test("an empty popular vote reveals nothing to celebrate", async (t) => {
     assert.equal(await p.locator(".mood-happy,.owl-sparks").count(), 0);
     assert.equal(await p.locator(".right-answer").count(), 0);
   }
+});
+
+const shape = (width: number, height: number) =>
+  `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}'%3E%3Crect width='100%25' height='100%25' fill='%23ff9955'/%3E%3C/svg%3E`;
+const memeRound = (meme: object = {}) => ({
+  ...revealRound,
+  question: {
+    ...revealRound.question,
+    meme: { image, text: "Told you so", motion: "glide", ...meme },
+  },
+});
+// Stops a meme at one point of its way, as a share of its playing time.
+const freeze = (page: Page, share: number) =>
+  page.locator(".meme").evaluate((el, share) => {
+    const [animation] = el.getAnimations();
+    const { delay, duration } = animation.effect!.getComputedTiming();
+    animation.pause();
+    animation.currentTime = Number(delay) + Number(duration) * share;
+  }, share);
+
+test("a meme plays on the shared screen after the results, leaves by itself and can be replayed", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  await p.evaluate((data) => (window as any).tv("results", data), memeRound());
+  const meme = p.locator(".meme[data-playing]");
+  await meme.waitFor({ state: "attached" });
+  assert.equal(await meme.locator("img").count(), 1);
+  // The results come first.
+  assert.equal(
+    await meme.evaluate((el) => getComputedStyle(el).animationDelay),
+    "1.5s",
+  );
+  await freeze(p, 0.5);
+  assert.match(await meme.innerText(), /Told you so/);
+  const finish = () =>
+    p.locator(".meme").evaluate((el) => el.getAnimations()[0].finish());
+  await finish();
+  await p.waitForFunction(() => !document.querySelector(".meme"));
+  await p.getByRole("button", { name: "Replay meme" }).click();
+  await p.locator(".meme[data-playing]").waitFor({ state: "attached" });
+  await finish();
+  await p.waitForFunction(() => !document.querySelector(".meme"));
+});
+
+test("a meme stays off phones and off every screen before the results", async (t) => {
+  const p = await setup(t);
+  for (const [phase, host] of [
+    ["question", true],
+    ["locked", true],
+    ["spotlight", true],
+    ["results", false],
+    ["spotlight", false],
+  ] as const) {
+    await p.evaluate(
+      ({ phase, data, host }) => (window as any).tv(phase, data, host),
+      {
+        phase,
+        data: { ...memeRound(), me: host ? undefined : revealRanks[0] },
+        host,
+      },
+    );
+    assert.equal(await p.locator(".meme").count(), 0, phase);
+    assert.doesNotMatch(await p.locator("body").innerText(), /Told you so/);
+    assert.equal(
+      await p.getByRole("button", { name: "Replay meme" }).count(),
+      0,
+    );
+  }
+  await p.evaluate((data) => (window as any).tv("results", data), revealRound);
+  assert.equal(await p.getByRole("button", { name: "Replay meme" }).count(), 0);
+});
+
+test("a meme fits every shape of photo and quote and never covers the host controls", async (t) => {
+  const p = await setup(t);
+  const long = "I would like to thank my phone for this ".repeat(3).trim();
+  assert.ok(long.length >= 118 && long.length <= 120);
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+    [1366, 650],
+  ])
+    for (const motion of ["glide", "pop", "bounce"])
+      for (const [photo, text] of [
+        [shape(1200, 300), "Told you so"],
+        [shape(300, 1200), long],
+        [shape(800, 800), ""],
+      ]) {
+        const example = `${motion} at ${width}, "${text.slice(0, 9)}"`;
+        await p.setViewportSize({ width, height });
+        await p.evaluate(() => (window as any).tv("lobby"));
+        await p.evaluate(
+          (data) => (window as any).tv("results", data),
+          memeRound({ image: photo, text, motion }),
+        );
+        await p.locator(".meme[data-playing]").waitFor({ state: "attached" });
+        await freeze(p, 0.5);
+        const next = p.getByRole("button", { name: "Next question" });
+        const top = (await next.boundingBox())!.y;
+        const parts = p.locator(".meme img, .meme figcaption");
+        assert.equal(await parts.count(), text ? 2 : 1, example);
+        for (const part of await parts.all()) {
+          const box = (await part.boundingBox())!;
+          assert.ok(box.x >= 0 && box.x + box.width <= width, example);
+          assert.ok(box.y >= 0 && box.y + box.height <= top, example);
+          assert.ok(box.width >= 60 && box.height >= 20, example);
+        }
+        for (const share of [0, 0.1, 0.3, 0.7, 0.99]) {
+          await freeze(p, share);
+          const [w, h] = await p.evaluate(() => [
+            document.documentElement.scrollWidth,
+            document.documentElement.scrollHeight,
+          ]);
+          assert.ok(w <= width && h <= height, example + " scrolls");
+          await next.click({ trial: true });
+        }
+      }
+});
+
+test("a meme adds no sideways scrolling where scrollbars take up space", async (t) => {
+  // Playwright hides scrollbars. Windows and many Linux desktops show them.
+  const desktop = await chromium.launch({
+    channel: "chrome",
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  });
+  t.after(() => desktop.close());
+  const p = await setup(t, desktop);
+  await p.setViewportSize({ width: 1000, height: 420 });
+  await p.evaluate((data) => (window as any).tv("results", data), memeRound());
+  await p.locator(".meme[data-playing]").waitFor({ state: "attached" });
+  const { bar, sideways } = await p.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    return {
+      bar: innerWidth - clientWidth,
+      sideways: scrollWidth - clientWidth,
+    };
+  });
+  assert.ok(bar > 0, "the page needs a vertical scrollbar for this test");
+  assert.equal(sideways, 0);
+});
+
+test("a meme stands still for people who want less motion", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.evaluate(
+    (data) => (window as any).tv("results", data),
+    memeRound({ motion: "bounce" }),
+  );
+  await p.locator(".meme[data-playing]").waitFor({ state: "attached" });
+  const places = [];
+  for (const share of [0, 0.25, 0.5, 0.99]) {
+    await freeze(p, share);
+    places.push(await p.locator(".meme img").boundingBox());
+  }
+  for (const place of places) assert.deepEqual(place, places[0]);
+  assert.ok(await p.locator(".meme figcaption").isVisible());
+  await p.locator(".meme").evaluate((el) => el.getAnimations()[0].finish());
+  await p.waitForFunction(() => !document.querySelector(".meme"));
+});
+
+test("a meme whose photo cannot load leaves the results alone", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  await p.evaluate(
+    (data) => (window as any).tv("results", data),
+    memeRound({ image: "data:image/png;base64,broken" }),
+  );
+  await p.waitForFunction(() => !document.querySelector(".meme"));
+  assert.doesNotMatch(await p.locator("body").innerText(), /Told you so/);
+  assert.match(await p.locator("body").innerText(), /Leaderboard/);
 });
