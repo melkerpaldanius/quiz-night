@@ -72,8 +72,7 @@ function formatQuestions(text: string) {
       ) => {
         const choices = options.slice(1);
         choices.splice(i % options.length, 0, "* " + options[0]);
-        // A tab would read as the edge of a spreadsheet cell.
-        return [prompt, ...choices].join("\n").replaceAll("\t", " ");
+        return [prompt, ...choices].join("\n");
       },
     )
     .join("\n\n");
