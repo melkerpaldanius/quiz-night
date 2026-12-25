@@ -154,7 +154,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/practice.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/readme.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.
