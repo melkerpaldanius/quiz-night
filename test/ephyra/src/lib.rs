@@ -148,15 +148,11 @@ impl Kind {
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
     /// polls, ratings and word clouds. They award no points and preserve
     /// streaks." A popular vote has no key either. The room decides.
-    pub fn scored(self) -> bool {
+    pub fn has_key(self) -> bool {
         !matches!(
             self,
             Kind::Poll | Kind::Anonymous | Kind::Popular | Kind::Rating | Kind::Cloud
         )
-    }
-    /// guide.md: "Anonymous polls and popular votes are live only."
-    pub fn live_only(self) -> bool {
-        matches!(self, Kind::Anonymous | Kind::Popular)
     }
 }
 
@@ -225,7 +221,17 @@ pub struct Item {
     pub image: Option<u8>,
     #[ephyra(gen = meme_parts())]
     pub meme: Option<(u8, usize, u8)>,
+    /// Asked for in the editor. Only some kinds can use each of these.
+    #[ephyra(gen = gens::bool_with(0.2))]
+    pub golden: bool,
+    #[ephyra(gen = gens::bool_with(0.5))]
+    pub closest: bool,
+    #[ephyra(gen = gens::bool_with(0.5))]
+    pub accept: bool,
 }
+
+/// Other spellings that a host accepts for a typed answer.
+pub const SPELLINGS: [&str; 2] = ["Sthlm", "another way"];
 
 /// The `n`th way to order the numbers below `len`.
 pub fn permutation(len: usize, mut n: usize) -> Vec<usize> {
@@ -245,6 +251,44 @@ fn subset(len: usize, n: usize) -> Vec<usize> {
 }
 
 impl Item {
+    /// A question with nothing special about it.
+    pub fn of(kind: Kind) -> Item {
+        Item {
+            kind,
+            prompt: 0,
+            options: 2,
+            key: 0,
+            seconds: 20,
+            image: None,
+            meme: None,
+            golden: false,
+            closest: false,
+            accept: false,
+        }
+    }
+    /// guide.md: "Closest wins is a choice for number questions."
+    pub fn is_closest(&self) -> bool {
+        self.closest && self.kind == Kind::Number
+    }
+    /// Graded as soon as someone answers.
+    pub fn scored(&self) -> bool {
+        self.kind.has_key() && !self.is_closest()
+    }
+    pub fn awards_points(&self) -> bool {
+        self.kind.has_key() || self.kind == Kind::Popular
+    }
+    /// guide.md: "Anonymous polls, popular votes and Closest wins need a room
+    /// of players, so they are live only."
+    pub fn live_only(&self) -> bool {
+        matches!(self.kind, Kind::Anonymous | Kind::Popular) || self.is_closest()
+    }
+    /// guide.md: "Golden questions are worth twice as much".
+    pub fn is_golden(&self) -> bool {
+        self.golden && self.awards_points()
+    }
+    pub fn worth(&self) -> i64 {
+        1 + i64::from(self.is_golden())
+    }
     pub fn choices(&self) -> usize {
         match self.kind {
             Kind::Boolean => 2,
@@ -309,22 +353,82 @@ impl Item {
                 _ => json!({"text": format!("Option {i}")}),
             })
             .collect();
-        q["correct"] = if self.kind.scored() {
+        q["correct"] = if self.kind.has_key() {
             self.right()
         } else {
             json!([])
         };
+        if self.accept && self.kind == Kind::Text {
+            q["accept"] = json!(SPELLINGS);
+        }
+        if self.is_closest() {
+            q["closest"] = json!(true);
+        }
+        if self.is_golden() {
+            q["golden"] = json!(true);
+        }
         q["seconds"] = json!(self.seconds);
         q
     }
 }
 
-/// Field order matches src/quiz.ts, which decides a saved quiz's version.
+/// What a host chooses for a whole quiz.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Arbitrary)]
+pub struct Rules {
+    pub same_points: bool,
+    pub secret: bool,
+}
+
 pub fn quiz_json(id: &str, title: &str, items: &[Item]) -> Value {
-    json!({
-        "id": id, "title": title, "theme": "#005050", "music": false,
-        "questions": items.iter().map(Item::json).collect::<Vec<_>>(),
-    })
+    quiz_with(Rules::default(), id, title, items)
+}
+
+/// Field order matches src/quiz.ts, which decides a saved quiz's version.
+pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
+    let mut quiz = json!({"id": id, "title": title, "theme": "#005050", "music": false});
+    if rules.same_points {
+        quiz["samePoints"] = json!(true);
+    }
+    if rules.secret {
+        quiz["secret"] = json!(true);
+    }
+    quiz["questions"] = items.iter().map(Item::json).collect();
+    quiz
+}
+
+/// guide.md: "The answers of an ordering question are mixed for each game,
+/// assignment and practice." Generated answers are called "Option 0" and so on
+/// in the order of the saved quiz. Returns the saved place of each shown one.
+pub fn shown_order(question: &Value) -> Option<Vec<usize>> {
+    if question["type"] != "order" {
+        return None;
+    }
+    let options = question["options"].as_array()?;
+    let place = |o: &Value| o["text"].as_str()?.strip_prefix("Option ")?.parse().ok();
+    options.iter().map(place).collect()
+}
+
+fn renumber(answer: &mut Value, order: &[usize]) {
+    for place in answer.as_array_mut().into_iter().flatten() {
+        *place = json!(order[place.as_u64().unwrap() as usize]);
+    }
+}
+
+/// Puts a mixed question and its votes back in the order of the saved quiz.
+/// Also checks that the order on screen was never the right one.
+pub fn straighten(shown: &mut Value) {
+    let Some(order) = shown_order(&shown["question"]) else {
+        return;
+    };
+    let key = &shown["question"]["correct"];
+    let top_to_bottom: Vec<usize> = (0..order.len()).collect();
+    assert_ne!(*key, json!(top_to_bottom), "the right order was on screen");
+    renumber(&mut shown["question"]["correct"], &order);
+    let options = shown["question"]["options"].as_array_mut().unwrap();
+    options.sort_by_key(|o| o["text"].to_string());
+    for result in shown["results"].as_array_mut().into_iter().flatten() {
+        renumber(&mut result["answer"], &order);
+    }
 }
 
 #[ephyra::generator]
@@ -343,10 +447,7 @@ pub fn items() -> impl Gen<Value = Vec<Item>> {
 fn quiz_metrics(items: &Vec<Item>, _size: usize) -> Vec<(&'static str, f64)> {
     vec![
         ("questions", items.len() as f64),
-        (
-            "scored",
-            items.iter().filter(|i| i.kind.scored()).count() as f64,
-        ),
+        ("scored", items.iter().filter(|i| i.scored()).count() as f64),
         (
             "with pictures",
             items

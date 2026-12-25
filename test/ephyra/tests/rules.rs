@@ -24,10 +24,10 @@ fn only_the_exact_answer_earns_points(
 ) {
     let left = f64::from(left) / 1000.0;
     let right = score(item.json(), item.right(), left);
-    if item.kind.scored() {
+    if item.scored() {
         assert_eq!(
             right,
-            (500.0 + 500.0 * left).round() as i64,
+            item.worth() * (500.0 + 500.0 * left).round() as i64,
             "the right answer"
         );
         assert_eq!(score(item.json(), item.wrong(), left), 0, "a wrong answer");
@@ -39,7 +39,7 @@ fn only_the_exact_answer_earns_points(
     if item.kind == Kind::Multi {
         same.sort_unstable();
     }
-    let hit = item.kind.scored() && json!(same) == item.right();
+    let hit = item.scored() && json!(same) == item.right();
     assert_eq!(
         score(item.json(), json!(picks), left) > 0,
         hit,
@@ -178,6 +178,38 @@ fn a_different_word_earns_nothing(key: String, other: String) {
     );
 }
 
+/// guide.md: "write other spellings that are just as right under Also accept.
+/// Each earns the same points as the main answer".
+#[ephyra::test(
+    gen = (word(), gens::vec(word()).len(0..=4), word(), gens::int(0u32..=1000)),
+    tests = 20_000
+)]
+fn every_accepted_spelling_counts_and_no_other(
+    key: String,
+    accept: Vec<String>,
+    other: String,
+    left: u32,
+) {
+    let mut question = text_question(&key);
+    question["accept"] = json!(accept);
+    let left = f64::from(left) / 1000.0;
+    let main = score(question.clone(), json!(key), left);
+    for spelling in &accept {
+        assert_eq!(
+            score(question.clone(), json!(spelling.to_uppercase()), left),
+            if same_word(&spelling.to_uppercase(), spelling) {
+                main
+            } else {
+                0
+            },
+            "{spelling:?}"
+        );
+        assert_eq!(score(question.clone(), json!(spelling), left), main);
+    }
+    let known = accept.iter().chain([&key]).any(|s| same_word(s, &other));
+    assert_eq!(score(question, json!(other), left) > 0, known, "{other:?}");
+}
+
 /// One number: coefficient * 10^power, and how to write it down.
 #[derive(Clone, Debug, Arbitrary)]
 struct Style {
@@ -243,6 +275,44 @@ fn numbers_match_by_exact_value(
     );
 }
 
+/// guide.md: "whoever is nearest to the right number earns 1,000 points.
+/// Equally near guesses all win, whether they are above or below it."
+#[ephyra::test(
+    gen = (
+        (gens::int(-9_999i64..=9_999), gens::int(-3i64..=3)),
+        gens::vec((gens::int(-9_999i64..=9_999), gens::int(-3i64..=3), ephyra::any::<Style>())).len(0..=6)
+    ),
+    tests = 20_000
+)]
+fn the_nearest_guesses_win(key: (i64, i64), guesses: Vec<(i64, i64, Style)>) {
+    // In thousandths, so that every value here is a whole number.
+    let exact = |c: i64, power: i64| i128::from(c) * 10i128.pow((power + 3) as u32);
+    let plain = Style {
+        shift: 0,
+        zeros: 0,
+        plus: false,
+        capital: false,
+    };
+    let texts: Vec<String> = guesses
+        .iter()
+        .map(|(c, power, style)| write_number(*c, *power, style))
+        .collect();
+    let off: Vec<i128> = guesses
+        .iter()
+        .map(|(c, power, _)| (exact(*c, *power) - exact(key.0, key.1)).abs())
+        .collect();
+    let least = off.iter().min();
+    let expected: Vec<&String> = texts
+        .iter()
+        .zip(&off)
+        .filter(|(_, d)| Some(*d) == least)
+        .map(|(text, _)| text)
+        .collect();
+    let key = write_number(key.0, key.1, &plain);
+    let won = ask(&json!({"do": "nearest", "key": key, "guesses": texts}));
+    assert_eq!(won, json!(expected), "nearest to {key} of {texts:?}");
+}
+
 // --------------------------------------------------------------------- editor
 
 /// What a host can type into the fields, inside their maximum lengths.
@@ -286,6 +356,13 @@ enum Edit {
         #[ephyra(gen = gens::int(0usize..=5))] usize,
         #[ephyra(gen = gens::int(0usize..=3))] usize,
     ),
+    Accept(
+        #[ephyra(gen = gens::int(0usize..=5))] usize,
+        #[ephyra(gen = gens::int(0usize..=13))] usize,
+        #[ephyra(gen = typed())] String,
+    ),
+    Closest(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
+    Golden(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
 }
 
 /// guide.md: "If the title is missing or a question is incomplete, the editor
@@ -309,6 +386,13 @@ fn a_refused_draft_always_shows_what_to_fix(items: Vec<Item>, edits: Vec<Edit>) 
             Edit::Photo(at, option) => {
                 json!({"do": "option", "at": at, "option": option, "patch": {"image": PICTURES[0]}})
             }
+            Edit::Accept(at, count, text) => {
+                let mut lines: Vec<String> = (0..*count).map(|i| format!("Way {i}")).collect();
+                lines.push(text.clone());
+                json!({"do": "patch", "at": at, "patch": {"accept": lines}})
+            }
+            Edit::Closest(at, on) => json!({"do": "patch", "at": at, "patch": {"closest": on}}),
+            Edit::Golden(at, on) => json!({"do": "patch", "at": at, "patch": {"golden": on}}),
         })
         .collect();
     let out =
@@ -402,6 +486,45 @@ fn pasted_questions_keep_every_word(blocks: Vec<Block>, windows: bool) {
             q["type"],
             if correct.len() > 1 { "multi" } else { "single" }
         );
+    }
+}
+
+/// Quotes a cell the way that a spreadsheet does when it is copied.
+fn cell(text: &str) -> String {
+    if text.contains(['"', '\t']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.into()
+    }
+}
+
+/// guide.md: "Put the question in the first column and two to four answers in
+/// the next ones, and mark each correct answer with a star."
+#[ephyra::test(gen = (blocks(), gens::bool(), gens::int(0usize..=2)), tests = 20_000)]
+fn spreadsheet_rows_keep_every_word(blocks: Vec<Block>, windows: bool, empty: usize) {
+    let end = if windows { "\r\n" } else { "\n" };
+    let text = blocks
+        .iter()
+        .map(|(prompt, options)| {
+            let cells = options
+                .iter()
+                .map(|(star, o)| cell(&format!("{}{o}", if *star { "* " } else { "" })));
+            let row: Vec<String> = std::iter::once(cell(prompt)).chain(cells).collect();
+            row.join("\t") + &"\t".repeat(empty)
+        })
+        .collect::<Vec<_>>()
+        .join(end);
+    let out = ask(&json!({"do": "paste", "text": text}));
+    let Some(list) = out["value"].as_array() else {
+        panic!("refused well-formed rows: {}", out["error"]);
+    };
+    assert_eq!(list.len(), blocks.len());
+    for (q, (prompt, options)) in list.iter().zip(&blocks) {
+        let words: Value = options.iter().map(|(_, o)| json!({"text": o})).collect();
+        let correct: Vec<usize> = (0..options.len()).filter(|&i| options[i].0).collect();
+        assert_eq!(q["prompt"], json!(prompt));
+        assert_eq!(q["options"], words);
+        assert_eq!(q["correct"], json!(correct));
     }
 }
 
