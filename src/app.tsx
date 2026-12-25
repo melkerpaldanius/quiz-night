@@ -34,7 +34,7 @@ import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
 import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
-import { place } from "./scoring.ts";
+import { isScored, place } from "./scoring.ts";
 import { describeRound } from "./report.ts";
 import { answerText } from "./answers.ts";
 import type { Answer, Question, Quiz, Report } from "./types.ts";
@@ -492,6 +492,11 @@ function StudyRound({ session }: { session: StudySession }) {
           value={name}
           onChange={(e) => rename(e.target.value)}
         />
+      )}
+      {q.golden && isScored(q) && (
+        <p className="vote-rule" data-golden>
+          Golden question · <span>Worth twice as much</span>
+        </p>
       )}
       <h1>{q.prompt}</h1>
       {q.image && <img className="sample" src={q.image} />}

@@ -7,7 +7,14 @@ import { withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
-import { awardsPoints, valid, points, place, isScored } from "./scoring.ts";
+import {
+  awardsPoints,
+  isScored,
+  place,
+  points,
+  valid,
+  worth,
+} from "./scoring.ts";
 import { readAs } from "./text.ts";
 
 type Player = {
@@ -156,18 +163,23 @@ function awardPoints(g: Session, players: Player[]) {
 }
 
 // Only when voting has closed is it known which guess was nearest.
-function settleClosest({ correct }: Question, results: Result[]) {
+function settleClosest(question: Question, results: Result[]) {
+  const { correct } = question;
   const guesses = results.map(({ answer }) => String(answer));
   const winners = nearest(String(correct), guesses);
   for (const vote of results)
-    vote.points = winners.includes(String(vote.answer)) ? popularPoints : 0;
+    vote.points = winners.includes(String(vote.answer))
+      ? popularPoints * worth(question)
+      : 0;
 }
 
 // Only a closed vote has a winner. The winning answers become the round's key,
 // so the reveal and the report show them like any other correct answer.
 function settlePopularVote(g: Session, question: Question, results: Result[]) {
   const correct = favorites(results);
-  for (const vote of results) vote.points = popularScore(correct, vote.answer);
+  const reward = popularPoints * worth(question);
+  for (const vote of results)
+    vote.points = popularScore(correct, vote.answer, reward);
   g.displayed = { ...(g.displayed ?? question), correct };
   return { ...question, correct };
 }
@@ -218,7 +230,7 @@ function picturesIn({ image, options }: Question) {
 }
 
 type Message = Record<string, unknown>;
-type Timings = { lockedMs: number; spotlightMs: number };
+type Timings = { goldenMs?: number; lockedMs: number; spotlightMs: number };
 type Photos = { present: (question: Question) => Question; clear: () => void };
 // Each server owns one room. Sockets can stay connected across sessions,
 // so resolve the active game when a message arrives.
@@ -232,7 +244,7 @@ type Room = {
 
 function timedPhase(
   g: Session,
-  phase: "question" | "locked" | "spotlight",
+  phase: "golden" | "question" | "locked" | "spotlight",
   duration: number,
   advance: () => void,
 ) {
@@ -245,9 +257,12 @@ function timedPhase(
 
 function beginVoting(g: Session, timings: Timings) {
   g.loading = undefined;
-  timedPhase(g, "question", g.quiz.questions[g.index].seconds * 1000, () =>
-    lock(g, timings),
-  );
+  const { golden, seconds } = g.quiz.questions[g.index];
+  const ask = () =>
+    timedPhase(g, "question", seconds * 1000, () => lock(g, timings));
+  // The announcement takes no time from the players.
+  if (golden) timedPhase(g, "golden", timings.goldenMs ?? 2600, ask);
+  else ask();
 }
 
 function lock(g: Session, timings: Timings) {
@@ -464,6 +479,7 @@ function advance(room: Room, g: Session, socket: Socket): Reply {
   if (g.phase === "finished") return { error: "Game over" };
   if (g.phase === "locked" || g.phase === "spotlight")
     return { error: "Wait for the results." };
+  if (g.phase === "golden") return { error: "Wait for the question." };
   if (g.phase === "loading") {
     beginVoting(g, room.timings);
     return {};
@@ -574,7 +590,7 @@ export function games(
   getQuiz: (id: string) => Quiz | undefined,
   save: (r: Report) => void,
   photos?: Photos,
-  timings = { lockedMs: 1450, spotlightMs: 2400 },
+  timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
 ) {
   const room: Room = { getQuiz, save, photos, timings };
   io.httpServer.once("close", () => close(room));

@@ -97,3 +97,38 @@ test("a host chooses the rules of a quiz, and an import brings its own", async (
   assert.equal(await points.inputValue(), "speed");
   assert.deepEqual(await save("Imported"), { ...quiz, title: "Imported" });
 });
+
+test("a host makes a question golden, except one without points", async (t) => {
+  const { page, open, save } = await editor(t, draft());
+  await open("Draft");
+  const golden = page.getByLabel("Golden question");
+  await golden.check();
+  assert.deepEqual((await save("Draft")).questions, [
+    question({ golden: true }),
+  ]);
+  await open("Draft");
+  assert.equal(await golden.isChecked(), true);
+  await page.getByLabel("Question type").selectOption("poll");
+  assert.equal(await golden.count(), 0);
+  await page.getByLabel("Question type").selectOption("popular");
+  assert.equal(await golden.isChecked(), false);
+});
+
+test("settings of one question type do not come back after a detour to another", async (t) => {
+  const text = question({
+    type: "text",
+    options: [],
+    correct: "Stockholm",
+    accept: ["Sthlm"],
+  });
+  const { page, open } = await editor(t, draft({ questions: [text] }));
+  await open("Draft");
+  const type = page.getByLabel("Question type");
+  await type.selectOption("number");
+  await page.getByLabel("Who earns points").selectOption("Closest wins");
+  await type.selectOption("text");
+  assert.equal(await page.getByLabel("Also accept").inputValue(), "");
+  await type.selectOption("number");
+  const rule = page.getByLabel("Who earns points");
+  assert.equal(await rule.inputValue(), "exact");
+});

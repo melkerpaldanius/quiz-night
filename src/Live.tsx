@@ -23,7 +23,12 @@ import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
 import { Door, EndGame, RemovableNames } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
-import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
+import {
+  GoldenAnnouncement,
+  Reveal,
+  Receipt,
+  PersonalBadges,
+} from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
 import { isClosest } from "./closest.ts";
@@ -701,7 +706,7 @@ function roundReceiver(session: Connection) {
           })),
         },
       };
-    } else if (!s.question) photos.clear();
+    } else if (!s.question && s.phase !== "golden") photos.clear();
     update(s);
     setExpired(false);
     setError("");
@@ -829,6 +834,10 @@ function JoinGame({
 }
 type StageProps = { s: State; session: Session };
 
+// The owl has the stage, and the game goes on by itself.
+const isShow = ({ phase }: State) =>
+  ["golden", "locked", "spotlight"].includes(phase);
+
 // The server refuses a button that was pressed on an outdated screen.
 const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
 
@@ -837,7 +846,7 @@ function LiveHeader({ session, s }: StageProps) {
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
     asking = s.phase === "question";
-  const revealing = s.phase === "locked" || s.phase === "spotlight";
+  const revealing = isShow(s);
   return (
     <header className="row">
       <strong>
@@ -990,7 +999,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         </div>
       )}
       {asking && rule && (
-        <p className="vote-rule">
+        <p className="vote-rule" data-golden={q.golden}>
           {rule.name} · <span>{rule.rule}</span>
         </p>
       )}
@@ -1050,6 +1059,7 @@ function Stage({
   const q = s.question;
   if ((s.phase === "locked" || s.phase === "spotlight") && q)
     return <Reveal s={s} q={q} key={s.phase} />;
+  if (s.phase === "golden") return <GoldenAnnouncement s={s} />;
   if (s.phase === "lobby")
     return <Lobby s={s} session={session} network={network} next={next} />;
   if (s.phase === "loading")
@@ -1083,7 +1093,7 @@ export function Live(props: Props) {
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
   const lobby = s.phase === "lobby";
-  const revealing = s.phase === "locked" || s.phase === "spotlight";
+  const revealing = isShow(s);
   function next(s: State) {
     if (s.music && window.AudioContext) {
       audio.current ??= new AudioContext();

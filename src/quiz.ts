@@ -2,7 +2,7 @@ import { maxSpellings, otherSpellings } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
-import { hasKey, valid, normalizeNumberKey } from "./scoring.ts";
+import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
 import * as z from "zod";
 import {
   kinds,
@@ -149,6 +149,7 @@ const schema = z.object({
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
         closest: z.boolean().optional(),
+        golden: z.boolean().optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
       }),
@@ -164,6 +165,7 @@ function dropUnused(q: Question) {
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
   if (!isClosest(q)) delete q.closest;
+  if (!q.golden || !awardsPoints(q)) delete q.golden;
 }
 
 export function validate(raw: unknown, { fromFile = false } = {}): Quiz {

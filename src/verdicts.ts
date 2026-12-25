@@ -1,7 +1,7 @@
 import { answerText } from "./answers.ts";
 import { isClosest, offBy } from "./closest.ts";
 import { favorites, popularPoints } from "./popular.ts";
-import { fastestMs } from "./scoring.ts";
+import { fastestMs, worth } from "./scoring.ts";
 import type { Question, Result, State } from "./types.ts";
 
 // The words of the reveal. Kept apart from the screens so that each rule can
@@ -46,17 +46,23 @@ export function roomVerdict(answered: number, right: number, players: number) {
   return right + " of " + players + " got it right";
 }
 
-export const popularReward = popularPoints.toLocaleString("en-US") + " points";
+const inPoints = (n: number) => n.toLocaleString("en-US") + " points";
+export const popularReward = inPoints(popularPoints);
+const reward = (q: Question) => inPoints(popularPoints * worth(q));
 
-// The rule of a question that the room decides. Told before anyone votes.
+// What is special about how a question gives points. Told before anyone votes.
 export function voteRule(q: Question) {
   if (q.type === "popular")
-    return { name: "Popular vote", rule: "Most votes wins " + popularReward };
+    return {
+      name: q.golden ? "Golden popular vote" : "Popular vote",
+      rule: "Most votes wins " + reward(q),
+    };
   if (isClosest(q))
     return {
-      name: "Closest wins",
-      rule: "The nearest guess wins " + popularReward,
+      name: q.golden ? "Golden question, closest wins" : "Closest wins",
+      rule: "The nearest guess wins " + reward(q),
     };
+  if (q.golden) return { name: "Golden question", rule: "Worth twice as much" };
 }
 
 // What players should know before the first question.
@@ -90,8 +96,8 @@ export function popularHeadline(q: Question) {
   const tied = q.correct.length > 1;
   return {
     kicker: tied
-      ? "It’s a tie! · " + popularReward + " each"
-      : "Most votes · " + popularReward,
+      ? "It’s a tie! · " + reward(q) + " each"
+      : "Most votes · " + reward(q),
     title: answerText(q, q.correct),
   };
 }

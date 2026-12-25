@@ -865,3 +865,26 @@ test("an assignment mixes an ordering question once, and the right order scores"
   );
   assert.deepEqual(key, texts);
 });
+
+test("an assignment counts a golden question twice", async (t) => {
+  const { data } = await fixture(t);
+  const [question] = photoQuiz.questions;
+  const quiz = {
+    ...photoQuiz,
+    questions: [question, { ...question, golden: true }],
+  };
+  await data("save", { quiz });
+  const { id } = await data("assign", { id: quiz.id });
+  assert.equal((await data("task", { id })).questions[1].golden, true);
+  const answers = [question.correct, question.correct];
+  assert.equal(
+    (await data("submit", { id, name: "Ari", answers })).score,
+    3000,
+  );
+  const { reports } = await data("library");
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.deepEqual(
+    rounds.map((round: any) => round.results[0].points),
+    [1000, 2000],
+  );
+});

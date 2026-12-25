@@ -49,7 +49,7 @@ export function room(
       reports.push(report);
     },
     photos,
-    timings ?? { lockedMs: 0, spotlightMs: 0 },
+    timings ?? { goldenMs: 0, lockedMs: 0, spotlightMs: 0 },
   );
   function device(host = false) {
     const handlers = new Map<string, Handler>();

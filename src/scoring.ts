@@ -21,6 +21,9 @@ export function awardsPoints(q: Question) {
   return isScored(q) || isContest(q);
 }
 
+// How many times its points a question counts, in every way to play.
+export const worth = (q: Question) => (q.golden ? 2 : 1);
+
 // Needs a room of players, so it cannot be answered alone.
 export function isLiveOnly(q: Question) {
   return q.type === "anonymous" || isContest(q);
@@ -130,7 +133,8 @@ export function points(
     );
   }
   return correct
-    ? Math.round(500 + 500 * Math.max(0, Math.min(1, remainingFraction)))
+    ? worth(q) *
+        Math.round(500 + 500 * Math.max(0, Math.min(1, remainingFraction)))
     : 0;
 }
 
