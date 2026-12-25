@@ -57,13 +57,17 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     /Correct · \+2000 points/,
   ],
   [
-    { type: "order", options: texts("A", "B", "C"), correct: [0, 1, 2] },
+    {
+      type: "order",
+      options: texts("First", "Second", "Third"),
+      correct: [0, 1, 2],
+    },
     async (p) => {
-      for (const text of ["A", "B", "C"])
-        await p.locator("button.vote-tile", { hasText: text }).last().tap();
+      for (const text of ["First", "Second", "Third"])
+        await p.getByRole("button", { name: text }).tap();
       await click(p, "Submit");
     },
-    /(Correct|Wrong) · /,
+    /Correct · \+1000 points/,
   ],
   [typed("text", "Malmö"), type("malmö"), /Correct · \+1000 points/],
   [typed("number", "3.5"), type("3,5"), /Correct · \+1000 points/],
