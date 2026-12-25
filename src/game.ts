@@ -848,7 +848,7 @@ function cheer(g: Session | undefined, socket: Socket, body: Message) {
   g.cheers.counts[kind]++;
 }
 
-type HostEvent =
+export type HostEvent =
   | "next"
   | "end"
   | "podium"
