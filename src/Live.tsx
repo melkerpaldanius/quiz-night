@@ -33,6 +33,8 @@ import {
   Door,
   EndGame,
   FullScreen,
+  HighContrast,
+  useContrast,
   Pace,
   PauseGame,
   RemovableNames,
@@ -533,6 +535,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   useMusic({ state, audio, muted, expired, online });
   return {
     host,
+    contrast: useContrast(host),
     state,
     update,
     pin,
@@ -956,11 +959,10 @@ const isShow = ({ phase }: State) =>
 const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
 
 function LiveHeader({ session, s }: StageProps) {
-  const { host, muted, mute, online, busy } = session;
+  const { host, muted, mute, online } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
     asking = s.phase === "question";
-  const revealing = isShow(s);
   return (
     <header className="row">
       <strong>
@@ -977,7 +979,7 @@ function LiveHeader({ session, s }: StageProps) {
           {s.index + 1} / {s.total}
         </span>
       )}
-      {s.me && !revealing && !s.secret && (
+      {s.me && !isShow(s) && !s.secret && (
         <strong>
           {s.me.score.toLocaleString()} pts
           {!lobby && !asking && (
@@ -996,6 +998,7 @@ function LiveHeader({ session, s }: StageProps) {
           {muted ? <VolumeX /> : <Volume2 />}
         </button>
       )}
+      {host && <HighContrast {...session.contrast} />}
       {host && <FullScreen />}
       {host && !finished && (
         <EndGame
@@ -1254,6 +1257,7 @@ export function Live(props: Props) {
     <main
       className={"live " + (host ? "live-tv" : "live-phone")}
       data-phase={s.phase}
+      data-contrast={session.contrast.high || undefined}
       style={{ "--stage": s.theme } as React.CSSProperties}
     >
       <LiveHeader session={session} s={s} />

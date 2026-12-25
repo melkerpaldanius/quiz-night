@@ -1002,3 +1002,49 @@ button[data-waiting] {
     margin-bottom: 4px;
   }
 }
+
+/* Opaque surfaces keep the quiz theme from tinting the text or answers. */
+.live-tv[data-contrast] {
+  background: black;
+}
+.live-tv[data-contrast] header {
+  border-bottom: 3px solid white;
+}
+.live-tv[data-contrast] .contrast {
+  background: var(--yellow);
+  border-color: black;
+}
+.live-phone[data-contrast][data-phase="question"] {
+  background: white;
+  color: black;
+}
+.live[data-contrast] .vote-tile {
+  background: #ff9a94;
+  color: black;
+  border: 3px solid black;
+}
+.live[data-contrast] .vote-tile:nth-child(2) {
+  background: #8ad5ff;
+}
+.live[data-contrast] .vote-tile:nth-child(3) {
+  background: #ffda44;
+}
+.live[data-contrast] .vote-tile:nth-child(4) {
+  background: #74efa9;
+}
+.live[data-contrast] .vote-tile:nth-child(5) {
+  background: #e7aeff;
+}
+.live[data-contrast] .vote-tile b {
+  background: black;
+  color: white;
+}
+.live[data-contrast] .vote-tile[aria-pressed="true"] {
+  color: white;
+  background: black;
+  box-shadow: inset 0 0 0 2px white;
+}
+.live[data-contrast] .live-bar {
+  color: black;
+  border: 3px solid black;
+}
