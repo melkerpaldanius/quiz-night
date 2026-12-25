@@ -51,6 +51,7 @@ Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins
 - **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you.
 - **Your style.** Choose a color theme, music and timers for each quiz, with up to 100 questions.
 - **A head start.** Edit, duplicate or delete any quiz, including the ready-made ones. Duplicate, move or delete questions, and switch question type without starting over.
+- **Mix and match.** Pick questions from your other quizzes, photos and memes included.
 - **Fair to spellers.** Let `Sthlm` and `NYC` count too. Add up to ten other spellings to a typed answer.
 - **Fast to fill.** Paste questions as text or straight from a spreadsheet, or let an optional AI on your own computer draft them. Set one timer for all questions at once.
 - **Easy to share.** Copy, import and export a quiz with its pictures.

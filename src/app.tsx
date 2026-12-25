@@ -649,6 +649,7 @@ function LibraryEditor({
   return (
     <Editor
       quiz={edit.quiz}
+      library={l.quizzes}
       initialPaste={edit.paste}
       onCancel={() => {
         editor(undefined);

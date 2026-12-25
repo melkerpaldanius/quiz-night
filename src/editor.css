@@ -139,6 +139,25 @@
   height: 48px;
   object-fit: contain;
 }
+.qe-picks {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  margin: 14px 0;
+  overflow: auto;
+}
+.qe .qe-picks label {
+  font-weight: 500;
+}
+.qe-picks img {
+  width: 44px;
+  height: 34px;
+  object-fit: contain;
+}
+.qe-picks span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .qe .qe-stack {
   display: grid;
   gap: 6px;

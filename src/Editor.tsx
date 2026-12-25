@@ -11,12 +11,14 @@ import {
 import { maxSpellings } from "./answers.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
+import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
 import { awardsPoints } from "./scoring.ts";
 import { popularReward } from "./verdicts.ts";
 import {
   type DraftIssue,
   changeQuestionType,
   firstDraftIssue,
+  isUntouched,
   validTimer,
   copyQuestion,
   withTimer,
@@ -43,6 +45,8 @@ const closestHint = `Enter the right number. Whoever is nearest earns ${popularR
 type Props = {
   initialPaste?: boolean;
   quiz: Quiz;
+  // The saved quizzes, to pick questions from.
+  library?: Quiz[];
   onSave: (q: Quiz) => Promise<void>;
   onCancel: () => void;
   generate: (topic: string) => Promise<string>;
@@ -91,7 +95,7 @@ function useDraft(quiz: Quiz, initialPaste?: boolean) {
   const [index, setIndex] = useState(0);
   const status = useDraftFeedback();
   const { setError } = status;
-  const [panel, setPanel] = useState<"copy" | "paste" | "ai" | null>(
+  const [panel, setPanel] = useState<"copy" | "paste" | "pick" | "ai" | null>(
     initialPaste ? "paste" : null,
   );
   const { questions } = draft;
@@ -129,6 +133,7 @@ export function Editor({
   onSave,
   onCancel,
   initialPaste,
+  library = [],
   generate,
 }: Props) {
   const state = useDraft(quiz, initialPaste);
@@ -142,7 +147,7 @@ export function Editor({
           onSave={onSave}
           onCancel={onCancel}
         />
-        <QuizTools state={state} generate={generate} />
+        <QuizTools state={state} library={library} generate={generate} />
         {error && (
           <p id="draft-issue" role="alert">
             {typeof error === "string" ? error : error.message}
@@ -225,9 +230,11 @@ async function readQuiz(source: Blob) {
 
 function QuizTools({
   state,
+  library,
   generate,
 }: {
   state: Draft;
+  library: Quiz[];
   generate: Props["generate"];
 }) {
   const { panel, setPanel, draft, edit, questions, q, setIndex, run } = state;
@@ -236,11 +243,7 @@ function QuizTools({
   async function importQuiz(source: Blob) {
     const incoming = await readQuiz(source);
     if (
-      (questions.length > 1 ||
-        q.prompt ||
-        q.image ||
-        q.meme ||
-        q.options.some((o) => o.text || o.image)) &&
+      !isUntouched(questions) &&
       !confirm("Replace this draft with the imported quiz?")
     )
       return;
@@ -251,7 +254,12 @@ function QuizTools({
   }
   return (
     <>
-      <QuizToolbar state={state} importQuiz={importQuiz} />
+      <QuizToolbar
+        state={state}
+        importQuiz={importQuiz}
+        canPick={otherQuizzes(library, draft).length > 0}
+      />
+      {panel === "pick" && <QuestionPicker library={library} state={state} />}
       {panel === "copy" && <CopyPanel draft={draft} />}
       {panel === "paste" && (
         <PastePanel
@@ -280,7 +288,9 @@ function QuizTools({
 function QuizToolbar({
   state,
   importQuiz,
+  canPick,
 }: {
+  canPick: boolean;
   state: Pick<
     Draft,
     "draft" | "edit" | "run" | "panel" | "setPanel" | "setError"
@@ -309,7 +319,7 @@ function QuizToolbar({
         Music
       </label>
       <GameSettings state={state} />
-      <ToolButtons state={state} />
+      <ToolButtons state={state} canPick={canPick} />
       <button className="secondary" onClick={() => file.current?.click()}>
         Import quiz
       </button>
@@ -362,7 +372,9 @@ const noSettings = { samePoints: undefined, secret: undefined };
 
 function ToolButtons({
   state,
+  canPick,
 }: {
+  canPick: boolean;
   state: Pick<Draft, "panel" | "setPanel" | "draft" | "setError">;
 }) {
   const { panel, setPanel, draft, setError } = state;
@@ -391,6 +403,14 @@ function ToolButtons({
       >
         Paste quiz
       </button>
+      {canPick && (
+        <button
+          className="secondary"
+          onClick={() => setPanel(panel === "pick" ? null : "pick")}
+        >
+          Add from another quiz
+        </button>
+      )}
       <button
         className="secondary"
         onClick={() => setPanel(panel === "ai" ? null : "ai")}
@@ -440,13 +460,7 @@ function PastePanel({
         return;
       }
       const incoming = parsePaste(paste);
-      const keep =
-        questions.length === 1 &&
-        !q.prompt &&
-        !q.image &&
-        q.options.every((o) => !o.text && !o.image)
-          ? []
-          : questions;
+      const keep = isUntouched(questions) ? [] : questions;
       if (keep.length + incoming.length > 100)
         throw Error("A quiz can have up to 100 questions.");
       edit({ questions: [...keep, ...incoming] });

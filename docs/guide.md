@@ -103,6 +103,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - For a **Popular vote**, choose that question type and enter two to four answers. There is no answer to mark, because the room decides.
 - For a **Text** question, write other spellings that are just as right under **Also accept**, one per line and up to ten. Each earns the same points as the main answer in live games, practice and assignments. The reveal, reports and flashcards show the main answer, and reports show what each player typed.
 - Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
+- Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
 - Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds.
 
