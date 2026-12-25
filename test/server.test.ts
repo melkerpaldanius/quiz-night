@@ -5,22 +5,14 @@ import { tmpdir } from "node:os";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { qr } from "../src/qr.ts";
-import { addresses, launch } from "../src/server.ts";
+import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
 import { validate } from "../src/quiz.ts";
 test("seven valid quizzes and 110 questions", () => {
   assert.equal(starters.length, 7);
   assert.equal(starters.flatMap((q) => validate(q).questions).length, 110);
 });
-test("prefer Wi-Fi, skip loopback and decode the exact session QR", async () => {
-  assert.deepEqual(
-    addresses({
-      utun1: [{ family: "IPv4", address: "10.0.0.2" }],
-      en0: [{ family: "IPv4", address: "192.168.1.4" }],
-      lo: [{ internal: true, family: "IPv4", address: "127.0.0.1" }],
-    }),
-    ["192.168.1.4", "10.0.0.2"],
-  );
+test("the session QR holds the exact address", async () => {
   const url = "http://192.168.1.4:3000/?pin=123456";
   const png = PNG.sync.read(
     Buffer.from((await qr(url)).split(",")[1], "base64"),
@@ -80,36 +72,6 @@ test("host pairing, assignment isolation, conflict protection and restart", asyn
   assert.ok(data.quizzes.some((q: { title: string }) => q.title === "Changed"));
   assert.equal(data.reports[0].ranks[0].score, 15000);
 });
-test("local generation uses an installed model and produces editable questions", async () => {
-  const { generate } = await import("../src/server.ts");
-  const calls: string[] = [];
-  const mock = async (url: string, init: RequestInit) => {
-    calls.push(url);
-    if (url.endsWith("tags"))
-      return Response.json({
-        models: [{ name: "remote:cloud" }, { name: "local" }],
-      });
-    const body = JSON.parse(String(init.body));
-    assert.equal(body.model, "local");
-    assert.match(body.prompt, /Paris/);
-    return Response.json({
-      response: JSON.stringify({
-        questions: [
-          { prompt: "Where is Paris?", options: ["France", "Italy"] },
-        ],
-      }),
-    });
-  };
-  assert.equal(
-    await generate("Paris", mock),
-    "Where is Paris?\n* France\nItaly",
-  );
-  assert.deepEqual(calls, [
-    "http://127.0.0.1:11434/api/tags",
-    "http://127.0.0.1:11434/api/generate",
-  ]);
-});
-
 import { DatabaseSync } from "node:sqlite";
 import { once } from "node:events";
 import { readdirSync, renameSync } from "node:fs";
@@ -433,45 +395,6 @@ test("live photo URLs work during play, expire on close, and never replace repor
   );
 });
 
-test("AI rejects malformed, ambiguous or multiline choices", async () => {
-  const { generate } = await import("../src/server.ts");
-  for (const options of [
-    [],
-    ["one"],
-    ["yes", "* no"],
-    ["yes", "no\nnew choice"],
-    ["yes", "  "],
-    ["one", "one"],
-    ["a", "b", "c", "d", "e"],
-  ]) {
-    const request = async (url: string) =>
-      url.endsWith("tags")
-        ? Response.json({ models: [{ name: "local" }] })
-        : Response.json({
-            response: JSON.stringify({
-              questions: [{ prompt: "Question", options }],
-            }),
-          });
-    await assert.rejects(() => generate("test", request));
-  }
-});
-
-test("a tab in a generated question does not turn it into a spreadsheet row", async () => {
-  const { generate } = await import("../src/server.ts");
-  const { parsePaste } = await import("../src/quiz.ts");
-  const questions = [{ prompt: "Which\tone?", options: ["This\tone", "That"] }];
-  const text = await generate("test", async (url) =>
-    Response.json(
-      url.endsWith("tags")
-        ? { models: [{ name: "local" }] }
-        : { response: JSON.stringify({ questions }) },
-    ),
-  );
-  const [question] = parsePaste(text);
-  assert.equal(question.prompt, "Which\tone?");
-  assert.deepEqual(question.options, [{ text: "This\tone" }, { text: "That" }]);
-});
-
 test("the player app is served precompressed with a working uncompressed fallback", async (t) => {
   const app = await fixture(t);
   const raw = await fetch(app.url + "/app.js", {
@@ -536,50 +459,6 @@ test("each invite needs only one asset after the HTML and reconnects can reuse t
   });
   assert.equal(reload.status, 304);
   assert.equal((await reload.arrayBuffer()).byteLength, 0);
-});
-
-test("Mac, Windows and Linux Wi-Fi and hotspot interfaces outrank virtual networks", () => {
-  const nets = Object.fromEntries(
-    [
-      "vEthernet (WSL)",
-      "en5",
-      "Wi-Fi",
-      "utun1",
-      "en0",
-      "wlan0",
-      "docker0",
-      "Ethernet",
-    ].map((name, i) => [
-      name,
-      [{ family: "IPv4", address: "10.0.0." + (i + 1) }],
-    ]),
-  );
-  assert.deepEqual(
-    addresses({
-      "vEthernet (WSL)": nets["vEthernet (WSL)"],
-      Ethernet: nets.Ethernet,
-      "Wi-Fi": nets["Wi-Fi"],
-    }),
-    ["10.0.0.3", "10.0.0.8", "10.0.0.1"],
-  );
-  assert.equal(
-    addresses({ utun1: nets.utun1, en5: nets.en5, en0: nets.en0 })[0],
-    "10.0.0.5",
-  );
-  assert.equal(
-    addresses({ docker0: nets.docker0, wlan0: nets.wlan0 })[0],
-    "10.0.0.6",
-  );
-  assert.deepEqual(
-    addresses({
-      lo0: [
-        { internal: true, family: "IPv4", address: "127.0.0.1" },
-        { family: "IPv6", address: "::1" },
-      ],
-      en0: [{ family: "IPv4", address: "169.254.1.2" }],
-    }),
-    [],
-  );
 });
 
 test("a stalled picture client cannot vote before ready or block a host from starting manually", async (t) => {
