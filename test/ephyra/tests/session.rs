@@ -15,6 +15,7 @@ use unicode_normalization::UnicodeNormalization;
 /// The same instant as in worker.ts.
 const CLOCK_START: u64 = 1_700_000_000_000;
 const LOADING_MS: u64 = 20_000;
+const ALL_IN_MS: u64 = 1200;
 const GOLDEN_MS: u64 = 2600;
 const LOCKED_MS: u64 = 1450;
 const SPOTLIGHT_MS: u64 = 2400;
@@ -284,6 +285,8 @@ struct Player {
     place: Option<i64>,
     movement: Option<i64>,
     vote: Option<Vote>,
+    /// Neither answered nor was connected when the latest question ended.
+    away: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -369,6 +372,8 @@ struct Game {
     /// guide.md: "The game can move on by itself".
     auto: Option<u64>,
     paused: bool,
+    /// When the question ends because everyone has answered.
+    early: Option<u64>,
     /// Join keys of players whom the host removed.
     removed: BTreeSet<u8>,
     /// A host who started the game and has not confirmed the live screen.
@@ -456,7 +461,12 @@ impl Game {
         self.deadline = now + self.item().seconds * 1000;
     }
     fn lock(&mut self, now: u64) {
+        self.early = None;
         self.roster = self.players.len();
+        for (i, player) in self.players.iter_mut().enumerate() {
+            let connected = self.seats.values().any(|seat| *seat == Some(i));
+            player.away = player.vote.is_none() && !connected;
+        }
         let mut votes: Vec<(usize, Vote)> = self
             .players
             .iter()
@@ -538,10 +548,11 @@ impl Model {
         let end = self.now + ms;
         while let Some(g) = &mut self.game {
             // Zero stands for a phase that waits for a host.
-            if g.deadline == 0 || g.deadline > end {
+            let due = g.early.unwrap_or(g.deadline);
+            if due == 0 || due > end {
                 break;
             }
-            self.now = g.deadline;
+            self.now = due;
             match g.phase {
                 Phase::Loading => g.begin(self.now),
                 Phase::Results if g.index + 1 == g.quiz.len() => self.finish(),
@@ -631,6 +642,7 @@ impl Model {
                     let known = player < g.players.len();
                     if known {
                         g.seats.insert(dev, Some(player));
+                        g.players[player].away = false;
                     }
                     known
                 });
@@ -819,6 +831,7 @@ impl Model {
             closed: false,
             auto: None,
             paused: false,
+            early: None,
             removed: BTreeSet::new(),
             unconfirmed: Some(dev),
         });
@@ -834,6 +847,7 @@ impl Model {
             let same = g.players[i].name == name.trim();
             if same {
                 g.seats.insert(dev, Some(i));
+                g.players[i].away = false;
             }
             return same;
         }
@@ -861,6 +875,7 @@ impl Model {
             place: None,
             movement: None,
             vote: None,
+            away: false,
         });
         g.seats.insert(dev, Some(g.players.len() - 1));
         true
@@ -902,6 +917,10 @@ impl Model {
             points,
             elapsed,
         });
+        // guide.md: "A question ends a moment after everyone has answered."
+        if g.auto.is_some() && g.players.iter().all(|p| p.vote.is_some() || p.away) {
+            g.early = Some(g.deadline.min(now + ALL_IN_MS));
+        }
         true
     }
 
@@ -1287,8 +1306,10 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     let mut model = Model::new(rules, &chosen);
     let mut rounds = 0;
     let mut early_podium = false;
+    let mut all_in = false;
     for (i, step) in steps.iter().enumerate() {
         let (_, accept) = model.apply(step);
+        all_in |= model.game.as_ref().is_some_and(|g| g.early.is_some());
         early_podium |= matches!(step, Step::Podium { .. }) && accept == Some(true);
         let shot = &out["log"][i];
         let ack = &shot["ack"];
@@ -1376,6 +1397,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     ephyra::cover(rounds >= 2, "two rounds were closed");
     ephyra::cover(!reports.is_empty(), "a report was saved");
     ephyra::cover(early_podium, "an evening ended early");
+    ephyra::cover(all_in, "everyone answered before the time was up");
 }
 
 fn events() -> impl Gen<Value = &'static str> {
