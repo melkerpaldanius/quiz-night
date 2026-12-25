@@ -45,9 +45,19 @@ Every confirmed bug gets a regression test, whether it came from Ephyra, mutatio
 - Never delete or weaken a regression test to make a change pass. If the intended behavior changed, update the guide and the test together.
 - Before calling a red check flaky, read its log and annotations. A cancelled job may never have started.
 
+### Mutation testing with Stryker
+
+Coverage shows which lines ran. Mutation testing shows whether a test would notice if they were wrong. Stryker changes one detail at a time, such as `>` to `>=`, and runs the unit tests. A change that no test notices has survived and points to a missing check.
+
+- `npm run test:mutation` covers the pure modules listed in `stryker.config.json`. It runs every week and never fails the build, so read the report. Add new pure modules to `mutate`.
+- Run it yourself after changing scoring, validation or draft rules, or when you doubt a test.
+- Start with survivors that could change an answer, a score or a saved quiz. Close each with a unit test for the behavior, not for the changed line. Ignore survivors that only alter a message or cannot change the result.
+- Treat 85% as a goal, not a reason to add tests that check nothing useful.
+- `src/game.ts`, `src/server.ts` and `src/store.ts` are not included, because their integration tests take seconds per change. The Ephyra properties exercise them instead.
+
 ### Property tests with Ephyra
 
-The tests above check examples that someone thought of. [Ephyra](test/ephyra/README.md) looks for the ones nobody did. It generates thousands of quiz evenings, drafts, imports and saves, compares the app with rules and a reference model taken from the guide, and shrinks each failure to its smallest input. Mutation analysis answers a different question: whether the existing tests would notice a fault.
+The tests above check examples that someone thought of. [Ephyra](test/ephyra/README.md) looks for the ones nobody did. It generates thousands of quiz evenings, drafts, imports and saves, compares the app with rules and a reference model taken from the guide, and shrinks each failure to its smallest input.
 
 - It sits beside the pyramid and replaces no level. What it finds becomes a regression test at the lowest level, and that test guards every push.
 - Use it for rules with many combinations or orders of events: scoring, validation, imports, live sessions, versions and storage. Leave layout and React screens to the browser tests.
