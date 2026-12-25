@@ -72,3 +72,28 @@ test("a host lets the closest number win, and an absurd answer is refused", asyn
   await rule.selectOption("Exact number");
   assert.deepEqual((await save("Draft")).questions, [number]);
 });
+
+test("a host chooses the rules of a quiz, and an import brings its own", async (t) => {
+  const quiz = draft();
+  const { page, open, save } = await editor(t, quiz);
+  await open("Draft");
+  const points = page.getByLabel("Points", { exact: true });
+  assert.equal(await points.inputValue(), "speed");
+  await points.selectOption("Same points for everyone");
+  assert.deepEqual(await save("Draft"), { ...quiz, samePoints: true });
+  await open("Draft");
+  assert.equal(await points.inputValue(), "same");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByLabel("Import quiz", { exact: true }).setInputFiles({
+    name: "quiz.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...quiz, title: "Imported" })),
+  });
+  await page.waitForFunction(
+    () =>
+      document.querySelector<HTMLInputElement>(".qe-title")!.value ===
+      "Imported",
+  );
+  assert.equal(await points.inputValue(), "speed");
+  assert.deepEqual(await save("Imported"), { ...quiz, title: "Imported" });
+});

@@ -244,3 +244,26 @@ test("a meme is optional: one that was added but left empty is dropped", () => {
   // A quote without a photo is unfinished work, so nothing is thrown away.
   assert.throws(() => validate(quiz({ text: "Hi", motion: "pop" })));
 });
+
+test("the settings of a quiz survive an export, and an old quiz has none", () => {
+  const old = {
+    id: "a",
+    title: "Friday",
+    theme: "#005050",
+    music: false,
+    questions: [
+      {
+        type: "single",
+        prompt: "Capital of France?",
+        options: [{ text: "Paris" }, { text: "London" }],
+        correct: [0],
+        seconds: 20,
+      },
+    ],
+  };
+  assert.equal(JSON.stringify(validate(old)), JSON.stringify(old));
+  const chosen = { ...old, samePoints: true };
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(chosen))), chosen);
+  assert.deepEqual(validate({ ...old, samePoints: false }), old);
+  assert.throws(() => validate({ ...old, samePoints: "yes" }));
+});

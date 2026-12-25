@@ -71,13 +71,14 @@ function publish(g: Session, only?: Socket) {
     phase,
     index,
     deadline,
-    quiz: { title, theme, music, questions },
+    quiz: { title, theme, music, samePoints, questions },
   } = g;
   const state: State = {
     pin,
     title,
     theme,
     music,
+    samePoints,
     index,
     phase,
     deadline,
@@ -446,12 +447,12 @@ function castVote(
   if (player.vote) return { error: "Already voted" };
   const q = g.quiz.questions[index];
   if (!valid(q, answer)) return { error: "Invalid answer" };
-  const vote: Result = {
-    answer,
-    points: points(q, answer, (g.deadline - now) / (1000 * q.seconds)),
-  };
+  const { samePoints } = g.quiz;
+  const left = samePoints ? 1 : (g.deadline - now) / (1000 * q.seconds);
+  const vote: Result = { answer, points: points(q, answer, left) };
   if (q.type !== "anonymous") vote.name = player.rank.name;
-  if (isScored(q))
+  // Without a time there is nothing to compare, on screen or in the report.
+  if (isScored(q) && !samePoints)
     vote.elapsedMs = Math.max(0, now - (g.deadline - q.seconds * 1000));
   player.vote = vote;
   queueUpdate(g);

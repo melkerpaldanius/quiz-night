@@ -27,7 +27,7 @@ import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
 import { isClosest } from "./closest.ts";
-import { voteRule } from "./verdicts.ts";
+import { lobbyRules, voteRule } from "./verdicts.ts";
 import { readAs } from "./text.ts";
 
 function tiles(q: Question) {
@@ -920,6 +920,9 @@ function Lobby({
       <div>
         <h1>{s.title}</h1>
         {!host && <p>You're in! Waiting for the host to start.</p>}
+        {lobbyRules(s).map((rule) => (
+          <p key={rule}>{rule}</p>
+        ))}
         <h2 className="row">
           <Users /> {s.ranks.length} joined
         </h2>

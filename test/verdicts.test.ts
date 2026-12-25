@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  lobbyRules,
   openHeadline,
   playerVerdict,
   popularCount,
@@ -167,4 +168,11 @@ test("a phone still hears whether an answer to a scored question was right", () 
     kicker: "Round over",
     title: "No answer",
   });
+});
+
+test("the lobby says whether speed counts", () => {
+  const lobby = (samePoints?: boolean) =>
+    lobbyRules({ samePoints } as State).join();
+  assert.match(lobby(), /Faster answers earn more/);
+  assert.match(lobby(true), /Same points for everyone/);
 });
