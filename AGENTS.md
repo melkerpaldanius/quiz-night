@@ -25,9 +25,13 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/app.tsx` contains the host library, study modes and reports. `src/Editor.tsx` and `src/editor.css` implement quiz editing.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play.
-- `src/server.ts` and `src/store.ts` handle host access, connections and persistence. Use a temporary `QUIZ_DIR` for manual tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
+- `src/server.ts` and `src/store.ts` handle host access, connections and persistence. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
 ## Verification
+
+Cover every scenario affected by a change with automated tests committed to the repository. Do not use manual testing or require manual sign-off. Before implementation, list the expected outcomes for normal use, boundary cases, invalid input, failures, recovery and interactions with existing features. Map each applicable outcome to a new or existing test and make sure it runs in CI.
+
+For device, network and platform behavior, use automated browser sessions, network simulations and native CI runners. If a scenario cannot run, report it as unverified, explain the gap and identify the automation needed. Never count a simulated check as proof of physical device or venue behavior.
 
 Run the relevant checks from the repository root. Browser tests use Playwright with Google Chrome. Tests that launch the server need permission to listen on local ports.
 
@@ -41,6 +45,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Library and editing flows after building | `node --test test/library.test.ts test/collaboration.test.ts` |
 | Mobile editor, pictures and export | `node test/editor.browser.mjs` |
 | Full suite | `npm test` |
+| Native launcher on the current OS | `npm run package` on Linux, then `node test/launcher.mjs` with that ZIP in `release/` on the target OS |
 | Packaged release and multiplayer rehearsal | `npm run package` then `npm run verify:release` |
 
 Include new unit test files in the `test:unit` script. Use `*.test.ts` names so the full suite also discovers them.
