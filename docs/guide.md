@@ -52,7 +52,7 @@ A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. 
 
 The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
 
-- **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. Multiple select requires the exact set and ordering requires the exact sequence. Streaks and speed badges add no bonus points.
+- **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. Multiple select requires the exact set and ordering requires the exact sequence. Typed answers ignore capitals, outer spaces and the style of quotes, apostrophes and dashes. Accents count, so `Malmo` does not match `Malmö`. Streaks and speed badges add no bonus points.
 - **Open questions** include polls, anonymous polls, ratings and word clouds. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
 
 ### Starter library

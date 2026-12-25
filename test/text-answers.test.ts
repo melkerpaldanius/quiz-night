@@ -3,9 +3,6 @@ import assert from "node:assert/strict";
 import { points } from "../src/scoring.ts";
 import { item } from "./question.ts";
 
-// Tests marked `todo` are bugs that test/ephyra found. They run and are
-// reported without failing the suite. To fix one, remove `todo` first.
-
 test("a different typed answer earns nothing", () => {
   const q = item(0, "text", "Stockholm");
   for (const wrong of ["Oslo", "Stockhol", "Stockholmm", "Stock holm", "S"])
@@ -19,18 +16,40 @@ test("a text key that looks like a number is compared as text", () => {
   assert.equal(points(q, "16", 1), 0);
 });
 
-test("a typed answer counts in either Unicode spelling", { todo: true }, () => {
+test("a typed answer counts in either Unicode spelling", () => {
   const composed = "Malmö".normalize("NFC");
   const decomposed = "Malmö".normalize("NFD");
   assert.equal(points(item(0, "text", decomposed), composed, 1), 1000);
   assert.equal(points(item(0, "text", composed), decomposed, 1), 1000);
 });
 
-test(
-  "a typed answer counts with an iPhone's apostrophe",
-  { todo: true },
-  () => {
-    const q = item(0, "text", "McDonald's");
-    assert.equal(points(q, "McDonald’s", 1), 1000);
-  },
-);
+test("a typed answer counts with an iPhone's apostrophe", () => {
+  const q = item(0, "text", "McDonald's");
+  assert.equal(points(q, "McDonald’s", 1), 1000);
+});
+
+test("quotes and dashes count in every style that phones and laptops type", () => {
+  for (const [key, typed] of [
+    ["rock 'n' roll", "Rock ‘n’ roll"],
+    ['"Heroes"', "”heroes”"],
+    ["„Heroes“", '"Heroes"'],
+    ["Coca-Cola", "coca–cola"],
+    ["wait -- what", "Wait — what"],
+  ])
+    for (const [a, b] of [
+      [key, typed],
+      [typed, key],
+    ])
+      assert.equal(points(item(0, "text", a), b, 1), 1000, b);
+});
+
+test("accents, missing punctuation and word breaks still make a different answer", () => {
+  for (const [key, typed] of [
+    ["Malmö", "Malmo"],
+    ["får", "far"],
+    ["McDonald's", "McDonalds"],
+    ["Coca-Cola", "Coca Cola"],
+    ["x²", "x2"],
+  ])
+    assert.equal(points(item(0, "text", key), typed, 1), 0, typed);
+});

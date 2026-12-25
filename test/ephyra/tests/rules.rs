@@ -3,7 +3,7 @@
 use ephyra::{gens, Arbitrary, Gen, GenExt};
 use quiz_night_properties::{ask, quiz_json, Item, Kind, KINDS, PICTURES};
 use serde_json::{json, Value};
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
 fn score(question: Value, answer: Value, left: f64) -> i64 {
     ask(&json!({"do": "points", "cases": [[question, answer, left]]}))[0]["points"]
@@ -58,7 +58,7 @@ fn text_question(key: &str) -> Value {
     json!({"type": "text", "prompt": "?", "options": [], "correct": key, "seconds": 20})
 }
 
-/// guide.md and the editor: "Players type an answer. Capitalization is ignored."
+/// guide.md: "Typed answers ignore capitals, outer spaces".
 #[ephyra::test(tests = 20_000)]
 fn typed_answers_ignore_capitals_and_outer_spaces(
     #[ephyra(gen = word())] key: String,
@@ -92,7 +92,6 @@ fn typed_answers_ignore_capitals_and_outer_spaces(
 /// The same visible word has two Unicode spellings (é, or e plus an accent).
 /// The host may paste one and a phone may type the other.
 #[ephyra::test(tests = 20_000)]
-#[ignore = "known bug, see test/text-answers.test.ts"]
 fn typed_answers_accept_both_spellings_of_an_accent(#[ephyra(gen = word())] key: String) {
     let composed: String = key.nfc().collect();
     let decomposed: String = key.nfd().collect();
@@ -111,7 +110,6 @@ fn typed_answers_accept_both_spellings_of_an_accent(#[ephyra(gen = word())] key:
 /// Phones replace what was typed: iOS turns ' into ’, " into ” and -- into —
 /// by default (Settings, General, Keyboard, Smart Punctuation).
 #[ephyra::test(tests = 20_000)]
-#[ignore = "known bug, see test/text-answers.test.ts"]
 fn typed_answers_accept_what_a_phone_makes_of_them(#[ephyra(gen = word())] key: String) {
     let phone = key.replace('\'', "’").replace('"', "”").replace("--", "—");
     assert_eq!(
@@ -121,11 +119,48 @@ fn typed_answers_accept_what_a_phone_makes_of_them(#[ephyra(gen = word())] key: 
     );
 }
 
-/// The same word for a player: Unicode spelling, capitals and outer spaces
-/// do not count.
+/// The same word for a player: Unicode spelling, capitals, outer spaces and
+/// the number of hyphens in a row do not count. `word()` has no other dashes.
 fn same_word(a: &str, b: &str) -> bool {
-    let fold = |s: &str| s.nfc().collect::<String>().trim().to_lowercase();
+    let fold = |s: &str| {
+        let mut out = s.nfc().collect::<String>().trim().to_lowercase();
+        while out.contains("--") {
+            out = out.replace("--", "-");
+        }
+        out
+    };
     fold(a) == fold(b)
+}
+
+/// guide.md: "Accents count". The answer without its accents is another word.
+#[ephyra::test(gen = word(), tests = 20_000)]
+fn an_answer_without_its_accents_earns_nothing(key: String) {
+    let plain: String = key.nfd().filter(|c| !is_combining_mark(*c)).collect();
+    let same = plain.nfc().eq(key.nfc());
+    ephyra::cover(!same, "the word has an accent");
+    assert_eq!(
+        score(text_question(&key), json!(plain), 1.0) > 0,
+        same,
+        "{key:?} typed as {plain:?}"
+    );
+}
+
+/// guide.md: the style of quotes, apostrophes and dashes does not count, on the
+/// host's laptop or on the phone.
+#[ephyra::test(gen = (word(), gens::int(0usize..=3), gens::int(0usize..=3)), tests = 20_000)]
+fn quote_and_dash_styles_do_not_matter(text: String, host: usize, phone: usize) {
+    let write = |style: usize| {
+        text.replace('\'', ["'", "\u{2019}", "\u{2018}", "\u{2bc}"][style])
+            .replace('.', ["\"", "\u{201d}", "\u{201e}", "\u{ab}"][style])
+            .replace('-', ["-", "\u{2013}", "\u{2014}", "\u{2212}"][style])
+    };
+    assert_eq!(
+        score(text_question(&write(host)), json!(write(phone)), 1.0),
+        1000,
+        "{:?} typed as {:?}",
+        write(host),
+        write(phone)
+    );
 }
 
 fn two_words() -> impl Gen<Value = (String, String)> {
