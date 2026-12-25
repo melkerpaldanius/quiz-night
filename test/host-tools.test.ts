@@ -1,6 +1,6 @@
-import { test, before, after } from "node:test";
+import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { click, draft, evening, question } from "./evening.ts";
 
 // A host's buttons on the shared screen, played with real phones' pages.
@@ -367,4 +367,78 @@ test("a host who plays along on a phone gets from the lobby to the podium in two
   for (const screen of [page, phone])
     await screen.getByText("Final scores").waitFor();
   assert.equal((await api("library")).reports.length, 1);
+});
+
+// A phone for each answer to one typed question, up to the results.
+async function typedResults(t: TestContext, ...answers: string[]) {
+  const typed = question({
+    type: "text",
+    prompt: "Who wrote the ninth symphony?",
+    options: [],
+    correct: "Beethoven",
+  });
+  const quiz = draft({ samePoints: true, questions: [typed] });
+  const game = await evening(t, browser, quiz);
+  const { page, pin } = await game.host("Draft");
+  const phones: Page[] = [];
+  for (const i of answers.keys())
+    phones.push(await game.player(pin, ["Ari", "Bo", "Cy"][i]));
+  await page.getByText(answers.length + " joined").waitFor();
+  await click(page, "Start quiz");
+  for (const [i, phone] of phones.entries()) {
+    await phone.locator("input").fill(answers[i]);
+    await click(phone, "Submit");
+  }
+  await page
+    .getByText(`${answers.length} / ${answers.length} answered`)
+    .waitFor();
+  await click(page, "Reveal answers");
+  return { ...game, page, phones };
+}
+
+test("a host approves a typed answer on the results, and takes it back", async (t) => {
+  const { page, phones, open, api } = await typedResults(
+    t,
+    "Bethoven",
+    "Beethoven",
+    "bethoven",
+  );
+  const chip = page.getByRole("button", {
+    name: "bethoven ×2, count as right",
+  });
+  await chip.waitFor();
+  const [ari, bo] = phones;
+  await ari.getByText("Wrong · 0 points").waitFor();
+  await page.getByText("1 correct · 2 wrong · 0 skipped").waitFor();
+  assert.equal(await chip.getAttribute("aria-pressed"), "false");
+  // Once with the keyboard, without losing the place on the page.
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  await ari.getByText("Correct · +1000 points").waitFor();
+  await page.getByText("3 correct · 0 wrong · 0 skipped").waitFor();
+  await page.locator(".live-cloud [aria-pressed=true]:enabled").waitFor();
+  await page.keyboard.press("Enter");
+  await ari.getByText("Wrong · 0 points").waitFor();
+  await page.locator(".live-cloud [aria-pressed=false]:enabled").waitFor();
+  await chip.click();
+  await ari.getByText("Correct · +1000 points").waitFor();
+  // The right answer has no button, and a phone has none at all.
+  assert.equal(await page.locator(".live-cloud button").count(), 1);
+  for (const phone of [ari, bo]) {
+    await phone.locator(".live-cloud").waitFor();
+    assert.equal(await phone.locator(".live-cloud button").count(), 0);
+    assert.equal(await phone.getByText(/count it as right/).count(), 0);
+  }
+  await page.locator(".live-cloud button:enabled").waitFor();
+  await click(page, "Show podium");
+  await ari.getByText("1,000 pts").waitFor();
+  const { reports } = await api("library");
+  assert.deepEqual(
+    reports[0].ranks.map((r: { score: number }) => r.score),
+    [1000, 1000, 1000],
+  );
+  const reading = await open("/", 1280);
+  await click(reading, "Reports");
+  await reading.getByText(/3 votes · 3 correct · 0 wrong/).click();
+  await reading.getByText(/Ari · Bethoven · 1000 pts/).waitFor();
 });

@@ -6,6 +6,7 @@
   "mutate": [
     "src/animation.ts",
     "src/answers.ts",
+    "src/award.ts",
     "src/closest.ts",
     "src/draft.ts",
     "src/meme.ts",
