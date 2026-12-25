@@ -1,5 +1,6 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { party, room } from "./room.ts";
 import { setup } from "./stage.ts";
 
 // What a host presses during a game, on states made up by the test.
@@ -287,4 +288,107 @@ test("Start quiz stays in view for every room, title and window", async (t) => {
         assert.ok(ticket.y + ticket.height <= height, "the PIN with " + at);
       }
   }
+});
+
+test("End game asks before it closes the lobby or a question", async (t) => {
+  const { p, show, sent } = await hostScreen(t);
+  for (const phase of ["lobby", "question"])
+    for (const yes of [false, true]) {
+      await show(phase);
+      const before = (await sent()).length;
+      p.once("dialog", (dialog) => {
+        assert.equal(dialog.message(), "Close the game for everyone?");
+        void (yes ? dialog.accept() : dialog.dismiss());
+      });
+      await p.getByRole("button", { name: "End game" }).click();
+      const after = (await sent()).slice(before);
+      assert.deepEqual(after, yes ? ["end"] : [], phase);
+    }
+});
+
+test("the game accepts every pace that the lobby offers", async (t) => {
+  const { p, show } = await hostScreen(t);
+  await show("lobby");
+  const offered = await p
+    .getByLabel("Next question")
+    .locator("option")
+    .evaluateAll((all) => all.map((o) => Number((o as any).value)));
+  assert.ok(offered.length > 3 && offered.includes(0));
+  const game = party(room(), "Ari");
+  for (const seconds of offered)
+    assert.equal(
+      game.control("pace", { seconds }).error,
+      undefined,
+      seconds + " s",
+    );
+});
+
+test("climbing is green, falling is not, and every main button can be read", async (t) => {
+  const { p, show } = await hostScreen(t);
+  await show("results", {
+    ranks: [
+      { name: "Up", score: 300, movement: 1 },
+      { name: "Down", score: 200, movement: -1 },
+    ],
+    previousOrder: ["Down", "Up"],
+    results: [],
+    participants: 2,
+  });
+  const [up, down, mint] = await p.evaluate(() => {
+    const colors = [...document.querySelectorAll(".live-board li")].map(
+      (row) =>
+        (row.getAnimations()[0].effect as KeyframeEffect).getKeyframes()[1]
+          .backgroundColor,
+    );
+    return [...colors, "var(--mint)"];
+  });
+  assert.equal(up, mint);
+  assert.notEqual(down, mint);
+  for (const phase of ["lobby", "question", "results", "finished"]) {
+    await show(phase, { results: [], participants: 2 });
+    const colors = await p
+      .locator(".live-tv button:not(.secondary):not([data-waiting])")
+      .evaluateAll((all) =>
+        all.map((button) => {
+          const { color, backgroundColor } = getComputedStyle(button);
+          return [color, backgroundColor];
+        }),
+      );
+    assert.ok(colors.length, phase);
+    for (const [text, background] of colors)
+      assert.ok(contrast(text, background) >= 4.5, `${phase}: ${text}`);
+  }
+});
+
+// The contrast of two colors, as WCAG defines it.
+function contrast(...colors: string[]) {
+  const [a, b] = colors.map((color) => {
+    const [r, g, b] = color.match(/[\d.]+/g)!.map((part) => {
+      const value = Number(part) / 255;
+      return value <= 0.04045
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  });
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test("the results under a meme can be used while it plays", async (t) => {
+  const { p, show, sent } = await hostScreen(t);
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const round = typedRound(["Bethoven"]);
+  const meme = { image, text: "Hello there", motion: "pop" };
+  await show("results", { ...round, question: { ...round.question, meme } });
+  await p.locator(".meme[data-playing]").waitFor();
+  const blocked = await p.evaluate(() => {
+    const { x, y, width, height } = document
+      .querySelector(".meme-stage")!
+      .getBoundingClientRect();
+    const at = document.elementFromPoint(x + width / 2, y + height / 2);
+    return !!at?.closest(".meme-stage");
+  });
+  assert.equal(blocked, false);
+  await p.locator(".live-cloud button").click();
+  assert.deepEqual(await sent(), ["approve"]);
 });

@@ -252,3 +252,56 @@ test("a meme with a cut-out has no box around it, and a photo keeps its frame", 
     await click(page, "Cancel");
   }
 });
+
+test("a photo from a camera is accepted and stays sharp, also where WebP cannot be written", async (t) => {
+  const { open } = await evening(t, browser, draft());
+  const page = await open();
+  // An iPhone gives a PNG when it is asked for a WebP.
+  await page.addInitScript(() => {
+    const write = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (type, quality) {
+      return write.call(
+        this,
+        type === "image/webp" ? "image/png" : type,
+        quality,
+      );
+    };
+  });
+  await page.reload();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Edit quiz");
+  // Every pixel has a color of its own, so nothing compresses well.
+  const noisy = (alpha: number) => {
+    const image = new PNG({ width: 1600, height: 1200 });
+    let seed = 1;
+    for (let i = 0; i < image.data.length; i++) {
+      seed = (seed * 48271) % 2147483647;
+      image.data[i] = i % 4 === 3 ? alpha : seed % 256;
+    }
+    return PNG.sync.write(image);
+  };
+  const file = noisy(255);
+  assert.ok(file.length > 4 * 1024 * 1024);
+  const input = page.getByLabel("Question photo", { exact: true });
+  const image = page.getByRole("img", { name: "Question photo" });
+  const choose = async (buffer: Buffer) => {
+    await input.setInputFiles({
+      name: "photo.png",
+      mimeType: "image/png",
+      buffer,
+    });
+    await page.waitForFunction(
+      (old) =>
+        document.querySelector(".qe-photo img")?.getAttribute("src") !== old,
+      (await image.count()) ? await image.getAttribute("src") : null,
+    );
+    return (await image.getAttribute("src"))!;
+  };
+  const photo = await choose(file);
+  assert.match(photo, /^data:image\/jpeg;/);
+  // Noise needs about two bits per pixel to look like itself.
+  assert.ok(photo.length > (1200 * 900 * 2) / 8, "too much was thrown away");
+  const cutout = await choose(noisy(120));
+  assert.match(cutout, /^data:image\/png;/);
+  assert.ok(cutout.length <= 2_000_000, "a quiz would not take it");
+});
