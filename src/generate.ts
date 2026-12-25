@@ -34,6 +34,10 @@ export async function generate(
     }),
   });
   if (!response.ok) throw Error("Local model unavailable");
+  return formatQuestions((await response.json()).response);
+}
+
+function formatQuestions(text: string) {
   const line = z
     .string()
     .trim()
@@ -59,7 +63,7 @@ export async function generate(
         .min(1)
         .max(100),
     })
-    .parse(JSON.parse((await response.json()).response));
+    .parse(JSON.parse(text));
   return generated.questions
     .map(
       (
