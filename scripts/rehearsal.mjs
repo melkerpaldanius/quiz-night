@@ -1,33 +1,13 @@
-import { PNG } from "pngjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Four self-contained images so a phone check works without an external photo service.
-function shape(i) {
-  const png = new PNG({ width: 240, height: 180 });
-  const colours = [
-    [89, 55, 220],
-    [210, 54, 34],
-    [0, 121, 96],
-    [32, 78, 177],
-  ];
-  for (let y = 0; y < png.height; y++)
-    for (let x = 0; x < png.width; x++) {
-      const u = x - 120,
-        v = y - 90;
-      const inside = [
-        Math.abs(u) + Math.abs(v) < 75,
-        u * u + v * v < 63 * 63,
-        Math.abs(u) < 58 && Math.abs(v) < 58,
-        v < 57 && Math.abs(u) < (v + 70) * 0.58,
-      ][i];
-      png.data.set(
-        [...(inside ? colours[i] : [255, 255, 255]), 255],
-        4 * (y * png.width + x),
-      );
-    }
-  return "data:image/png;base64," + PNG.sync.write(png).toString("base64");
-}
+// Original woodland portraits, including the Quiz Night mark from src/Owl.tsx.
+// Embed the images so the exported demo works without a network connection.
+const animals = ["Fox", "Owl", "Bear", "Rabbit"];
+const portraits = animals.map((name) => {
+  const file = new URL(`./woodland/${name.toLowerCase()}.png`, import.meta.url);
+  return "data:image/png;base64," + readFileSync(file).toString("base64");
+});
 
 export const names = ["Ari", "Bo", "Cleo", "Dani", "Eli", "Flo", "Gus", "Hana"];
 // Each row supplies an independent expected tally for the eight-person test.
@@ -93,8 +73,8 @@ export const rounds = [
   ],
   [
     "picture",
-    "Which picture matches the one above?",
-    ["Diamond", "Circle", "Square", "Triangle"],
+    "Which animal is the Quiz Night mascot?",
+    animals,
     [1],
     "B B B B B B A A",
     6,
@@ -137,9 +117,9 @@ export const rounds = [
     prompt,
     correct,
     seconds: i === 11 ? 5 : 45,
-    ...(type === "picture" ? { image: shape(1) } : {}),
+    ...(type === "picture" ? { image: portraits[correct[0]] } : {}),
     options: labels.map((text, j) =>
-      type === "picture" ? { text, image: shape(j) } : { text },
+      type === "picture" ? { text, image: portraits[j] } : { text },
     ),
   },
   steps: steps.split(" "),

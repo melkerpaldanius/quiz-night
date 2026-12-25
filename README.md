@@ -67,7 +67,7 @@ Expand a section to see each screen. QR codes are examples and game PINs are hid
 
 | Loading pictures | Picture question |
 | --- | --- |
-| ![Host waiting for one screen to finish downloading the pictures](docs/screens/loading.png) | ![The same picture question on the shared screen and a phone](docs/screens/pictures.png) |
+| ![Host waiting for one screen to finish downloading the pictures](docs/screens/loading.png) | ![The Quiz Night owl and four woodland animals on the host screen and a phone](docs/screens/pictures.png) |
 
 | Private feedback | Answers locked |
 | --- | --- |

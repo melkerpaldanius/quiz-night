@@ -249,7 +249,7 @@ try {
   if (process.env.LARGE_PHOTOS === "1") {
     const sample = JSON.parse(readFileSync(file, "utf8"));
     const picture = sample.questions.find((q) => q.type === "picture");
-    // Add texture to the shapes so the real import, export and game carry larger images.
+    // Add texture to the portraits so the real import, export and game carry larger images.
     for (const option of picture.options) {
       const png = PNG.sync.read(
         Buffer.from(option.image.split(",")[1], "base64"),
@@ -272,23 +272,30 @@ try {
   await host.getByRole("button", { name: /15\. Which city/ }).waitFor();
   const editorPhoto = process.env.LARGE_PHOTOS === "editor";
   if (editorPhoto) {
-    await host.getByRole("button", { name: /11\. Which picture/ }).click();
-    const png = new PNG({ width: 1200, height: 900 });
+    const picture = rounds[10].question;
+    await host.getByRole("button", { name: "11. " + picture.prompt }).click();
+    const owl = PNG.sync.read(
+      Buffer.from(picture.image.split(",")[1], "base64"),
+    );
+    const scale = 5;
+    const png = new PNG({
+      width: owl.width * scale,
+      height: owl.height * scale,
+    });
     let seed = 17;
     for (let y = 0; y < png.height; y++)
       for (let x = 0; x < png.width; x++) {
-        const red = (x - 600) ** 2 + (y - 450) ** 2 < 320 ** 2;
+        const source =
+          4 * (Math.floor(y / scale) * owl.width + Math.floor(x / scale));
+        const target = 4 * (y * png.width + x);
         seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-        const shade = seed >>> 26;
-        png.data.set(
-          red
-            ? [190 + shade, shade, shade, 255]
-            : [255 - shade, 255 - shade, 255 - shade, 255],
-          4 * (x + y * png.width),
-        );
+        // Keep a large, textured upload while preserving the matching portrait.
+        for (let c = 0; c < 3; c++)
+          png.data[target + c] = owl.data[source + c] ^ (seed >>> 26);
+        png.data[target + 3] = 255;
       }
     const blob = {
-      name: "circle.png",
+      name: "owl.png",
       mimeType: "image/png",
       buffer: PNG.sync.write(png),
     };
