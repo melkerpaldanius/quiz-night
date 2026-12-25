@@ -3,6 +3,22 @@ import { isScored, valid, normalizeNumberKey } from "./scoring.ts";
 import * as z from "zod";
 import { kinds, type Question, type Quiz, type Kind } from "./types.ts";
 
+// What hosts call each type, in the editor and in the README.
+export const kindNames: Record<Kind, string> = {
+  single: "Single choice",
+  multi: "Multiple select",
+  boolean: "True or false",
+  picture: "Picture choice",
+  poll: "Poll",
+  anonymous: "Anonymous poll",
+  popular: "Popular vote",
+  text: "Text",
+  number: "Number",
+  order: "Ordering",
+  rating: "Rating",
+  cloud: "Word cloud",
+};
+
 export function hasChoiceKey(type: Kind) {
   return ["single", "multi", "picture", "boolean"].includes(type);
 }
