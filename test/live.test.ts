@@ -94,7 +94,7 @@ test("mobile controls submit exactly one answer with the expected shape", async 
     await click("Submit");
     assert.deepEqual(await votes(), ["Go"]);
   }
-  for (const type of ["boolean", "picture", "poll", "anonymous"]) {
+  for (const type of ["boolean", "picture", "poll", "anonymous", "popular"]) {
     await page.evaluate((type) => (window as any).show(type, 2), type);
     await click("Rome");
     assert.deepEqual(await votes(), [[0]]);
@@ -1341,4 +1341,181 @@ test("owl looks in one direction during suspense", async (t) => {
     return eyes.map((e, i) => e.getBoundingClientRect().left - x[i]);
   });
   assert.ok(dx[0] * dx[1] > 0);
+});
+
+const popularRound = {
+  question: { ...picture, type: "popular", seconds: 20, correct: [1] },
+  ranks: revealRanks,
+  participants: 4,
+  count: 3,
+  results: [
+    { name: "Ari", points: 1000, answer: [1] },
+    { name: "Bo", points: 0, answer: [0] },
+    { name: "Cleo", points: 1000, answer: [1] },
+  ],
+};
+const graded = /correct|wrong|not quite|fastest|in a row|streak/i;
+
+test("a popular vote says that the most votes win, before and after voting", async (t) => {
+  const p = await setup(t);
+  const question = { ...popularRound.question, correct: [] };
+  for (const host of [true, false]) {
+    await p.setViewportSize(
+      host ? { width: 1280, height: 720 } : { width: 320, height: 568 },
+    );
+    const me = host ? undefined : revealRanks[0];
+    await p.evaluate(
+      ({ data, host }) => (window as any).tv("question", data, host),
+      { data: { question, me }, host },
+    );
+    const main = p.locator("main");
+    assert.match(await main.innerText(), /Popular vote/i);
+    assert.match(await main.innerText(), /Most votes wins 1,000 points/i);
+    assert.equal(await p.locator(".vote-tile").count(), 4);
+    assert.doesNotMatch(await main.innerText(), graded);
+    const { scrollWidth, scrollHeight } = await p.evaluate(() => {
+      const { scrollWidth, scrollHeight } = document.body;
+      return { scrollWidth, scrollHeight };
+    });
+    assert.ok(scrollWidth <= (host ? 1280 : 320));
+    if (host) assert.ok(scrollHeight <= 720);
+  }
+  await p.evaluate((data) => (window as any).tv("question", data, false), {
+    question,
+    me: revealRanks[0],
+    voted: true,
+  });
+  const text = await p.locator("main").innerText();
+  assert.match(text, /Vote received/);
+  assert.match(text, /Most votes wins 1,000 points/i);
+  assert.doesNotMatch(text, graded);
+  assert.doesNotMatch(text, /Rome|Paris/);
+});
+
+test("the longest question fits an HD TV in every type with choices", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  for (const type of ["single", "multi", "order", "poll", "popular"]) {
+    await p.evaluate((data) => (window as any).tv("question", data), {
+      question: {
+        type,
+        prompt: "Which of these ".repeat(20).trim(),
+        options: ["Rome", "Paris", "Oslo", "Tokyo"].map((city) => ({
+          text: city + " in the middle of summer",
+        })),
+        correct: [],
+      },
+    });
+    assert.equal(await p.locator(".vote-tile").count(), 4);
+    assert.ok(
+      await p.evaluate(() => document.body.scrollHeight <= 720),
+      type + " makes the TV scroll",
+    );
+  }
+});
+
+test("a popular vote with a photo keeps the host controls in view on a low laptop window", async (t) => {
+  const p = await setup(t);
+  const question = {
+    type: "popular",
+    prompt: "Which city would you visit first?",
+    image,
+    options: ["Rome", "Paris", "Oslo", "Tokyo"].map((text) => ({ text })),
+    correct: [],
+  };
+  for (const height of [650, 700, 720]) {
+    await p.setViewportSize({ width: 1366, height });
+    await p.evaluate((data) => (window as any).tv("question", data), {
+      question,
+    });
+    await p.evaluate(() =>
+      Promise.all(Array.from(document.images, (i) => i.decode())),
+    );
+    const button = p.getByRole("button", { name: "Reveal answers" });
+    const box = (await button.boundingBox())!;
+    assert.ok(box.y + box.height <= height, "button below " + height);
+    assert.ok(
+      await p.evaluate(() => document.body.scrollHeight <= innerHeight),
+    );
+  }
+});
+
+test("the reveal of a popular vote names the winner and never grades an opinion", async (t) => {
+  const p = await setup(t);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  const show = async (phase: string, patch: object, host = false) => {
+    await p.evaluate(
+      ({ phase, data, host }) => (window as any).tv(phase, data, host),
+      { phase, data: { ...popularRound, ...patch }, host },
+    );
+    const text = await p.locator("main").innerText();
+    assert.doesNotMatch(text, graded);
+    return text;
+  };
+  const [ari, bo, , dee] = revealRanks;
+  assert.match(await show("locked", { me: ari }), /Voting closed/);
+  const won = await show("spotlight", { me: ari });
+  assert.match(won, /Most votes!/);
+  assert.match(won, /\+1,000 points/);
+  assert.match(won, /Up 2 places/);
+  const outvoted = await show("spotlight", { me: bo });
+  assert.match(outvoted, /Outvoted!/);
+  assert.match(outvoted, /Paris/);
+  assert.match(await show("spotlight", { me: dee }), /No vote/);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const tv = await show("spotlight", {}, true);
+  assert.match(tv, /Most votes · 1,000 points/i);
+  assert.match(tv, /Paris/);
+  assert.match(tv, /2 of 3 votes/);
+  const tie = await show(
+    "spotlight",
+    { question: { ...popularRound.question, correct: [0, 1] } },
+    true,
+  );
+  assert.match(tie, /tie/i);
+  assert.match(tie, /Rome \+ Paris/);
+});
+
+test("the results of a popular vote mark the winner and show personal points", async (t) => {
+  const p = await setup(t);
+  const show = async (me: Rank | undefined, host = false) => {
+    await p.evaluate(
+      ({ data, host }) => (window as any).tv("results", data, host),
+      { data: { ...popularRound, me }, host },
+    );
+    return p.locator(".live-summary").innerText();
+  };
+  const [ari, bo, , dee] = revealRanks;
+  assert.match(await show(ari), /Most votes · \+1000 points/);
+  assert.match(await show(ari), /Your pick · Paris/);
+  assert.match(await show(bo), /Outvoted · 0 points/);
+  assert.match(await show(dee), /Skipped · 0 points/);
+  assert.match(await show(ari), /3 responses · 1 skipped/);
+  assert.doesNotMatch(await show(ari), graded);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  await show(undefined, true);
+  const winner = p.locator(".live-bar.right");
+  assert.equal(await winner.count(), 1);
+  assert.match(await winner.innerText(), /Paris/);
+  assert.equal(await winner.getByLabel("Most votes").count(), 1);
+  assert.equal(await p.getByLabel("Correct").count(), 0);
+});
+
+test("an empty popular vote reveals nothing to celebrate", async (t) => {
+  const p = await setup(t);
+  const empty = {
+    ...popularRound,
+    question: { ...popularRound.question, correct: [] },
+    results: [],
+    count: 0,
+  };
+  for (const host of [true, false]) {
+    await p.evaluate(
+      ({ data, host }) => (window as any).tv("spotlight", data, host),
+      { data: { ...empty, me: host ? undefined : revealRanks[0] }, host },
+    );
+    assert.match(await p.locator("main").innerText(), /No vote/);
+    assert.equal(await p.locator(".mood-happy,.owl-sparks").count(), 0);
+    assert.equal(await p.locator(".right-answer").count(), 0);
+  }
 });

@@ -2,7 +2,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
-import { valid, points, place, isScored } from "./scoring.ts";
+import { favorites, popularScore } from "./popular.ts";
+import { awardsPoints, valid, points, place, isScored } from "./scoring.ts";
 import { readAs } from "./text.ts";
 
 type Player = {
@@ -125,10 +126,12 @@ function awardPoints(g: Session, players: Player[]) {
   g.previousOrder = prior.length
     ? prior.sort((a, b) => b.rank.score - a.rank.score).map((p) => p.rank.name)
     : undefined;
+  const graded = isScored(g.quiz.questions[g.index]);
   for (const player of players) {
     const points = player.vote?.points ?? 0;
     player.rank.score += points;
-    player.rank.streak = points ? (player.rank.streak ?? 0) + 1 : 0;
+    // A streak counts correct answers. Agreeing with the room is not one.
+    if (graded) player.rank.streak = points ? (player.rank.streak ?? 0) + 1 : 0;
   }
   const current = ranks(g);
   for (const player of players) {
@@ -139,8 +142,17 @@ function awardPoints(g: Session, players: Player[]) {
   }
 }
 
+// Only a closed vote has a winner. The winning answers become the round's key,
+// so the reveal and the report show them like any other correct answer.
+function settlePopularVote(g: Session, question: Question, results: Result[]) {
+  const correct = favorites(results);
+  for (const vote of results) vote.points = popularScore(correct, vote.answer);
+  g.displayed = { ...(g.displayed ?? question), correct };
+  return { ...question, correct };
+}
+
 function recordRound(g: Session, players: Player[]) {
-  const question = g.quiz.questions[g.index];
+  let question = g.quiz.questions[g.index];
   const results: Result[] = [];
   for (const player of players) if (player.vote) results.push(player.vote);
   if (question.type === "anonymous") {
@@ -150,6 +162,8 @@ function recordRound(g: Session, players: Player[]) {
       [results[i], results[j]] = [results[j], results[i]];
     }
   }
+  if (question.type === "popular")
+    question = settlePopularVote(g, question, results);
   g.rounds.push({ question, results, participants: players.length });
 }
 
@@ -214,7 +228,7 @@ function lock(g: Session, timings: Timings) {
   const players = [...g.players.values()];
   recordRound(g, players);
   timedPhase(g, "locked", timings.lockedMs, () => {
-    if (isScored(g.quiz.questions[g.index])) awardPoints(g, players);
+    if (awardsPoints(g.quiz.questions[g.index])) awardPoints(g, players);
     timedPhase(g, "spotlight", timings.spotlightMs, () => {
       g.phase = "results";
       g.deadline = 0;

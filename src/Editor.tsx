@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useState, useRef } from "react";
 import "./editor.css";
 import { kinds, type Kind, type Quiz, type Question } from "./types.ts";
 import { blank, parsePaste, validate, hasChoiceKey } from "./quiz.ts";
+import { popularReward } from "./verdicts.ts";
 import {
   type DraftIssue,
   changeQuestionType,
@@ -99,6 +100,7 @@ const names: Record<Kind, string> = {
   picture: "Picture choice",
   poll: "Poll",
   anonymous: "Anonymous poll",
+  popular: "Popular vote",
   text: "Text",
   number: "Number",
   order: "Ordering",
@@ -112,6 +114,7 @@ const hint: Record<Kind, string> = {
   boolean: "Mark the correct answer.",
   poll: "A vote without points.",
   anonymous: "A vote without names or points.",
+  popular: `There is no correct answer. Everyone who picks the answer with the most votes earns ${popularReward}.`,
   text: "Players type an answer. Capitals and quote styles are ignored. Accents count.",
   number: "Enter the exact number players should guess.",
   order:

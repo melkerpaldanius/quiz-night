@@ -5,6 +5,7 @@ export const kinds = [
   "picture",
   "poll",
   "anonymous",
+  "popular",
   "text",
   "number",
   "order",

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openHeadline, praise, roomVerdict } from "../src/verdicts.ts";
+import {
+  openHeadline,
+  playerVerdict,
+  popularCount,
+  popularHeadline,
+  praise,
+  roomVerdict,
+} from "../src/verdicts.ts";
 import type { Rank, Result, State } from "../src/types.ts";
 import { item } from "./question.ts";
 
@@ -75,4 +82,89 @@ test("the room hears how many were right", () => {
   assert.equal(roomVerdict(1, 1, 1), "1 of 1 got it right");
   assert.equal(roomVerdict(3, 0, 4), "That was a tough one!");
   assert.equal(roomVerdict(3, 2, 4), "2 of 4 got it right");
+});
+
+// A closed popular vote in the state that the screens receive.
+function closed(correct: number[], ...choices: number[]) {
+  const results = choices.map((i) => ({
+    answer: [i],
+    points: correct.includes(i) ? 1000 : 0,
+  }));
+  return { q: item(4, "popular", correct), results };
+}
+
+test("the shared screen names the most popular answer, a tie or an empty vote", () => {
+  const winner = closed([1], 1, 1, 2);
+  assert.deepEqual(popularHeadline(winner.q), {
+    kicker: "Most votes · 1,000 points",
+    title: "Option 1",
+  });
+  const tie = closed([0, 2], 0, 2);
+  assert.deepEqual(popularHeadline(tie.q), {
+    kicker: "It’s a tie! · 1,000 points each",
+    title: "Option 0 + Option 2",
+  });
+  assert.deepEqual(popularHeadline(closed([]).q), {
+    kicker: "Popular vote",
+    title: "No votes this time",
+  });
+});
+
+test("the room hears how clear the win was", () => {
+  assert.equal(popularCount(closed([1], 1, 1, 2).results, 3), "2 of 3 votes");
+  assert.equal(
+    popularCount(closed([1], 1, 1, 1).results, 3),
+    "Everyone agreed!",
+  );
+  // Someone skipped, so not everyone agreed.
+  assert.equal(popularCount(closed([1], 1, 1).results, 3), "2 of 2 votes");
+  assert.equal(popularCount(closed([1], 1).results, 1), "1 of 1 vote");
+  assert.equal(
+    popularCount(closed([0, 2], 0, 2, 0, 2, 1).results, 5),
+    "2 votes each",
+  );
+  assert.equal(popularCount(closed([0, 2], 0, 2).results, 2), "1 vote each");
+  assert.equal(popularCount([], 3), "");
+});
+
+test("a phone hears about the vote, never about right or wrong", () => {
+  const { q, results } = closed([1], 1, 1, 2);
+  const state = {
+    results,
+    index: 0,
+    total: 2,
+    me: { name: "Al", score: 0, streak: 5, movement: 2 },
+  } as unknown as State;
+  assert.deepEqual(playerVerdict(state, q, results[0]), {
+    kicker: "You read the room!",
+    title: "Most votes!",
+  });
+  assert.deepEqual(playerVerdict(state, q, results[2]), {
+    kicker: "Keep going!",
+    title: "Outvoted!",
+  });
+  assert.deepEqual(playerVerdict(state, q, undefined), {
+    kicker: "Next one’s yours",
+    title: "No vote",
+  });
+});
+
+test("a phone still hears whether an answer to a scored question was right", () => {
+  const state = (index: number) =>
+    ({ results: [vote(800)], index, total: 2 }) as unknown as State;
+  const said = (mine?: Result, index = 0) =>
+    playerVerdict(state(index), item(), mine);
+  assert.deepEqual(said(vote(800)), {
+    kicker: "Nicely played!",
+    title: "Correct!",
+  });
+  assert.deepEqual(said(vote(0)), {
+    kicker: "Keep going!",
+    title: "Not quite!",
+  });
+  assert.deepEqual(said(), { kicker: "Next one’s yours", title: "No answer" });
+  assert.deepEqual(said(undefined, 1), {
+    kicker: "Round over",
+    title: "No answer",
+  });
 });

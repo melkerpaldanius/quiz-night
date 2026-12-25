@@ -1,3 +1,5 @@
+import { answerText } from "./answers.ts";
+import { favorites, popularPoints } from "./popular.ts";
 import { fastestMs } from "./scoring.ts";
 import type { Question, Result, State } from "./types.ts";
 
@@ -24,18 +26,14 @@ export function praise(s: State, q: Question, mine: Result) {
 export function openHeadline(q: Question, votes: Result[]) {
   if (!votes.length) return "No votes this time";
   if (q.type === "cloud") return "Your words are in!";
-  const choices = votes.map(({ answer }) => Number(answer[0]));
   if (q.type === "rating") {
-    const total = choices.reduce((sum, stars) => sum + stars, 0);
+    const total = votes.reduce((sum, { answer }) => sum + Number(answer[0]), 0);
     return (total / votes.length).toFixed(1) + " out of 5";
   }
-  const counts = q.options.map(
-    (_, i) => choices.filter((choice) => choice === i).length,
-  );
-  const leaders = q.options.filter((_, i) => counts[i] === Math.max(...counts));
+  const leaders = favorites(votes);
   if (leaders.length > 1) return "It’s a tie!";
   // A long or missing text would not fit as a headline.
-  const text = leaders[0]?.text;
+  const text = q.options[leaders[0]]?.text;
   return text && text.length < 38 ? text : "Votes are in!";
 }
 
@@ -45,4 +43,49 @@ export function roomVerdict(answered: number, right: number, players: number) {
   if (right === players && players > 1) return "Everyone got it!";
   if (right === 0) return "That was a tough one!";
   return right + " of " + players + " got it right";
+}
+
+export const popularReward = popularPoints.toLocaleString("en-US") + " points";
+
+// What the shared screen says about a popular vote. Its key holds the winners.
+export function popularHeadline(q: Question) {
+  if (!q.correct.length)
+    return { kicker: "Popular vote", title: "No votes this time" };
+  const tied = q.correct.length > 1;
+  return {
+    kicker: tied
+      ? "It’s a tie! · " + popularReward + " each"
+      : "Most votes · " + popularReward,
+    title: answerText(q, q.correct),
+  };
+}
+
+const countVotes = (n: number) => n + (n === 1 ? " vote" : " votes");
+
+// How clear the win was.
+export function popularCount(votes: Result[], players: number) {
+  if (!votes.length) return "";
+  const winners = favorites(votes).length;
+  const winning = votes.filter((vote) => vote.points > 0).length;
+  if (winners > 1) return countVotes(winning / winners) + " each";
+  if (winning === players && players > 1) return "Everyone agreed!";
+  return winning + " of " + countVotes(votes.length);
+}
+
+// What a player reads on their own phone.
+export function playerVerdict(s: State, q: Question, mine?: Result) {
+  const popular = q.type === "popular";
+  if (mine?.points)
+    return popular
+      ? { kicker: "You read the room!", title: "Most votes!" }
+      : { kicker: praise(s, q, mine), title: "Correct!" };
+  if (mine)
+    return {
+      kicker: "Keep going!",
+      title: popular ? "Outvoted!" : "Not quite!",
+    };
+  return {
+    kicker: s.index + 1 === s.total ? "Round over" : "Next one’s yours",
+    title: popular ? "No vote" : "No answer",
+  };
 }

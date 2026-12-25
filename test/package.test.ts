@@ -198,7 +198,7 @@ test(
 
 import { validate } from "../src/quiz.ts";
 import { kinds } from "../src/types.ts";
-test("the optional phone rehearsal imports all eleven types and includes pictures", () => {
+test("the optional phone rehearsal imports every question type and includes pictures", () => {
   const sample = validate(
     JSON.parse(
       readFileSync(

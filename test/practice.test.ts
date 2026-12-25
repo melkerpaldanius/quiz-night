@@ -42,3 +42,12 @@ test("the final score adds full points for each correct answer", () => {
   assert.equal(practiceScore(questions, [right, right, [2, 0], wrong]), 2000);
   assert.equal(practiceScore(questions, []), 0);
 });
+
+test("a popular vote earns nothing alone and keeps the streak", () => {
+  const popular = item(2, "popular", []);
+  const questions = [q, popular, q];
+  const answers = [right, right, right];
+  assert.deepEqual(practiceFeedback(questions, answers, 1), { streak: 0 });
+  assert.equal(practiceFeedback(questions, answers, 2).streak, 2);
+  assert.equal(practiceScore(questions, answers), 2000);
+});
