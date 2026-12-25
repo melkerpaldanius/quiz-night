@@ -214,3 +214,14 @@ test("a game needs a saved quiz, a phone joins once, and a message needs a reply
   game.host.tell("next", { pin: game.pin, index, phase });
   assert.equal(game.state().phase, "lobby");
 });
+
+test("a game needs a player, also when the only one was removed just now", () => {
+  const game = party(room(), "Ari");
+  assert.equal(game.control("remove", { name: "Ari" }).error, undefined);
+  assert.equal(game.control("next").error, "Wait for a player to join.");
+  assert.equal(game.state().phase, "lobby");
+  const bo = game.device();
+  bo.send("join", { pin: game.pin, name: "Bo" });
+  game.next();
+  assert.equal(game.state().phase, "question");
+});
