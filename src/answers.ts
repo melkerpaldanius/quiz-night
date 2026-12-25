@@ -15,6 +15,10 @@ export function answerText(q: Question, answer: Answer): string {
     .join(q.type === "order" ? " → " : " + ");
 }
 
+export function reportedAnswer(q: Question, answer: Answer, hidden?: boolean) {
+  return answerText(q, answer) + (hidden ? " (hidden)" : "");
+}
+
 // What may leave the host before the answer is out.
 export function withoutAnswer({ accept: _, ...question }: Question): Question {
   return { ...withoutMeme(question), correct: [] };
