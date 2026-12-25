@@ -10,7 +10,13 @@ import {
 } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import type { Answer, Question, Rank, State } from "./types.ts";
-import { breakdown, isScored, validNumber, place } from "./scoring.ts";
+import {
+  breakdown,
+  isScored,
+  validNumber,
+  place,
+  wordCounts,
+} from "./scoring.ts";
 import "./live.css";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
@@ -157,12 +163,7 @@ export function Vote({
 
 function Results({ s, q }: { s: State; q: Question }) {
   const responses = s.results ?? [];
-  const words = new Map<string, number>();
-  for (const { answer } of responses)
-    if (typeof answer === "string") {
-      const word = answer.trim().toLowerCase();
-      words.set(word, (words.get(word) ?? 0) + 1);
-    }
+  const words = wordCounts(responses);
   const correct = q.correct;
   const mine = responses.find((r) => r.name === s.me?.name);
   const scored = isScored(q);
@@ -247,16 +248,14 @@ function Results({ s, q }: { s: State; q: Question }) {
             );
           })}
           <div className="live-cloud">
-            {[...words]
-              .sort((a, b) => b[1] - a[1])
-              .map(([word, n]) => (
-                <span
-                  key={word}
-                  style={{ fontSize: 1 + Math.min(n - 1, 8) * 0.16 + "em" }}
-                >
-                  {word} ×{n}
-                </span>
-              ))}
+            {words.map(([word, n]) => (
+              <span
+                key={word}
+                style={{ fontSize: 1 + Math.min(n - 1, 8) * 0.16 + "em" }}
+              >
+                {word} ×{n}
+              </span>
+            ))}
           </div>
         </div>
         <div>
