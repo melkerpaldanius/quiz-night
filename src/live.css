@@ -263,6 +263,37 @@ button:disabled {
   background: #ffffff13;
   border: 1px solid #ffffff3b;
 }
+.live-roster span:has(button) {
+  padding: 0;
+}
+.live-roster button.secondary {
+  min-height: 0;
+  padding: 0.25em 0.8em;
+  border: 0;
+  border-radius: 100px;
+  color: inherit;
+  background: none;
+}
+@media (pointer: coarse) {
+  .live-roster button.secondary {
+    min-height: 44px;
+  }
+}
+.live-roster svg {
+  opacity: 0.65;
+}
+.live .door {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.85em;
+}
+.live .door input {
+  width: 1.3em;
+  height: 1.3em;
+  margin: 0;
+  accent-color: var(--yellow);
+}
 .live-tv header {
   padding-bottom: 0.45em;
   border-bottom: 1px solid #ffce785c;

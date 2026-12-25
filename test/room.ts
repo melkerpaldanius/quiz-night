@@ -64,6 +64,8 @@ export function room(
       emit: (event: string, state: State) => {
         // Socket.IO serializes at once. Later changes must not leak in.
         screen.events.push([event, structuredClone(state)]);
+        // Fold both messages into one view, as src/Live.tsx does.
+        if (event === "progress") screen.state = { ...screen.state!, ...state };
         if (event !== "state") return;
         screen.state = state;
         screen.log.push(state);

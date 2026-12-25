@@ -9,7 +9,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import type { Socket } from "socket.io-client";
-import type { Answer, Question, Rank, Result, State } from "./types.ts";
+import type { Answer, Question, Result, State } from "./types.ts";
 import {
   awardsPoints,
   breakdown,
@@ -21,7 +21,7 @@ import {
 import "./live.css";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
-import { EndGame } from "./HostTools.tsx";
+import { Door, EndGame, RemovableNames } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
@@ -613,29 +613,27 @@ function resume(session: Connection) {
   }
 }
 
-function closeSession({
-  host,
-  activeCode,
-  identity,
-  update,
-  exit,
-  setError,
-  setPin,
-}: Connection) {
-  if (!host) {
-    try {
-      sessionStorage.removeItem("current-game");
-      localStorage.removeItem("player-" + activeCode.current);
-    } catch {}
-    identity.current = undefined;
-    activeCode.current = "";
-  }
+// The place in this game is gone. Do not try to come back to it.
+function forgetPlayer({ activeCode, identity, update }: Connection) {
+  try {
+    sessionStorage.removeItem("current-game");
+    localStorage.removeItem("player-" + activeCode.current);
+  } catch {}
+  identity.current = undefined;
+  activeCode.current = "";
   update(undefined);
-  if (host) exit.current();
-  else {
-    setError("The host closed this game.");
-    setPin("");
+}
+
+function closeSession(session: Connection) {
+  const { host, update, exit, setError, setPin } = session;
+  if (host) {
+    update(undefined);
+    exit.current();
+    return;
   }
+  forgetPlayer(session);
+  setError("The host closed this game.");
+  setPin("");
 }
 
 async function prepare(
@@ -723,11 +721,12 @@ function listen(session: Connection) {
     cancel();
     closeSession(session);
   }
-  function progress(
-    data: Pick<State, "count" | "voted" | "myCorrect" | "waiting"> & {
-      ranks?: Rank[];
-    },
-  ) {
+  function removed() {
+    cancel();
+    forgetPlayer(session);
+    session.setError("The host removed you. Join again with a new name.");
+  }
+  function progress(data: Partial<State>) {
     update((s) => (s ? { ...s, ...data } : s));
   }
   socket
@@ -735,6 +734,7 @@ function listen(session: Connection) {
     .on("disconnect", offline)
     .on("connect_error", offline)
     .on("closed", closed)
+    .on("removed", removed)
     .on("progress", progress)
     .on("state", receive);
   if (socket.connected) resumeGame();
@@ -745,6 +745,7 @@ function listen(session: Connection) {
       .off("disconnect", offline)
       .off("connect_error", offline)
       .off("closed", closed)
+      .off("removed", removed)
       .off("progress", progress)
       .off("state", receive);
   };
@@ -878,6 +879,17 @@ function LiveHeader({ session, s }: StageProps) {
   );
 }
 
+function GameDoor({ session, s }: StageProps) {
+  const { busy, online } = session;
+  return (
+    <Door
+      closed={s.closed}
+      disabled={busy || !online}
+      change={(closed) => session.request("door", { ...expected(s), closed })}
+    />
+  );
+}
+
 function Lobby({
   session,
   s,
@@ -906,14 +918,28 @@ function Lobby({
           <Users /> {s.ranks.length} joined
         </h2>
         <div className="live-roster">
-          {s.ranks.map((p) => (
-            <span key={p.name}>{p.name}</span>
-          ))}
+          {host ? (
+            <RemovableNames
+              ranks={s.ranks}
+              disabled={busy || !online}
+              remove={(name) =>
+                session.request("remove", { ...expected(s), name })
+              }
+            />
+          ) : (
+            s.ranks.map((p) => <span key={p.name}>{p.name}</span>)
+          )}
         </div>
         {host && (
-          <button disabled={busy || !online || !s.ranks.length} onClick={next}>
-            Start quiz <ArrowRight />
-          </button>
+          <>
+            <GameDoor session={session} s={s} />
+            <button
+              disabled={busy || !online || !s.ranks.length}
+              onClick={next}
+            >
+              Start quiz <ArrowRight />
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -982,6 +1008,7 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
   return (
     <footer className="row">
       <span>PIN {s.pin}</span>
+      {!finished && <GameDoor session={session} s={s} />}
       {s.phase === "results" && s.question?.meme && (
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}

@@ -95,3 +95,100 @@ test("a phone cannot end the evening", async () => {
   assert.match(game.control("podium", {}, game.phones[0]).error!, /Host only/);
   assert.equal(game.state().phase, "results");
 });
+
+const names = (game: ReturnType<typeof party>) =>
+  game.state().ranks.map(({ name }) => name);
+const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+test("a removed player is told on every screen, and the name is free at once", async () => {
+  const game = party(room(), "Ari", "Bo");
+  const [ari, bo] = game.phones;
+  const tab = game.device();
+  tab.send("join", { pin: game.pin, token: ari.token });
+  assert.equal(game.control("remove", { name: "Ari" }).error, undefined);
+  for (const { screen } of [ari, tab])
+    assert.deepEqual(screen.events.at(-1), ["removed", undefined]);
+  assert.ok(bo.screen.events.every(([event]) => event !== "removed"));
+  assert.deepEqual(names(game), ["Bo"]);
+  // The same phone can join again, with the same name or a new one.
+  const again = ari.send("join", { pin: game.pin, name: "Ari" });
+  assert.equal(again.error, undefined);
+  assert.notEqual(again.token, ari.token);
+  await settled();
+  assert.deepEqual(names(game).sort(), ["Ari", "Bo"]);
+});
+
+test("a removed phone does not slip back in with what it saved", async () => {
+  const joinKey = "a".repeat(32);
+  const game = party(room(), "Ari");
+  const cleo = game.device();
+  cleo.send("join", { pin: game.pin, name: "Cleo", joinKey });
+  await settled();
+  cleo.drop();
+  for (const name of ["Ari", "Cleo"])
+    assert.equal(game.control("remove", { name }).error, undefined);
+  // One phone knows its token. The other never got the reply to its first try.
+  for (const saved of [
+    { token: game.phones[0].token },
+    { name: "Cleo", joinKey },
+  ]) {
+    const phone = game.device();
+    const reply = phone.send("join", { pin: game.pin, ...saved });
+    assert.equal(reply.error, "Please join again");
+    assert.equal(phone.screen.state, undefined);
+  }
+  assert.deepEqual(names(game), []);
+  const fresh = { pin: game.pin, name: "Cleo", joinKey: "b".repeat(32) };
+  assert.equal(game.device().send("join", fresh).error, undefined);
+});
+
+test("only a host removes players, by name and only in the lobby", async () => {
+  const game = party(room([item(), item()]), "Ari", "Bo");
+  const [ari] = game.phones;
+  assert.match(game.control("remove", { name: "Bo" }, ari).error!, /Host only/);
+  for (const name of ["Cleo", "", undefined, { length: 1 }])
+    assert.match(game.control("remove", { name }).error!, /already left/);
+  game.next();
+  assert.match(game.control("remove", { name: "Bo" }).error!, /lobby/);
+  assert.deepEqual(names(game), ["Ari", "Bo"]);
+  for (const { screen } of [game.host, ...game.phones])
+    for (const { token } of game.phones)
+      assert.ok(!JSON.stringify(screen.events).includes(token!));
+});
+
+test("a closed door stops new players only, and can be opened again", async () => {
+  const game = party(room([item(), item()]), "Ari");
+  const joinKey = "c".repeat(32);
+  const bo = { pin: game.pin, name: "Bo", joinKey };
+  assert.equal(game.device().send("join", bo).error, undefined);
+  const cleo = { pin: game.pin, name: "Cleo" };
+  const back = { pin: game.pin, token: game.phones[0].token };
+  async function check() {
+    assert.equal(game.control("door", { closed: true }).error, undefined);
+    assert.equal(game.state().closed, true);
+    assert.match(game.device().send("join", cleo).error!, /not let.* new/);
+    // Those who have joined come back, also one who never got the first reply.
+    for (const known of [back, bo])
+      assert.equal(game.device().send("join", known).error, undefined);
+  }
+  await check();
+  await game.play(right);
+  await check();
+  assert.equal(game.control("door", { closed: false }).error, undefined);
+  assert.ok(!game.state().closed);
+  assert.equal(game.device().send("join", cleo).error, undefined);
+});
+
+test("only a host uses the door, whatever happens on screen meanwhile", () => {
+  const game = party(room(), "Ari");
+  const ari = game.phones[0];
+  assert.match(game.control("door", { closed: true }, ari).error!, /Host only/);
+  assert.ok(game.control("door", { closed: "yes" }).error);
+  assert.ok(!game.state().closed);
+  // The timer may have moved the game on since the host reached for the door.
+  const before = { pin: game.pin, index: 0, phase: "lobby", closed: true };
+  game.next();
+  assert.equal(game.host.send("door", before).error, undefined);
+  assert.equal(game.state().closed, true);
+  assert.ok(game.host.send("door", { ...before, pin: "000000" }).error);
+});

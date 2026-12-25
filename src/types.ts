@@ -75,6 +75,8 @@ export type State = {
   waiting?: number;
   ranks: Rank[];
   count: number;
+  // The host lets nobody new in.
+  closed?: boolean;
   results?: Result[];
   participants?: number;
   voted?: boolean;
