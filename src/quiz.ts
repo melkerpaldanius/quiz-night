@@ -68,6 +68,21 @@ export function parsePaste(source: string): Question[] {
     });
 }
 
+const digits =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+// The last base64 digit before "=" has bits that no byte uses. A decoder skips
+// them and an encoder writes zeros, so other values would come back from
+// storage as a different text and look like an edit on another device.
+function usualEncoding(image: string) {
+  const padding = image.endsWith("==") ? 2 : image.endsWith("=") ? 1 : 0;
+  if (!padding) return image;
+  const last = image.length - padding - 1;
+  const digit = digits.indexOf(image[last]);
+  const used = digit - (digit % (padding === 2 ? 16 : 4));
+  return image.slice(0, last) + digits[used] + "=".repeat(padding);
+}
+
 const image = z
   .string()
   .max(2000000)
@@ -81,6 +96,7 @@ const image = z
     if (prefix === "data:image/webp;base64") return data.startsWith("UklGR");
     return data.startsWith("R0lGOD");
   }, "Unsupported photo data")
+  .transform(usualEncoding)
   .optional();
 const schema = z.object({
   id: z.string().max(100),
