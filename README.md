@@ -69,7 +69,7 @@ Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
 - **You decide who plays.** Remove a name from the lobby, or close the door when everyone is in.
 - **Two hosts.** Pair a second device as co-host with a private code that works once.
-- **Something to look back on.** Reports show every round, answer and response time, and the standings can be downloaded as a CSV file.
+- **Something to look back on.** Reports show every round, answer and response time. Download the standings or every answer as a CSV file.
 - **Easy on the eyes.** Screens respect the setting for reduced motion.
 - **Simple to pass on.** Make a ZIP with launchers for macOS and Windows, and give it to the next host.
 
@@ -174,7 +174,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 ![Answer counts and leaderboard on the shared screen alongside a player's score and rank change](docs/screens/results.png)
 
-Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. Individual answers stay out of the file.
+Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. **Download answers (CSV)** has a row for each answer instead.
 
 ![Reports page with tied places, the CSV download button and an expanded round](docs/screens/reports.png)
 

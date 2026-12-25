@@ -29,7 +29,7 @@ import {
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
 import { downloadFile } from "./download.ts";
-import { standingsCsv } from "./standings.ts";
+import { answersCsv, standingsCsv } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
 import { mixOrderings } from "./mix.ts";
@@ -194,6 +194,31 @@ function count(n: number, word: string) {
   return n + " " + word + (n === 1 ? "" : "s");
 }
 
+function CsvDownload({
+  name,
+  label,
+  csv,
+}: {
+  name: string;
+  label: string;
+  csv: () => string;
+}) {
+  return (
+    <button
+      className="secondary standings-download"
+      onClick={() =>
+        downloadFile(
+          "quiz-night-" + name + ".csv",
+          new Blob([csv()], { type: "text/csv;charset=utf-8" }),
+        )
+      }
+    >
+      <Download size={18} aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
 function ReportDetails({ id }: { id: string }) {
   const [report, setReport] = useState<Report>();
   const [error, fail] = useState("");
@@ -229,6 +254,11 @@ function ReportDetails({ id }: { id: string }) {
   if (!report) return <p>Loading rounds…</p>;
   return (
     <>
+      <CsvDownload
+        name={"answers-" + id}
+        label="Download answers (CSV)"
+        csv={() => answersCsv(report.rounds)}
+      />
       {report.rounds.map((round, index) => (
         <ReportRound key={index} round={round} number={index + 1} />
       ))}
@@ -308,20 +338,11 @@ function Reports({ reports }: { reports: Library["reports"] }) {
                   </li>
                 ))}
               </ol>
-              <button
-                className="secondary standings-download"
-                onClick={() =>
-                  downloadFile(
-                    "quiz-night-standings-" + r.id + ".csv",
-                    new Blob([standingsCsv(r.ranks)], {
-                      type: "text/csv;charset=utf-8",
-                    }),
-                  )
-                }
-              >
-                <Download size={18} aria-hidden="true" />
-                Download standings (CSV)
-              </button>
+              <CsvDownload
+                name={"standings-" + r.id}
+                label="Download standings (CSV)"
+                csv={() => standingsCsv(r.ranks)}
+              />
               <ReportDetails id={r.id} />
             </>
           )}
