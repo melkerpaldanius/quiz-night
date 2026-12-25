@@ -48,6 +48,15 @@ To export results, open **Reports**, expand the game or assignment and choose **
 
 One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. Saved quizzes, assignments and reports survive a restart.
 
+### Good to know
+
+- One live game runs at a time, and everyone has to be on the same network.
+- A report is saved when you show the podium. Ending a game before that leaves no report.
+- The app is in English. Questions and answers can be in any language.
+- A quiz can hold up to 100 questions and 8 MB with its photos.
+- The connection is not encrypted, so keep the game on a network you trust and off the public internet.
+- Quizzes, photos and reports are kept on the host computer. See [network and saved data](#network-and-saved-data) for where, and how to back them up.
+
 ### What players see
 
 A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Names that look the same count as the same nickname, whatever the capitals or the style of apostrophes and dashes. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
