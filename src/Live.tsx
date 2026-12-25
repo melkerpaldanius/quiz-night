@@ -9,7 +9,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import type { Socket } from "socket.io-client";
-import type { Answer, Question, Rank, State } from "./types.ts";
+import type { Answer, Question, Rank, Result, State } from "./types.ts";
 import {
   breakdown,
   isScored,
@@ -161,94 +161,102 @@ export function Vote({
   );
 }
 
-function Results({ s, q }: { s: State; q: Question }) {
+// The player's own outcome, then how many were right, wrong or missing.
+function Summary({ s, q }: { s: State; q: Question }) {
   const responses = s.results ?? [];
-  const words = wordCounts(responses);
-  const correct = q.correct;
   const mine = responses.find((r) => r.name === s.me?.name);
   const scored = isScored(q);
-  const {
-    correct: right,
-    wrong,
-    skipped,
-  } = breakdown(q, responses, s.participants ?? s.ranks.length);
+  const { correct, wrong, skipped } = breakdown(
+    q,
+    responses,
+    s.participants ?? s.ranks.length,
+  );
+  // Late arrivals were not in the round, so they did not skip it.
+  const missed =
+    s.participants !== undefined && s.participants < s.ranks.length
+      ? "No answer · 0 points"
+      : "Skipped · 0 points";
+  const outcome = mine?.points
+    ? "Correct · +" + mine.points + " points"
+    : mine
+      ? "Wrong · 0 points"
+      : missed;
+  const votes =
+    responses.length + (responses.length === 1 ? " response" : " responses");
+  return (
+    <div className="live-summary" role="status">
+      {s.me && scored && (
+        <>
+          <strong>{outcome}</strong>
+          <PersonalBadges me={s.me} mine={mine} />
+          {mine && (
+            <div className="your-choice">
+              Your pick · {answerText(q, mine.answer)}
+            </div>
+          )}
+        </>
+      )}
+      <p>
+        {scored ? correct + " correct · " + wrong + " wrong" : votes} ·{" "}
+        {skipped} skipped
+      </p>
+    </div>
+  );
+}
+
+function Bar({
+  q,
+  option: { index, image, text },
+  responses,
+}: {
+  q: Question;
+  option: ReturnType<typeof tiles>[number];
+  responses: Result[];
+}) {
+  const count = responses.filter(
+    ({ answer }) => Array.isArray(answer) && answer.includes(index),
+  ).length;
+  const position = Array.isArray(q.correct) ? q.correct.indexOf(index) : -1;
+  const order = q.type === "order";
+  return (
+    <div className={"live-bar" + (position >= 0 ? " right" : "")}>
+      {!order && (
+        <i style={{ width: (count / (responses.length || 1)) * 100 + "%" }} />
+      )}
+      {position >= 0 &&
+        (order ? <b>#{position + 1}</b> : <Check aria-label="Correct" />)}
+      {image && <img src={image} alt={"Picture " + label(index)} />}
+      <span>{text}</span>
+      {!order && <b>{count}</b>}
+    </div>
+  );
+}
+
+function Results({ s, q }: { s: State; q: Question }) {
+  const responses = s.results ?? [];
+  const { correct } = q;
   const options = tiles(q);
   if (q.type === "order" && Array.isArray(correct))
     options.sort((a, b) => correct.indexOf(a.index) - correct.indexOf(b.index));
+  const wordy = options.some((o) => o.text.length > 75);
   return (
     <>
-      <div className="live-summary" role="status">
-        {s.me && scored && (
-          <strong>
-            {mine?.points
-              ? "Correct · +" + mine.points + " points"
-              : mine
-                ? "Wrong · 0 points"
-                : s.participants !== undefined &&
-                    s.participants < s.ranks.length
-                  ? "No answer · 0 points"
-                  : "Skipped · 0 points"}
-          </strong>
-        )}
-        {s.me && scored && (
-          <>
-            <PersonalBadges me={s.me} mine={mine} />
-            {mine && (
-              <div className="your-choice">
-                Your pick · {answerText(q, mine.answer)}
-              </div>
-            )}
-          </>
-        )}
-        <p>
-          {scored
-            ? right + " correct · " + wrong + " wrong"
-            : responses.length +
-              (responses.length === 1 ? " response" : " responses")}{" "}
-          · {skipped} skipped
-        </p>
-      </div>
-      <div
-        className={
-          "live-results" +
-          (options.some((o) => o.text.length > 75) ? " wordy" : "")
-        }
-      >
+      <Summary s={s} q={q} />
+      <div className={"live-results" + (wordy ? " wordy" : "")}>
         <div>
           {typeof correct === "string" && correct && (
             <h2>Answer · {correct}</h2>
           )}
-          {options.map(({ index, image, text }) => {
-            const count = responses.filter(
-              ({ answer }) => Array.isArray(answer) && answer.includes(index),
-            ).length;
-            const place = Array.isArray(correct) ? correct.indexOf(index) : -1;
-            return (
-              <div
-                key={index}
-                className={"live-bar" + (place >= 0 ? " right" : "")}
-              >
-                {q.type !== "order" && (
-                  <i
-                    style={{
-                      width: (count / (responses.length || 1)) * 100 + "%",
-                    }}
-                  />
-                )}
-                {place >= 0 &&
-                  (q.type === "order" ? (
-                    <b>#{place + 1}</b>
-                  ) : (
-                    <Check aria-label="Correct" />
-                  ))}
-                {image && <img src={image} alt={"Picture " + label(index)} />}
-                <span>{text}</span>
-                {q.type !== "order" && <b>{count}</b>}
-              </div>
-            );
-          })}
+          {options.map((option) => (
+            <Bar
+              key={option.index}
+              q={q}
+              option={option}
+              responses={responses}
+            />
+          ))}
           <div className="live-cloud">
-            {words.map(([word, n]) => (
+            {wordCounts(responses).map(([word, n]) => (
               <span
                 key={word}
                 style={{ fontSize: 1 + Math.min(n - 1, 8) * 0.16 + "em" }}
