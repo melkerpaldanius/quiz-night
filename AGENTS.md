@@ -49,7 +49,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/app.tsx` contains the host library, study modes and reports. `src/Editor.tsx` and `src/editor.css` implement quiz editing.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play.
-- `src/server.ts` and `src/store.ts` handle host access, connections and persistence. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
+- `src/server.ts` and `src/store.ts` handle host access, connections and persistence. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
 ## Verification
 

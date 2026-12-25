@@ -311,6 +311,7 @@ function Study({
   exit: () => void;
 }) {
   const [answers, set] = useState<Answer[]>([]);
+  const [attemptId] = useState(operationId);
   const [name, rename] = useState("");
   const [index, next] = useState(0);
   const [score, done] = useState<number>();
@@ -341,7 +342,7 @@ function Study({
       );
     wait(true);
     try {
-      done((await api("submit", { id: task, name, answers })).score);
+      done((await api("submit", { id: task, name, answers, attemptId })).score);
     } catch (e) {
       fail(String(e));
     } finally {

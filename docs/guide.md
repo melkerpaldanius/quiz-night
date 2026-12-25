@@ -100,7 +100,7 @@ Which numbers are even?
 ### Other ways to play
 
 - **Practice** gives immediate feedback. **Flashcards** reveal answers on demand.
-- **Assign** shares a self-paced copy by QR code. Each submission creates a report. Practice and assignments award 1,000 points per correct answer. Anonymous polls are live only. Use **Connect** to reshare or close an assignment.
+- **Assign** shares a self-paced copy by QR code. Each attempt creates one report. If the connection drops during submission, retry from the same page. Reopening the assignment starts a separate attempt. Practice and assignments award 1,000 points per correct answer. Anonymous polls are live only. Use **Connect** to reshare or close an assignment.
 - **Connect → Pair device** gives a co-host full administrative access. Share the invitation privately, off the TV. It works once within two minutes. If two editors change the same quiz, copy your draft before refreshing. Changes are not merged automatically.
 
 ## Troubleshooting
@@ -128,6 +128,8 @@ The terminal prints the data directory. To back up quizzes, photos and reports, 
 | Linux | `$XDG_DATA_HOME/Quiz Night` or `~/.local/share/Quiz Night/` |
 
 Set `QUIZ_DIR` to use a separate data directory.
+
+The server adds a `submission_receipts` table to `sessions.sqlite` for retries. Closing an assignment removes its receipts and keeps its reports. Before upgrading, stop the server and back up the data directory. To roll back, stop the new server and reopen the same directory with the earlier build. Earlier builds ignore the additional table and do not deduplicate retries.
 
 ## Development and testing
 
