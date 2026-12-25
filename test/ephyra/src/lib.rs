@@ -1,0 +1,431 @@
+//! Shared pieces for the Quiz Night property tests: the connection to the Node
+//! worker and generators for valid quizzes. See README.md.
+
+use std::{
+    cell::RefCell,
+    io::{BufRead, BufReader, Write},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
+
+use ephyra::{gens, Arbitrary, Gen, GenExt};
+use serde_json::{json, Value};
+
+// --------------------------------------------------------------------- worker
+
+struct Worker {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    replies: mpsc::Receiver<String>,
+    requests: u64,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        // The worker ends by itself when its input closes, so that Node can
+        // write its coverage (NODE_V8_COVERAGE).
+        self.stdin.take();
+        let _ = self.child.wait();
+    }
+}
+
+thread_local! {
+    // Cargo runs each property on its own thread, so each gets its own worker.
+    static WORKER: RefCell<Option<Worker>> = const { RefCell::new(None) };
+}
+
+fn start() -> Worker {
+    let node = std::env::var("NODE").unwrap_or_else(|_| "node".into());
+    let script = std::env::var("QUIZ_WORKER")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/worker.ts").into());
+    let mut child = Command::new(&node)
+        .arg(script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("cannot start {node}: {e}. Install Node.js 24 or set NODE"));
+    let stdin = child.stdin.take().unwrap();
+    let stdout = BufReader::new(child.stdout.take().unwrap());
+    let (send, replies) = mpsc::channel();
+    thread::spawn(move || {
+        for line in stdout.lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    Worker {
+        child,
+        stdin: Some(stdin),
+        replies,
+        requests: 0,
+    }
+}
+
+/// Runs one request in the app's own code. A crash or a hang there is a failure.
+pub fn ask(request: &Value) -> Value {
+    let (id, line) = WORKER.with_borrow_mut(|slot| {
+        let worker = slot.get_or_insert_with(start);
+        worker.requests += 1;
+        let id = worker.requests;
+        let mut request = request.clone();
+        request["id"] = json!(id);
+        let sent = writeln!(worker.stdin.as_mut().unwrap(), "{request}");
+        let line = sent
+            .ok()
+            .and_then(|()| worker.replies.recv_timeout(Duration::from_secs(30)).ok());
+        if line.is_none() {
+            let _ = worker.child.kill();
+            *slot = None;
+        }
+        (id, line)
+    });
+    let line = line.unwrap_or_else(|| panic!("the app hung or exited"));
+    let mut reply: Value = serde_json::from_str(&line).expect("worker speaks JSON");
+    assert_eq!(
+        reply["id"],
+        json!(id),
+        "test setup: replies are out of step"
+    );
+    if let Some(crash) = reply.get("crash") {
+        panic!("the app threw: {}", crash.as_str().unwrap_or("?"));
+    }
+    reply["ok"].take()
+}
+
+// ------------------------------------------------------------------ questions
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Arbitrary)]
+pub enum Kind {
+    Single,
+    Multi,
+    Boolean,
+    Picture,
+    Poll,
+    Anonymous,
+    Text,
+    Number,
+    Order,
+    Rating,
+    Cloud,
+}
+
+pub const KINDS: [Kind; 11] = [
+    Kind::Single,
+    Kind::Multi,
+    Kind::Boolean,
+    Kind::Picture,
+    Kind::Poll,
+    Kind::Anonymous,
+    Kind::Text,
+    Kind::Number,
+    Kind::Order,
+    Kind::Rating,
+    Kind::Cloud,
+];
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Single => "single",
+            Kind::Multi => "multi",
+            Kind::Boolean => "boolean",
+            Kind::Picture => "picture",
+            Kind::Poll => "poll",
+            Kind::Anonymous => "anonymous",
+            Kind::Text => "text",
+            Kind::Number => "number",
+            Kind::Order => "order",
+            Kind::Rating => "rating",
+            Kind::Cloud => "cloud",
+        }
+    }
+    /// guide.md: "Open questions include polls, anonymous polls, ratings and
+    /// word clouds. They award no points and preserve streaks."
+    pub fn scored(self) -> bool {
+        !matches!(
+            self,
+            Kind::Poll | Kind::Anonymous | Kind::Rating | Kind::Cloud
+        )
+    }
+}
+
+/// Small real pictures, one per format that the editor accepts.
+pub const PICTURES: [&str; 3] = [
+    "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=",
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//",
+];
+
+pub const WORDS: [&str; 10] = [
+    "Malmö",
+    "blue",
+    "New York",
+    "Åbo",
+    "São Paulo",
+    "42",
+    "a",
+    "*star",
+    "x=1, y=2",
+    "🎲 dice",
+];
+pub const NUMBERS: [&str; 7] = [
+    "7",
+    "-3.5",
+    "0",
+    "1000000",
+    ".25",
+    "1e3",
+    "9007199254740993",
+];
+
+fn picture() -> impl Gen<Value = Option<u8>> {
+    gens::frequency(vec![
+        (5, gens::constant(None).boxed()),
+        (1, gens::int(0u8..=2).map(Some).boxed()),
+    ])
+}
+
+/// A question that the editor accepts. `key` picks the correct answer.
+#[derive(Clone, Debug, PartialEq, Arbitrary)]
+pub struct Item {
+    pub kind: Kind,
+    #[ephyra(gen = gens::int(0usize..=9))]
+    pub prompt: usize,
+    #[ephyra(gen = gens::int(2usize..=4))]
+    pub options: usize,
+    #[ephyra(gen = gens::int(0usize..=23))]
+    pub key: usize,
+    #[ephyra(gen = gens::int(5u64..=30))]
+    pub seconds: u64,
+    #[ephyra(gen = picture())]
+    pub image: Option<u8>,
+}
+
+/// The `n`th way to order the numbers below `len`.
+pub fn permutation(len: usize, mut n: usize) -> Vec<usize> {
+    let mut left: Vec<usize> = (0..len).collect();
+    let mut out = Vec::new();
+    while !left.is_empty() {
+        out.push(left.remove(n % left.len()));
+        n /= left.len() + 1;
+    }
+    out
+}
+
+/// The members of a nonempty set of numbers below `len`.
+fn subset(len: usize, n: usize) -> Vec<usize> {
+    let mask = 1 + n % ((1 << len) - 1);
+    (0..len).filter(|i| mask >> i & 1 == 1).collect()
+}
+
+impl Item {
+    pub fn choices(&self) -> usize {
+        match self.kind {
+            Kind::Boolean => 2,
+            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud => 0,
+            _ => self.options,
+        }
+    }
+    /// The correct answer, or an ordinary response to an open question.
+    pub fn right(&self) -> Value {
+        let n = self.choices();
+        match self.kind {
+            Kind::Multi => json!(subset(n, self.key)),
+            Kind::Order => json!(permutation(n, self.key)),
+            Kind::Text => json!(WORDS[self.key % WORDS.len()]),
+            Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
+            Kind::Rating => json!([1 + self.key % 5]),
+            Kind::Cloud => json!("cloudy"),
+            _ => json!([self.key % n]),
+        }
+    }
+    /// A permitted answer that is not the correct one.
+    pub fn wrong(&self) -> Value {
+        let n = self.choices();
+        match self.kind {
+            Kind::Multi => json!(subset(n, self.key + 1)),
+            Kind::Order => json!(permutation(n, self.key + 1)),
+            Kind::Text => json!("something else"),
+            Kind::Number => json!("8"),
+            Kind::Rating => json!([1 + (self.key + 1) % 5]),
+            Kind::Cloud => json!("sunny"),
+            _ => json!([(self.key + 1) % n]),
+        }
+    }
+    pub fn json(&self) -> Value {
+        let mut q = json!({"type": self.kind.name(), "prompt": format!("Question about {}?", WORDS[self.prompt])});
+        if let Some(i) = self.image {
+            q["image"] = json!(PICTURES[i as usize]);
+        }
+        q["options"] = (0..self.choices())
+            .map(|i| match self.kind {
+                Kind::Boolean => json!({"text": (["True", "False"][i])}),
+                Kind::Picture => json!({"text": "", "image": PICTURES[i % 3]}),
+                _ => json!({"text": format!("Option {i}")}),
+            })
+            .collect();
+        q["correct"] = if self.kind.scored() {
+            self.right()
+        } else {
+            json!([])
+        };
+        q["seconds"] = json!(self.seconds);
+        q
+    }
+}
+
+/// Field order matches src/quiz.ts, which decides a saved quiz's version.
+pub fn quiz_json(id: &str, title: &str, items: &[Item]) -> Value {
+    json!({
+        "id": id, "title": title, "theme": "#005050", "music": false,
+        "questions": items.iter().map(Item::json).collect::<Vec<_>>(),
+    })
+}
+
+#[ephyra::generator]
+pub fn quiz_is_valid(items: &[Item]) -> bool {
+    let reply =
+        ask(&json!({"do": "validate", "quiz": quiz_json("a", "Quiz", items), "fromFile": false}));
+    reply.get("error").is_none()
+}
+
+#[ephyra::generator(quiz_is_valid, metrics = quiz_metrics)]
+pub fn items() -> impl Gen<Value = Vec<Item>> {
+    gens::vec(ephyra::any::<Item>()).len(1..=4)
+}
+
+#[allow(dead_code, clippy::ptr_arg)] // Called by `ephyra check` with this exact type.
+fn quiz_metrics(items: &Vec<Item>, _size: usize) -> Vec<(&'static str, f64)> {
+    vec![
+        ("questions", items.len() as f64),
+        (
+            "scored",
+            items.iter().filter(|i| i.kind.scored()).count() as f64,
+        ),
+        (
+            "with pictures",
+            items
+                .iter()
+                .filter(|i| i.image.is_some() || i.kind == Kind::Picture)
+                .count() as f64,
+        ),
+    ]
+}
+
+// -------------------------------------------------------------------- garbage
+
+/// Names and values that the app itself uses, and their usual neighbors.
+#[derive(Clone, Debug, PartialEq, Arbitrary)]
+pub enum Atom {
+    Null,
+    Bool(bool),
+    Int(#[ephyra(gen = gens::pick_from(vec![0i64, 1, -1, 2, 1 << 53, i64::MIN]))] i64),
+    Fraction,
+    Word(#[ephyra(gen = gens::int(0usize..=13))] usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Arbitrary)]
+pub enum Inner {
+    Atom(Atom),
+    List(#[ephyra(gen = gens::vec(ephyra::any::<Atom>()).len(0..=3))] Vec<Atom>),
+    Object(
+        #[ephyra(gen = gens::vec((key(), ephyra::any::<Atom>())).len(0..=4))] Vec<(usize, Atom)>,
+    ),
+}
+
+/// Any small JSON value, for messages that no real screen sends.
+#[derive(Clone, Debug, PartialEq, Arbitrary)]
+pub enum Junk {
+    Atom(Atom),
+    List(#[ephyra(gen = gens::vec(ephyra::any::<Inner>()).len(0..=3))] Vec<Inner>),
+    Object(
+        #[ephyra(gen = gens::vec((key(), ephyra::any::<Inner>())).len(0..=5))] Vec<(usize, Inner)>,
+    ),
+}
+
+fn key() -> impl Gen<Value = usize> {
+    gens::int(0usize..=19)
+}
+
+const JUNK_WORDS: [&str; 14] = [
+    "",
+    "$pin",
+    "question",
+    "lobby",
+    "Al",
+    "text",
+    "multi",
+    "a",
+    "__proto__",
+    "\u{0}",
+    "\u{202e}",
+    "0123456789abcdef0123456789abcdef",
+    "data:image/png;base64,",
+    "1e999",
+];
+const JUNK_KEYS: [&str; 20] = [
+    "pin",
+    "name",
+    "token",
+    "joinKey",
+    "index",
+    "phase",
+    "answer",
+    "id",
+    "quiz",
+    "version",
+    "creationId",
+    "answers",
+    "attemptId",
+    "questions",
+    "options",
+    "correct",
+    "type",
+    "length",
+    "__proto__",
+    "topic",
+];
+
+fn object<T>(fields: &[(usize, T)], json: impl Fn(&T) -> Value) -> Value {
+    Value::Object(
+        fields
+            .iter()
+            .map(|(k, v)| (JUNK_KEYS[*k].to_string(), json(v)))
+            .collect(),
+    )
+}
+
+impl Atom {
+    fn json(&self) -> Value {
+        match self {
+            Atom::Null => Value::Null,
+            Atom::Bool(b) => json!(b),
+            Atom::Int(i) => json!(i),
+            Atom::Fraction => json!(0.5),
+            Atom::Word(i) => json!(JUNK_WORDS[*i]),
+        }
+    }
+}
+
+impl Inner {
+    fn json(&self) -> Value {
+        match self {
+            Inner::Atom(a) => a.json(),
+            Inner::List(v) => v.iter().map(Atom::json).collect(),
+            Inner::Object(v) => object(v, Atom::json),
+        }
+    }
+}
+
+impl Junk {
+    pub fn json(&self) -> Value {
+        match self {
+            Junk::Atom(a) => a.json(),
+            Junk::List(v) => v.iter().map(Inner::json).collect(),
+            Junk::Object(v) => object(v, Inner::json),
+        }
+    }
+}
