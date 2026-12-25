@@ -179,7 +179,7 @@ For UI changes, check phone and desktop layouts. For edits to saved data, verify
 
 ## Documentation and releases
 
-Keep the list of features in `README.md` complete. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture screenshots from the built app with sample data. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
+Keep the list of features in `README.md` complete. In its comparison with other products, link every claim to an official page, write "Not verified" when there is none, and recheck it before a release. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture screenshots from the built app with sample data. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
 
 ### Versions and releases
 
