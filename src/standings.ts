@@ -3,10 +3,11 @@ import { awardsPoints, place } from "./scoring.ts";
 import type { Rank, Report } from "./types.ts";
 
 function textCell(value: string) {
-  // CSV quotes alone do not prevent spreadsheets from evaluating a formula.
-  const text = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(value)
-    ? "'" + value
-    : value;
+  // CSV quotes alone do not prevent spreadsheets from evaluating a formula, and
+  // one that splits at semicolons does not even see them. Leave a wink alone.
+  const text = (
+    /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(value) ? "'" + value : value
+  ).replace(/(?<=[;\t\r\n])(?=[^\S\t\r\n]*[=+\-@＝＋－＠])(?!-\))/gu, "'");
   return '"' + text.replaceAll('"', '""') + '"';
 }
 

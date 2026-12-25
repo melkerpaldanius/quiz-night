@@ -155,3 +155,30 @@ test("an aborted old picture cannot overwrite the following question with an err
   await new Promise((resolve) => setTimeout(resolve, 250));
   assert.equal(await player.getByRole("alert").count(), 0);
 });
+test("the host computer goes on after a restart, with its draft and with a new game", async (t) => {
+  const dir = scratch();
+  let app = await launch(dir, 0);
+  const port = Number(new URL(app.url).port);
+  t.after(() => app.close());
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(app.url);
+  const press = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await press("Edit quiz");
+  await page.getByLabel("Quiz title").fill("An hour of work");
+  await app.close();
+  app = await launch(dir, port);
+  await press("Save quiz");
+  await page.getByRole("heading", { name: "An hour of work" }).waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+  // Without a save in between, the game connection has to notice by itself.
+  await app.close();
+  app = await launch(dir, port);
+  await page.waitForResponse((r) => r.url().endsWith("/api/bootstrap"));
+  await page.waitForResponse((r) => r.url().endsWith("/api/network"));
+  await press("Start game");
+  await page.getByText("0 joined").waitFor();
+});

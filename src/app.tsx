@@ -74,8 +74,8 @@ const socket = io({
 socket.on("connect_error", () => {
   socket.io.opts.transports = ["polling", "websocket"];
 });
-async function api(action: string, body: object = {}) {
-  const res = await fetch("/api/" + action, {
+const post = (action: string, body: object) =>
+  fetch("/api/" + action, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -83,6 +83,21 @@ async function api(action: string, body: object = {}) {
     },
     body: JSON.stringify(body),
   });
+// A restarted server knows no page. The host computer gets new access without
+// a reload, which would lose an open draft. Paired devices have to pair again.
+async function renewAccess() {
+  const res = await post("bootstrap", {});
+  const fresh = res.ok && (await res.json()).token;
+  if (!fresh || fresh === token) return false;
+  token = fresh;
+  socket.auth = { token };
+  socket.disconnect().connect();
+  return true;
+}
+async function api(action: string, body: object = {}) {
+  let res = await post(action, body);
+  if (res.status === 403 && token && (await renewAccess()))
+    res = await post(action, body);
   // A failed download doesn't revoke a paired device. Only clear a rejected token.
   if (action === "library" && res.status === 403)
     sessionStorage.removeItem("host");
@@ -1128,6 +1143,8 @@ async function start() {
   socket.auth = { token };
   socket.connect();
   if (token) {
+    // Back after a dropout, or after a restart that needs new access.
+    socket.io.on("reconnect", () => void api("network").catch(() => {}));
     root.render(<Home initial={await api("library")} />);
   } else {
     // Pasting a pairing link on the PIN page changes only the URL fragment.
