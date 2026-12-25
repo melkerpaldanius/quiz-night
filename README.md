@@ -20,6 +20,36 @@ Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) inste
 
 ![The owl reveals the correct choices on the shared screen while a player sees their own score on a phone.](docs/screens/reveal.png)
 
+## Features
+
+- **Play together.** Friends join with a QR code or PIN. There is no app to install. Tested with 1 to 100 simulated players.
+- **Suspenseful reveals.** Phones give private feedback, then the shared screen reveals the answer. Speed awards, streaks, a moving leaderboard and a podium keep it lively.
+- **Reconnects.** A phone that drops out can reload and carry on with its name, score and vote.
+- **Ready to play.** Seven starter quizzes hold 110 questions.
+- **Your own quizzes.** Add photos, timers, a color theme and music. Duplicate, paste, import and export quizzes, or draft questions with an optional local AI.
+- **Play alone.** Use practice, flashcards or a self-paced assignment that you share with a QR code.
+- **Reports.** Review every round afterwards and download the standings as a CSV file.
+- **Co-host.** Pair a second device to help run the evening.
+
+## Question types
+
+| Type | What players do | Points |
+| --- | --- | --- |
+| **Single choice** | Pick the correct answer out of two to four | 500–1,000 |
+| **Multiple select** | Pick every correct answer and nothing else | 500–1,000 |
+| **True or false** | Decide whether a statement is true | 500–1,000 |
+| **Picture choice** | Pick the correct photo | 500–1,000 |
+| **Text** | Type the answer. Capitals do not matter | 500–1,000 |
+| **Number** | Type the exact number | 500–1,000 |
+| **Ordering** | Put the answers in the right order | 500–1,000 |
+| **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
+| **Poll** | Vote and compare opinions | None |
+| **Anonymous poll** | Vote without names. Live games only | None |
+| **Rating** | Give 1 to 5 | None |
+| **Word cloud** | Send a word or short phrase | None |
+
+Faster correct answers earn more points in a live game. Practice and assignments give 1,000 points per correct answer. See [what players see](docs/guide.md#what-players-see) for the details.
+
 ## Make a quiz your own
 
 Pick a starter quiz and select **Duplicate quiz**. Give the copy a title, then use **Duplicate question** to reuse a question's answers and photos. To set the same timer for every current question, enter the seconds and select **Apply to all**.
@@ -64,6 +94,8 @@ Expand a section to see each screen. QR codes are examples and game PINs are hid
 | <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields"> | ![Host lobby with four players and a phone waiting for the host to start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
+
+![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
 
 | Loading pictures | Picture question |
 | --- | --- |

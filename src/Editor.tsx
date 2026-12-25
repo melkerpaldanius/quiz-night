@@ -1,7 +1,13 @@
 import React, { useLayoutEffect, useState, useRef } from "react";
 import "./editor.css";
 import { kinds, type Kind, type Quiz, type Question } from "./types.ts";
-import { blank, parsePaste, validate, hasChoiceKey } from "./quiz.ts";
+import {
+  kindNames,
+  blank,
+  parsePaste,
+  validate,
+  hasChoiceKey,
+} from "./quiz.ts";
 import { popularReward } from "./verdicts.ts";
 import {
   type DraftIssue,
@@ -93,20 +99,6 @@ function Photo({ value, label, invalid, change, run }: PhotoProps) {
   );
 }
 
-const names: Record<Kind, string> = {
-  single: "Single choice",
-  multi: "Multiple select",
-  boolean: "True or false",
-  picture: "Picture choice",
-  poll: "Poll",
-  anonymous: "Anonymous poll",
-  popular: "Popular vote",
-  text: "Text",
-  number: "Number",
-  order: "Ordering",
-  rating: "Rating",
-  cloud: "Word cloud",
-};
 const hint: Record<Kind, string> = {
   single: "Mark the correct answer.",
   multi: "Mark every correct answer.",
@@ -588,7 +580,7 @@ function QuestionList({
               setIndex(i);
             }}
           >
-            {i + 1}. {item.prompt || names[item.type]}
+            {i + 1}. {item.prompt || kindNames[item.type]}
           </button>
         ))}
       </nav>
@@ -611,7 +603,7 @@ function QuestionSettings({ state }: { state: Draft }) {
       >
         {kinds.map((kind) => (
           <option key={kind} value={kind}>
-            {names[kind]}
+            {kindNames[kind]}
           </option>
         ))}
       </select>
