@@ -64,6 +64,7 @@ export type Report = {
   rounds: { question: Question; results: Result[]; participants?: number }[];
 };
 export type State = {
+  cheersOff?: boolean;
   serverTime?: number;
   pin: string;
   title: string;

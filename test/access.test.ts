@@ -81,6 +81,7 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
       end: { ...screen, confirmed: true },
       remove: { ...screen, name: "Ari" },
       door: { ...screen, closed: true },
+      allowCheers: { ...screen, enabled: false },
       pace: { ...screen, seconds: 5 },
       pause: { ...screen, paused: true },
       approve: { ...screen, answer: "x", approved: true },

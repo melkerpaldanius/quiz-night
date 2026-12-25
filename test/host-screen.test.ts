@@ -494,3 +494,23 @@ test("the host can adjust contrast even if storage is blocked", async (t) => {
   await show("question");
   assert.equal(await button.getAttribute("aria-pressed"), "true");
 });
+
+test("cheers fly across the host screen, count without motion and can be turned off", async (t) => {
+  const p = await setup(t);
+  await p.evaluate("tv('results',{},false)");
+  await p.getByRole("button", { name: "Hoot" }).click();
+  assert.deepEqual(await p.evaluate("calls.at(-1)"), {
+    event: "cheer",
+    params: { pin: "123456", index: 0, phase: "results", kind: 2 },
+  });
+  await p.evaluate("tv('results',{cheersOff:true},false)");
+  assert.equal(await p.getByRole("button", { name: "Hoot" }).count(), 0);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  await p.evaluate("tv('finished');fire('cheers',[4,2,1])");
+  assert.equal(await p.locator(".cheer-flight .show-owl").count(), 1);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await p.locator(".cheer-flight").isVisible(), false);
+  assert.ok(await p.getByText("7 cheers").isVisible());
+  await p.getByRole("button", { name: "Cheers" }).click();
+  assert.equal(await p.evaluate("calls.at(-1).params.enabled"), false);
+});
