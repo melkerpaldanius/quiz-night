@@ -9,7 +9,8 @@
     "src/practice.ts",
     "src/quiz.ts",
     "src/scoring.ts",
-    "src/text.ts"
+    "src/text.ts",
+    "src/verdicts.ts"
   ],
   "ignorePatterns": [
     "dist",
