@@ -193,7 +193,7 @@ For UI changes, check phone and desktop layouts. For edits to saved data, verify
 
 ## Documentation and releases
 
-`README.md` is there to highlight every feature. Keep the list complete and the tone inviting, and only promise what the app does. Limits and details belong in `docs/guide.md`. Describe Quiz Night on its own terms in documentation, issues and pull requests, without naming other quiz products or comparing it with them. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture screenshots from the built app with sample data. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
+`README.md` is there to highlight every feature. Keep the list complete and the tone inviting, and only promise what the app does. Limits and details belong in `docs/guide.md`. Describe Quiz Night on its own terms in documentation, issues and pull requests, without naming other quiz products or comparing it with them. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture them from the built app with `npm run screens`, which uses sample data. Extend `scripts/screens.mjs` for a new picture. The pictures of **Connect**, practice, flashcards and assignments are not in it yet. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
 
 ### Versions and releases
 

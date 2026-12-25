@@ -22,7 +22,7 @@ Free and open source, for macOS, Windows and Linux.
 
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
-- **Golden questions.** Make any question worth twice as much. The owl announces it before the answers appear, and the evening can turn on the last one.
+- **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
@@ -43,6 +43,12 @@ In a **Popular vote** there is no right answer. Guess what most people will pick
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
+
+### Golden questions
+
+Say which question is worth twice as much, and let the owl do the rest.
+
+![The owl in front of a golden moon announces on the shared screen and a phone that the question is worth twice as much](docs/screens/golden.png)
 
 ### Quizzes that are all yours
 
@@ -143,9 +149,11 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | New quiz | Question editor |
 | --- | --- |
-| ![New quiz with the first question ready for editing](docs/screens/create.png) | ![Question editor with Apply to all beside the timer and Duplicate question below the answers](docs/screens/editor.png) |
+| ![New quiz with the first question ready for editing](docs/screens/create.png) | ![Question editor with the quiz settings at the top, Golden question beside the timer and Duplicate question below the answers](docs/screens/editor.png) |
 
 ![Saving an incomplete quiz opens question 2 and highlights the missing answer](docs/screens/save-error.png)
+
+![Ticking two questions from another quiz to add them to a new one](docs/screens/pick.png)
 
 | Import or paste | Local AI |
 | --- | --- |
@@ -158,7 +166,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields"> | ![Host lobby with four players and a phone waiting for the host to start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields and a button that suggests a name"> | ![Host lobby with four names that can be removed, a switch for new players and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
@@ -179,7 +187,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. **Download answers (CSV)** has a row for each answer instead.
 
-![Reports page with tied places, the CSV download button and an expanded round](docs/screens/reports.png)
+![Reports page with places, buttons to download standings and answers, and an expanded round](docs/screens/reports.png)
 
 </details>
 
