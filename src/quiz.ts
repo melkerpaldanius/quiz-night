@@ -75,10 +75,9 @@ const pasted = (prompt: string, answers: ReturnType<typeof readAnswers>) => ({
   ...answers,
 });
 
-function questionFromRow({ number, cells: [prompt, ...cells] }: Row): Question {
-  const answers = readAnswers(cells);
-  const { options, correct } = answers;
-  const problem = !prompt
+function rowProblem({ cells: [prompt, ...cells] }: Row) {
+  const { options, correct } = readAnswers(cells);
+  return !prompt
     ? "needs a question in the first cell."
     : options.length < 2 || options.length > 4
       ? "needs two to four answers after the question."
@@ -89,13 +88,31 @@ function questionFromRow({ number, cells: [prompt, ...cells] }: Row): Question {
           : isTooLong(prompt, options)
             ? "is too long. Use up to 300 characters for the question and 120 per answer."
             : undefined;
-  if (problem) throw Error(`Row ${number} ${problem}`);
-  return pasted(prompt, answers);
 }
 
+function questionFromRow(row: Row): Question {
+  const problem = rowProblem(row);
+  if (problem) throw Error(`Row ${row.number} ${problem}`);
+  const [prompt, ...cells] = row.cells;
+  return pasted(prompt, readAnswers(cells));
+}
+
+// Text can hold a tab too. Read it as a spreadsheet when most rows are whole
+// questions, or when it makes no sense as text and starts with several cells.
 export function parsePaste(source: string): Question[] {
   const rows = spreadsheetRows(source);
-  if (rows) return rows.map(questionFromRow);
+  const whole = rows.filter((row) => !rowProblem(row)).length;
+  if (whole && whole * 2 >= rows.length) return rows.map(questionFromRow);
+  try {
+    return parseBlocks(source);
+  } catch (problem) {
+    if (rows[0]?.cells.filter((text) => text).length > 1)
+      return rows.map(questionFromRow);
+    throw problem;
+  }
+}
+
+function parseBlocks(source: string): Question[] {
   return source
     .trim()
     .split(/\r?\n\s*\r?\n/)

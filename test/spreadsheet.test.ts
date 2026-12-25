@@ -57,6 +57,7 @@ test("a faulty row says its number and what is wrong", () => {
     [["Why?", "*A", "B", "C", "D", "E"], /two to four answers/],
     [["Why?", "A", "B"], /\* before each correct answer/],
     [["", "*A", "B"], /question in the first cell/],
+    [["", "A", "*B"], /question in the first cell/],
     [["Why?", "*A", "", "B"], /empty cell/],
     [["Why?", "*", "B"], /empty cell/],
     [["Q".repeat(301), "*A", "B"], /too long/],
@@ -65,6 +66,11 @@ test("a faulty row says its number and what is wrong", () => {
     assert.throws(() => parsePaste(rows(good, row)), problem, row.join("|"));
     assert.throws(() => parsePaste(rows(good, row)), /^Error: Row 2 /);
   }
+  // A row without its question must not read as a line of the text format.
+  assert.throws(
+    () => parsePaste(rows(good, ["", "*A", "B"], good)),
+    /^Error: Row 2 needs a question/,
+  );
   const limit = ["Q".repeat(300), "*" + "A".repeat(120), "B"];
   assert.equal(parsePaste(rows(limit)).length, 1);
 });
@@ -77,6 +83,11 @@ test("the text format is unchanged, also with tabs or quotes inside a line", () 
   ])
     assert.deepEqual(short(source), [
       ["single", "Capital of France?", ["Paris", "London"], [0]],
+    ]);
+  // A line can even look like a whole row, as long as the text makes sense.
+  for (const prompt of ["Which\tone?", "Which\t*one\tis it?"])
+    assert.deepEqual(short(prompt + "\n* This\nThat"), [
+      ["single", prompt, ["This", "That"], [0]],
     ]);
   assert.deepEqual(short('"Fish" is what?\n* Food\n"A\tband"'), [
     ["single", '"Fish" is what?', ["Food", '"A\tband"'], [0]],

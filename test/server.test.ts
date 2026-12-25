@@ -461,8 +461,8 @@ test("a tab in a generated question does not turn it into a spreadsheet row", as
     ),
   );
   const [question] = parsePaste(text);
-  assert.equal(question.prompt, "Which one?");
-  assert.deepEqual(question.options, [{ text: "This one" }, { text: "That" }]);
+  assert.equal(question.prompt, "Which\tone?");
+  assert.deepEqual(question.options, [{ text: "This\tone" }, { text: "That" }]);
 });
 
 test("the player app is served precompressed with a working uncompressed fallback", async (t) => {
