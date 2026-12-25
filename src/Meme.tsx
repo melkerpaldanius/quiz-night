@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { memeSeconds } from "./meme.ts";
+import { memeDelay, memeSeconds } from "./meme.ts";
 import { isSeeThrough } from "./photoFile.ts";
 import { Picture } from "./Picture.tsx";
 import type { Meme as MemeData } from "./types.ts";
@@ -55,7 +55,7 @@ export function LiveMeme({ meme }: { meme: MemeData }) {
   const [replays, set] = useState(0);
   return (
     <>
-      <Meme key={replays} meme={meme} delay={replays ? 0 : 1.5} />
+      <Meme key={replays} meme={meme} delay={replays ? 0 : memeDelay} />
       <button className="secondary" onClick={() => set(replays + 1)}>
         Replay meme
       </button>

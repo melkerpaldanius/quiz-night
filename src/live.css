@@ -299,6 +299,20 @@ button:disabled {
   margin: 0;
   accent-color: var(--yellow);
 }
+.live .pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 0.85em;
+}
+.live .pace select {
+  padding-block: 6px;
+  font-size: 1rem;
+}
+.up-next {
+  font-variant-numeric: tabular-nums;
+}
 .live-tv header {
   padding-bottom: 0.45em;
   border-bottom: 1px solid #ffce785c;

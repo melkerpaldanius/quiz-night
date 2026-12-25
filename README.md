@@ -73,6 +73,7 @@ Say which question is worth twice as much, and let the owl do the rest.
 
 - **No lost players.** A phone that drops out can reload and carry on with its name, score and vote. If the host closes the tab, the game can be resumed.
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
+- **The host plays too.** Let the game move on by itself, join from your own phone and stay on the sofa.
 - **Home before midnight.** End early after any question, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
 - **No idea for a nickname?** Tap for a suggestion, such as Sleepy Badger.
@@ -166,7 +167,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields and a button that suggests a name"> | ![Host lobby with four names that can be removed, a switch for new players and a phone waiting for the start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields and a button that suggests a name"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
