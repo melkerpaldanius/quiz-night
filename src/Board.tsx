@@ -67,6 +67,43 @@ function Confetti() {
   );
 }
 
+function animateRank(
+  row: HTMLLIElement,
+  x: number,
+  y: number,
+  wasVisible: boolean,
+) {
+  const change = Number(row.dataset.movement);
+  if (wasVisible && !x && !y && !change) return;
+  const highlight = change
+    ? {
+        backgroundColor: change > 0 ? "var(--mint)" : "var(--coral)",
+        color: "var(--ink)",
+      }
+    : {};
+  return row.animate(
+    [
+      {
+        transform: "translate(" + x + "px," + y + "px)",
+        opacity: wasVisible ? 1 : 0,
+      },
+      {
+        offset: 0.57,
+        ...highlight,
+        transform:
+          "translate(" + x * 0.32 + "px," + y * 0.32 + "px) scale(.96)",
+      },
+      { transform: "translate(0,0)" },
+    ],
+    {
+      duration: 1100,
+      delay: 250,
+      easing: "cubic-bezier(.3,0,.2,1)",
+      fill: "backwards",
+    },
+  );
+}
+
 function useRankMotion(previousOrder: string[] | undefined, offset: number) {
   const list = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => {
@@ -108,35 +145,8 @@ function useRankMotion(previousOrder: string[] | undefined, offset: number) {
         : origins[i] < 0
           ? 0
           : Math.sign(from - i) * end.height;
-      const change = Number(row.dataset.movement);
-      if (start && !x && !y && !change) return;
-      const highlight = change
-        ? {
-            backgroundColor: change > 0 ? "var(--mint)" : "var(--coral)",
-            color: "var(--ink)",
-          }
-        : {};
-      const animation = row.animate(
-        [
-          {
-            transform: "translate(" + x + "px," + y + "px)",
-            opacity: start ? 1 : 0,
-          },
-          {
-            offset: 0.57,
-            ...highlight,
-            transform:
-              "translate(" + x * 0.32 + "px," + y * 0.32 + "px) scale(.96)",
-          },
-          { transform: "translate(0,0)" },
-        ],
-        {
-          duration: 1100,
-          delay: 250,
-          easing: "cubic-bezier(.3,0,.2,1)",
-          fill: "backwards",
-        },
-      );
+      const animation = animateRank(row, x, y, !!start);
+      if (!animation) return;
       animation.pause();
       animations.push(animation);
     });
@@ -147,6 +157,97 @@ function useRankMotion(previousOrder: string[] | undefined, offset: number) {
     };
   }, [previousOrder, offset]);
   return list;
+}
+
+function Podium({ ranks }: { ranks: Rank[] }) {
+  return (
+    <>
+      <Confetti />
+      <div className="live-podium">
+        {ranks.slice(0, 3).map(({ name, score, movement }) => {
+          const position = place(ranks, score);
+          return (
+            <div key={name} data-place={position}>
+              {position === 1 && <Trophy />}
+              <strong title={name}>{name}</strong>
+              <span className="podium-score">
+                {score.toLocaleString()}
+                <Movement change={movement} />
+              </span>
+              <b>{position}</b>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function StandingsPages({
+  page,
+  setPage,
+  first,
+  last,
+  total,
+}: {
+  page: number;
+  setPage: (page: number) => void;
+  first: number;
+  last: number;
+  total: number;
+}) {
+  return (
+    <nav className="standings-pages" aria-label="Standings">
+      <button
+        className="secondary"
+        aria-label="Previous standings"
+        disabled={!page}
+        onClick={() => setPage(page - 1)}
+      >
+        <ArrowLeft size={18} />
+      </button>
+      <span>
+        {first}–{last} of {total}
+      </span>
+      <button
+        className="secondary"
+        aria-label="Next standings"
+        disabled={last >= total}
+        onClick={() => setPage(page + 1)}
+      >
+        <ArrowRight size={18} />
+      </button>
+    </nav>
+  );
+}
+
+function Standing({
+  rank,
+  position,
+  me,
+  winner,
+}: {
+  rank: Rank;
+  position: number;
+  me?: Rank;
+  winner: boolean;
+}) {
+  const { name, movement, score } = rank;
+  return (
+    <li
+      data-player={name}
+      data-movement={movement}
+      value={position}
+      className={name === me?.name ? "mine" : undefined}
+    >
+      {winner && (
+        <Trophy className="co-winner" size="1em" aria-label="Joint winner" />
+      )}
+      <RankName name={name} phone={!!me} />
+      <Movement change={movement} />
+      <strong>{score.toLocaleString()}</strong>
+    </li>
+  );
 }
 
 export function Board({
@@ -171,49 +272,15 @@ export function Board({
   const dense = !me && ranks.length > 10;
   return (
     <div className={"live-board" + (dense ? " dense" : "")}>
-      {finished && (
-        <>
-          <Confetti />
-          <div className="live-podium">
-            {ranks.slice(0, 3).map(({ name, score, movement }) => {
-              const position = place(ranks, score);
-              return (
-                <div key={name} data-place={position}>
-                  {position === 1 && <Trophy />}
-                  <strong title={name}>{name}</strong>
-                  <span className="podium-score">
-                    {score.toLocaleString()}
-                    <Movement change={movement} />
-                  </span>
-                  <b>{position}</b>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
+      {finished && <Podium ranks={ranks} />}
       {ranks.length > pageSize && (
-        <nav className="standings-pages" aria-label="Standings">
-          <button
-            className="secondary"
-            aria-label="Previous standings"
-            disabled={!page}
-            onClick={() => setPage(page - 1)}
-          >
-            <ArrowLeft size={18} />
-          </button>
-          <span>
-            {offset + 1}–{offset + visible.length} of {ranks.length}
-          </span>
-          <button
-            className="secondary"
-            aria-label="Next standings"
-            disabled={offset + visible.length >= ranks.length}
-            onClick={() => setPage(page + 1)}
-          >
-            <ArrowRight size={18} />
-          </button>
-        </nav>
+        <StandingsPages
+          page={page}
+          setPage={setPage}
+          first={offset + 1}
+          last={offset + visible.length}
+          total={ranks.length}
+        />
       )}
       {!!visible.length && (
         <ol
@@ -223,25 +290,14 @@ export function Board({
             { "--rows": Math.ceil(visible.length / 2) } as React.CSSProperties
           }
         >
-          {visible.map(({ name, score, movement }) => (
-            <li
-              key={name}
-              data-player={name}
-              data-movement={movement}
-              value={place(ranks, score)}
-              className={name === me?.name ? "mine" : undefined}
-            >
-              {finished && score === ranks[0].score && (
-                <Trophy
-                  className="co-winner"
-                  size="1em"
-                  aria-label="Joint winner"
-                />
-              )}
-              <RankName name={name} phone={!!me} />
-              <Movement change={movement} />
-              <strong>{score.toLocaleString()}</strong>
-            </li>
+          {visible.map((rank) => (
+            <Standing
+              key={rank.name}
+              rank={rank}
+              position={place(ranks, rank.score)}
+              me={me}
+              winner={finished && rank.score === ranks[0].score}
+            />
           ))}
         </ol>
       )}

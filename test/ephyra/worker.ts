@@ -105,112 +105,217 @@ class Device {
   }
 }
 
-function session({ quizzes: list, steps }: { quizzes: Quiz[]; steps: Json[] }) {
-  const clock = new Clock();
-  clock.install();
-  try {
-    const reports: Report[] = [];
-    let connect: (device: Device) => void = () => {};
+class SessionDriver {
+  readonly reports: Report[] = [];
+  private devices = new Map<number, Device>();
+  private tokens: string[] = [];
+  private pin = "";
+  private serial = 0;
+  private failSave = false;
+  private connect: (device: Device) => void = () => {};
+  clock: Clock;
+
+  constructor(list: Quiz[], clock: Clock) {
+    this.clock = clock;
     const io = {
       httpServer: { once() {} },
-      on: (_: string, run: typeof connect) => (connect = run),
+      on: (_: string, run: (device: Device) => void) => (this.connect = run),
     };
     let failSave = false;
     games(
       io as Json,
       (id) => list.find((q) => q.id === id),
       (report) => {
-        if (failSave) throw Error("disk full");
-        reports.push(JSON.parse(JSON.stringify(report)));
+        if (this.failSave) throw Error("disk full");
+        this.reports.push(JSON.parse(JSON.stringify(report)));
       },
       new LivePhotos(),
     );
-    const devices = new Map<number, Device>();
-    const tokens: string[] = [];
-    let pin = "";
-    let serial = 0;
-    const device = (n: number) => {
-      let found = devices.get(n);
-      if (!found) {
-        found = new Device("s" + serial++, n < 2);
-        devices.set(n, found);
-        connect(found);
-      }
-      return found;
+  }
+  private device(n: number) {
+    let found = this.devices.get(n);
+    if (!found) {
+      found = new Device("s" + this.serial++, n < 2);
+      this.devices.set(n, found);
+      this.connect(found);
+    }
+    return found;
+  }
+  private dispatch(step: Json, d: Device) {
+    const { pin, tokens } = this;
+    let ack: Json = null;
+    const screen = { pin, index: step.index, phase: step.phase };
+    switch (step.do) {
+      case "drop":
+        this.devices.delete(step.dev);
+        d.drop();
+        break;
+      case "start":
+        ack = d.call("start", { id: step.id });
+        if (ack.pin && !ack.error) {
+          this.pin = ack.pin;
+          tokens.length = 0;
+        }
+        break;
+      case "resume":
+        ack = d.call("resume", { pin });
+        break;
+      case "join":
+        ack = d.call("join", {
+          pin,
+          name: step.name,
+          joinKey: step.joinKey,
+        });
+        if (ack.token && !tokens.includes(ack.token)) tokens.push(ack.token);
+        break;
+      case "rejoin":
+        ack = d.call("join", { pin, token: tokens[step.player] });
+        break;
+      case "vote":
+        ack = d.call("vote", { index: step.index, answer: step.answer });
+        break;
+      case "ready":
+        d.call("picturesReady", { pin, index: step.index });
+        break;
+      case "next":
+        this.failSave = !!step.failSave;
+        ack = d.call("next", screen);
+        this.failSave = false;
+        break;
+      case "end":
+        ack = d.call("end", screen);
+        break;
+      case "raw":
+        // Anything a phone could send, valid or not. "$pin" is the real PIN.
+        for (const run of d.handlers.get(step.event) ?? [])
+          run(
+            ...JSON.parse(JSON.stringify(step.args).replaceAll("$pin", pin)),
+            () => {},
+          );
+        break;
+    }
+
+    return ack;
+  }
+
+  run(step: Json) {
+    const { devices, tokens, clock } = this;
+    for (const d of devices.values()) d.inbox = [];
+
+    const device = step.dev === undefined ? undefined : this.device(step.dev);
+    let ack: Json = null;
+    if (step.do === "wait") clock.advance(step.ms);
+    else if (device) ack = this.dispatch(step, device);
+    if (ack?.token) ack = { ...ack, token: tokens.indexOf(ack.token) };
+    if (ack?.pin) ack = { ...ack, pin: ack.pin === this.pin };
+    return {
+      ack,
+      now: clock.now,
+      sent: [...devices].map(([n, x]) => [n, x.inbox]),
+      views: [...devices].map(([n, x]) => [n, x.view]),
     };
-    const log = steps.map((step) => {
-      for (const d of devices.values()) d.inbox = [];
-      let ack: Json = null;
-      const d = step.dev === undefined ? undefined : device(step.dev);
-      const screen = { pin, index: step.index, phase: step.phase };
-      switch (step.do) {
-        case "wait":
-          clock.advance(step.ms);
-          break;
-        case "drop":
-          devices.delete(step.dev);
-          d!.drop();
-          break;
-        case "start":
-          ack = d!.call("start", { id: step.id });
-          if (ack.pin && !ack.error) {
-            pin = ack.pin;
-            tokens.length = 0;
-          }
-          break;
-        case "resume":
-          ack = d!.call("resume", { pin });
-          break;
-        case "join":
-          ack = d!.call("join", {
-            pin,
-            name: step.name,
-            joinKey: step.joinKey,
-          });
-          if (ack.token && !tokens.includes(ack.token)) tokens.push(ack.token);
-          break;
-        case "rejoin":
-          ack = d!.call("join", { pin, token: tokens[step.player] });
-          break;
-        case "vote":
-          ack = d!.call("vote", { index: step.index, answer: step.answer });
-          break;
-        case "ready":
-          d!.call("picturesReady", { pin, index: step.index });
-          break;
-        case "next":
-          failSave = !!step.failSave;
-          ack = d!.call("next", screen);
-          failSave = false;
-          break;
-        case "end":
-          ack = d!.call("end", screen);
-          break;
-        case "raw":
-          // Anything a phone could send, valid or not. "$pin" is the real PIN.
-          for (const run of d!.handlers.get(step.event) ?? [])
-            run(
-              ...JSON.parse(JSON.stringify(step.args).replaceAll("$pin", pin)),
-              () => {},
-            );
-          break;
-      }
-      if (ack?.token) ack = { ...ack, token: tokens.indexOf(ack.token) };
-      if (ack?.pin) ack = { ...ack, pin: ack.pin === pin };
-      return {
-        ack,
-        now: clock.now,
-        sent: [...devices].map(([n, x]) => [n, x.inbox]),
-        views: [...devices].map(([n, x]) => [n, x.view]),
-      };
-    });
-    return { log, reports };
+  }
+}
+function session({ quizzes: list, steps }: { quizzes: Quiz[]; steps: Json[] }) {
+  const clock = new Clock();
+  clock.install();
+  try {
+    const driver = new SessionDriver(list, clock);
+    return {
+      log: steps.map((step) => driver.run(step)),
+      reports: driver.reports,
+    };
   } finally {
     clock.restore();
   }
 }
 
 // --- The real server with a real database in a temporary folder ------------
+
+type SavedQuiz = { id: string; version?: string; old?: string };
+type Post = (action: string, body: Json, auth?: boolean) => Promise<Json>;
+
+async function quizAction(
+  step: Json,
+  saved: SavedQuiz[],
+  tasks: string[],
+  post: Post,
+) {
+  let reply: Json = null;
+  const slot = saved.length ? saved[step.slot % saved.length] : undefined;
+  switch (step.do) {
+    case "create":
+      reply = await post("save", {
+        quiz: step.quiz,
+        creationId: step.creationId,
+      });
+      if (reply.status === 200 && !saved.some((s) => s.id === reply.body.id))
+        saved.push({ id: reply.body.id, version: reply.body.version });
+      break;
+    case "edit":
+      if (!slot) break;
+      reply = await post("save", {
+        quiz: { ...step.quiz, id: slot.id },
+        version: step.stale ? slot.old : slot.version,
+      });
+      if (reply.status === 200) {
+        slot.old = slot.version;
+        slot.version = reply.body.version;
+      }
+      break;
+    case "delete":
+      if (!slot) break;
+      reply = await post("delete", { id: slot.id, version: slot.version });
+      if (reply.status === 200) saved.splice(saved.indexOf(slot), 1);
+      break;
+    case "assign":
+      if (!slot) break;
+      reply = await post("assign", { id: slot.id });
+      if (reply.status === 200) tasks.push(reply.body.id);
+      break;
+    case "submit":
+      if (!tasks.length) break;
+      reply = await post(
+        "submit",
+        {
+          id: tasks[step.slot % tasks.length],
+          name: step.name,
+          answers: step.answers,
+          attemptId: step.attempt,
+        },
+        false,
+      );
+      break;
+  }
+  return reply;
+}
+
+function interruptPhoto(dir: string, step: Json) {
+  // What a full disk leaves behind: the first bytes of the photo under
+  // its final name, and no saved quiz. The host then tries again.
+  writeFileSync(
+    join(dir, "images", createHash("sha256").update(step.image).digest("hex")),
+    Buffer.from(step.image.split(",")[1], "base64").subarray(0, step.bytes),
+  );
+}
+
+async function snapshot(
+  post: Post,
+  saved: SavedQuiz[],
+  tasks: string[],
+  reply: Json,
+) {
+  const library = (await post("library", {})).body;
+  const open: Json[] = [];
+  for (const id of tasks) open.push((await post("task", { id }, false)).body);
+  return {
+    reply,
+    slots: saved.map((s) => s.id),
+    versions: saved.map((s) => s.version),
+    library,
+    tasks: open,
+  };
+}
 async function storage({ steps }: { steps: Json[] }) {
   const dir = mkdtempSync(join(tmpdir(), "quiz-ephyra-"));
   let app = await launch(dir, 0);
@@ -235,57 +340,13 @@ async function storage({ steps }: { steps: Json[] }) {
     const first = await post("library", {});
     for (const q of first.body.quizzes)
       await post("delete", { id: q.id, version: first.body.versions[q.id] });
-    const saved: { id: string; version?: string; old?: string }[] = [];
+
+    const saved: SavedQuiz[] = [];
     const tasks: string[] = [];
     for (const step of steps) {
       let reply: Json = null;
-      const slot = saved.length ? saved[step.slot % saved.length] : undefined;
+
       switch (step.do) {
-        case "create":
-          reply = await post("save", {
-            quiz: step.quiz,
-            creationId: step.creationId,
-          });
-          if (
-            reply.status === 200 &&
-            !saved.some((s) => s.id === reply.body.id)
-          )
-            saved.push({ id: reply.body.id, version: reply.body.version });
-          break;
-        case "edit":
-          if (!slot) break;
-          reply = await post("save", {
-            quiz: { ...step.quiz, id: slot.id },
-            version: step.stale ? slot.old : slot.version,
-          });
-          if (reply.status === 200) {
-            slot.old = slot.version;
-            slot.version = reply.body.version;
-          }
-          break;
-        case "delete":
-          if (!slot) break;
-          reply = await post("delete", { id: slot.id, version: slot.version });
-          if (reply.status === 200) saved.splice(saved.indexOf(slot), 1);
-          break;
-        case "assign":
-          if (!slot) break;
-          reply = await post("assign", { id: slot.id });
-          if (reply.status === 200) tasks.push(reply.body.id);
-          break;
-        case "submit":
-          if (!tasks.length) break;
-          reply = await post(
-            "submit",
-            {
-              id: tasks[step.slot % tasks.length],
-              name: step.name,
-              answers: step.answers,
-              attemptId: step.attempt,
-            },
-            false,
-          );
-          break;
         case "restart":
           await app.close();
           app = await launch(dir, 0);
@@ -294,32 +355,12 @@ async function storage({ steps }: { steps: Json[] }) {
           reply = await post(step.action, step.body, step.auth);
           break;
         case "interrupted":
-          // What a full disk leaves behind: the first bytes of the photo under
-          // its final name, and no saved quiz. The host then tries again.
-          writeFileSync(
-            join(
-              dir,
-              "images",
-              createHash("sha256").update(step.image).digest("hex"),
-            ),
-            Buffer.from(step.image.split(",")[1], "base64").subarray(
-              0,
-              step.bytes,
-            ),
-          );
+          interruptPhoto(dir, step);
           break;
+        default:
+          reply = await quizAction(step, saved, tasks, post);
       }
-      const library = (await post("library", {})).body;
-      const open: Json[] = [];
-      for (const id of tasks)
-        open.push((await post("task", { id }, false)).body);
-      log.push({
-        reply,
-        slots: saved.map((s) => s.id),
-        versions: saved.map((s) => s.version),
-        library,
-        tasks: open,
-      });
+      log.push(await snapshot(post, saved, tasks, reply));
     }
     return log;
   } finally {

@@ -157,3 +157,66 @@ test("scored rounds and polls account for every player at each attendance and re
     }
   }
 });
+
+// Generate every nonempty selection in every possible tap order.
+function* selections(
+  remaining: number[],
+  chosen: number[] = [],
+): Generator<number[]> {
+  for (const index of remaining) {
+    const next = [...chosen, index];
+    yield next;
+    yield* selections(
+      remaining.filter((value) => value !== index),
+      next,
+    );
+  }
+}
+
+test("multi-select accepts exactly the same set, ordering accepts exactly the same sequence", () => {
+  for (const size of [2, 3, 4]) {
+    const choices = Array.from({ length: size }, (_, i) => i);
+    const answers = [...selections(choices)];
+    const setKey = (xs: number[]) => xs.toSorted().join(",");
+    for (const key of answers) {
+      const multi = item(size, "multi", key);
+      const order = item(size, "order", key);
+      for (const answer of answers) {
+        const example = `key [${key}], answer [${answer}]`;
+        assert.equal(
+          points(multi, answer, 1),
+          setKey(answer) === setKey(key) ? 1000 : 0,
+          example,
+        );
+        if (key.length === size) {
+          assert.equal(valid(order, answer), answer.length === size, example);
+          assert.equal(
+            points(order, answer, 1),
+            answer.join(",") === key.join(",") ? 1000 : 0,
+            example,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("repeated or out-of-range choices never count as a vote", () => {
+  for (const size of [2, 3, 4]) {
+    const choices = Array.from({ length: size }, (_, i) => i);
+    for (const type of ["multi", "order"] as const) {
+      const q = item(size, type, choices);
+      for (const answer of selections(choices)) {
+        for (const extra of [...answer, -1, size]) {
+          const invalid = [...answer, extra];
+          assert.equal(
+            valid(q, invalid),
+            false,
+            `${type} of ${size}: [${invalid}]`,
+          );
+          assert.equal(points(q, invalid, 1), 0);
+        }
+      }
+    }
+  }
+});

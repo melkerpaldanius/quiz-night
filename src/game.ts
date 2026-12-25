@@ -176,275 +176,319 @@ function picturesIn({ image, options }: Question) {
   return [...new Set(all.filter((url): url is string => !!url))];
 }
 
+type Message = Record<string, unknown>;
+type Timings = { lockedMs: number; spotlightMs: number };
+type Photos = { present: (question: Question) => Question; clear: () => void };
+// Each server owns one room. Sockets can stay connected across sessions,
+// so resolve the active game when a message arrives.
+type Room = {
+  current?: Session;
+  getQuiz: (id: string) => Quiz | undefined;
+  save: (report: Report) => void;
+  photos?: Photos;
+  timings: Timings;
+};
+
+function timedPhase(
+  g: Session,
+  phase: "question" | "locked" | "spotlight",
+  duration: number,
+  advance: () => void,
+) {
+  clearTimeout(g.timer);
+  g.phase = phase;
+  g.deadline = Date.now() + duration;
+  g.timer = setTimeout(advance, duration).unref();
+  publish(g);
+}
+
+function beginVoting(g: Session, timings: Timings) {
+  g.loading = undefined;
+  timedPhase(g, "question", g.quiz.questions[g.index].seconds * 1000, () =>
+    lock(g, timings),
+  );
+}
+
+function lock(g: Session, timings: Timings) {
+  // Freeze eligibility when voting closes. Late joins can watch the reveal.
+  const players = [...g.players.values()];
+  recordRound(g, players);
+  timedPhase(g, "locked", timings.lockedMs, () => {
+    if (isScored(g.quiz.questions[g.index])) awardPoints(g, players);
+    timedPhase(g, "spotlight", timings.spotlightMs, () => {
+      g.phase = "results";
+      g.deadline = 0;
+      publish(g);
+    });
+  });
+}
+
+function startRound(
+  g: Session,
+  index: number,
+  { photos, timings }: Room,
+): Reply {
+  const question = g.quiz.questions[index];
+  try {
+    g.displayed = photos ? photos.present(question) : question;
+  } catch {
+    return { error: "Cannot load question photos." };
+  }
+  g.index = index;
+  g.previousOrder = undefined;
+  for (const p of g.players.values()) {
+    delete p.vote;
+    delete p.rank.movement;
+  }
+  const pictures = photos ? picturesIn(g.displayed) : [];
+  if (!pictures.length) {
+    beginVoting(g, timings);
+    return {};
+  }
+  // Wait only for screens connected at the start of the round. A host can
+  // continue explicitly if a phone is locked or a download has failed.
+  g.phase = "loading";
+  g.deadline = 0;
+  g.loading = {
+    pictures,
+    waiting: new Set(
+      [...g.viewers.keys()].filter((s) => s.id !== g.pendingHostId),
+    ),
+  };
+  publish(g);
+  return {};
+}
+
+function finish(g: Session, save: Room["save"]): Reply {
+  try {
+    save({
+      title: g.quiz.title,
+      date: new Date().toISOString(),
+      ranks: ranks(g),
+      rounds: g.rounds,
+    });
+  } catch {
+    return { error: "Could not save report. Check disk space and retry." };
+  }
+  g.phase = "finished";
+  publish(g);
+  return {};
+}
+
+function close(room: Room) {
+  const g = room.current;
+  if (!g) return;
+  clearTimeout(g.timer);
+  clearTimeout(g.update);
+  for (const socket of g.viewers.keys()) socket.emit("closed");
+  room.photos?.clear();
+  room.current = undefined;
+}
+
+function start(room: Room, socket: Socket, { id }: Message): Reply {
+  const game = room.current;
+  if (!socket.data.host) return { error: "Host only" };
+  if (game && game.phase !== "finished")
+    return {
+      pin: game.pin,
+      error: "A game is already running. End it first.",
+    };
+  let quiz: Quiz | undefined;
+  try {
+    quiz = typeof id === "string" ? room.getQuiz(id) : undefined;
+  } catch {
+    return {
+      error: "Cannot load quiz. Check the quiz and its photo files.",
+    };
+  }
+  if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
+  close(room);
+  const pin = String(randomInt(100000, 1000000));
+  room.current = {
+    quiz,
+    pin,
+    index: 0,
+    phase: "lobby",
+    deadline: 0,
+    players: new Map(),
+    viewers: new Map([[socket, null]]),
+    // The start request can finish after its tab navigated away. Confirm
+    // the live screen on resume or when that host advances the game.
+    pendingHostId: socket.id,
+    rounds: [],
+  };
+  publish(room.current);
+  return { pin };
+}
+
+function resume(
+  game: Session | undefined,
+  socket: Socket,
+  { pin }: Message,
+): Reply {
+  if (!socket.data.host || !game || game.pin !== pin)
+    return { error: "Game unavailable" };
+  if (game.pendingHostId === socket.id) delete game.pendingHostId;
+  game.viewers.set(socket, null);
+  publish(game, socket);
+  return { pin };
+}
+
+function join(
+  g: Session | undefined,
+  socket: Socket,
+  { pin, name, token, joinKey }: Message,
+): Reply {
+  if (!g || g.pin !== pin) return { error: "Check your game PIN" };
+  if (token !== undefined && (typeof token !== "string" || !token))
+    return { error: "Please join again" };
+  if (
+    joinKey !== undefined &&
+    (typeof joinKey !== "string" || !/^[a-f0-9]{32}$/.test(joinKey))
+  )
+    return { error: "Invalid join key" };
+  const nickname = typeof name === "string" ? name.trim() : "";
+  if (typeof token === "string") return rejoin(g, socket, token);
+  // A retry can arrive before the client ever received its server-issued token.
+  for (const [key, p] of g.players)
+    if (joinKey && p.joinKey === joinKey)
+      return p.rank.name === nickname
+        ? rejoin(g, socket, key)
+        : { error: "Join key already used" };
+  const problem = newcomerProblem(g, socket, nickname);
+  if (problem) return { error: problem };
+  const key = randomBytes(24).toString("hex");
+  const player = { rank: { name: nickname, score: 0 }, joinKey };
+  g.players.set(key, player);
+  g.viewers.set(socket, player);
+  if (g.phase !== "lobby") publish(g, socket);
+  queueUpdate(g, true);
+  return { pin, token: key };
+}
+
+function castVote(
+  g: Session | undefined,
+  socket: Socket,
+  { index, answer }: Message,
+): Reply {
+  const player = g?.viewers.get(socket);
+  const now = Date.now();
+  if (
+    !player ||
+    !g ||
+    g.phase !== "question" ||
+    index !== g.index ||
+    now >= g.deadline
+  )
+    return { error: "Voting is closed" };
+  if (player.vote) return { error: "Already voted" };
+  const q = g.quiz.questions[index];
+  if (!valid(q, answer)) return { error: "Invalid answer" };
+  const vote: Result = {
+    answer,
+    points: points(q, answer, (g.deadline - now) / (1000 * q.seconds)),
+  };
+  if (q.type !== "anonymous") vote.name = player.rank.name;
+  if (isScored(q))
+    vote.elapsedMs = Math.max(0, now - (g.deadline - q.seconds * 1000));
+  player.vote = vote;
+  queueUpdate(g);
+  return { myCorrect: voteStatus(g, player).myCorrect };
+}
+
+function advance(room: Room, g: Session, socket: Socket): Reply {
+  if (g.pendingHostId === socket.id) delete g.pendingHostId;
+  if (g.phase === "finished") return { error: "Game over" };
+  if (g.phase === "locked" || g.phase === "spotlight")
+    return { error: "Wait for the results." };
+  if (g.phase === "loading") {
+    beginVoting(g, room.timings);
+    return {};
+  }
+  if (g.phase === "question") {
+    lock(g, room.timings);
+    return {};
+  }
+  if (g.phase === "lobby") return startRound(g, 0, room);
+  if (g.index + 1 < g.quiz.questions.length)
+    return startRound(g, g.index + 1, room);
+  return finish(g, room.save);
+}
+
+function watchReadiness(room: Room, socket: Socket) {
+  function ready() {
+    const game = room.current;
+    if (!game?.loading?.waiting.delete(socket)) return;
+    if (!game.loading.waiting.size) beginVoting(game, room.timings);
+    else queueUpdate(game);
+  }
+  socket.on("disconnect", () => {
+    room.current?.viewers.delete(socket);
+    ready();
+  });
+  socket.on("picturesReady", (message, ack) => {
+    const game = room.current;
+    if (game && message?.pin === game.pin && message.index === game.index)
+      ready();
+    if (typeof ack === "function") ack();
+  });
+}
+
+function listen(
+  socket: Socket,
+  event: string,
+  handle: (body: Message) => Reply,
+) {
+  socket.on(event, (...args) => {
+    const ack = args.pop();
+    if (typeof ack !== "function") return;
+    const [body] = args;
+    if (
+      args.length !== 1 ||
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    )
+      return ack({ error: "Invalid message" });
+    ack(handle(body));
+  });
+}
+
+function connect(room: Room, socket: Socket) {
+  watchReadiness(room, socket);
+  listen(socket, "active", () =>
+    socket.data.host ? { pin: room.current?.pin } : { error: "Host only" },
+  );
+  listen(socket, "start", (body) => start(room, socket, body));
+  listen(socket, "resume", (body) => resume(room.current, socket, body));
+  listen(socket, "join", (body) => join(room.current, socket, body));
+  listen(socket, "vote", (body) => castVote(room.current, socket, body));
+
+  function control(event: "next" | "end", apply: (g: Session) => Reply) {
+    listen(socket, event, ({ pin, index, phase }) => {
+      const g = room.current;
+      if (!g || !socket.data.host || g.viewers.get(socket) !== null)
+        return { error: "Host only" };
+      if (g.pin !== pin || g.index !== index || g.phase !== phase)
+        return { error: "The game has already moved on." };
+      return apply(g);
+    });
+  }
+  control("next", (g) => advance(room, g, socket));
+  control("end", () => {
+    close(room);
+    return {};
+  });
+}
+
 export function games(
   io: Server,
   getQuiz: (id: string) => Quiz | undefined,
   save: (r: Report) => void,
-  photos?: { present: (question: Question) => Question; clear: () => void },
+  photos?: Photos,
   timings = { lockedMs: 1450, spotlightMs: 2400 },
 ) {
-  let game: Session | undefined;
-
-  function timedPhase(
-    g: Session,
-    phase: "question" | "locked" | "spotlight",
-    duration: number,
-    advance: () => void,
-  ) {
-    clearTimeout(g.timer);
-    g.phase = phase;
-    g.deadline = Date.now() + duration;
-    g.timer = setTimeout(advance, duration).unref();
-    publish(g);
-  }
-  function beginVoting(g: Session) {
-    g.loading = undefined;
-    timedPhase(g, "question", g.quiz.questions[g.index].seconds * 1000, () =>
-      lock(g),
-    );
-  }
-  function lock(g: Session) {
-    // Freeze eligibility when voting closes. Late joins can watch the reveal.
-    const players = [...g.players.values()];
-    recordRound(g, players);
-    timedPhase(g, "locked", timings.lockedMs, () => {
-      if (isScored(g.quiz.questions[g.index])) awardPoints(g, players);
-      timedPhase(g, "spotlight", timings.spotlightMs, () => {
-        g.phase = "results";
-        g.deadline = 0;
-        publish(g);
-      });
-    });
-  }
-
-  function startRound(g: Session, index: number): Reply {
-    const question = g.quiz.questions[index];
-    try {
-      g.displayed = photos ? photos.present(question) : question;
-    } catch {
-      return { error: "Cannot load question photos." };
-    }
-    g.index = index;
-    g.previousOrder = undefined;
-    for (const p of g.players.values()) {
-      delete p.vote;
-      delete p.rank.movement;
-    }
-    const pictures = photos ? picturesIn(g.displayed) : [];
-    if (!pictures.length) {
-      beginVoting(g);
-      return {};
-    }
-    // Wait only for screens connected at the start of the round. A host can
-    // continue explicitly if a phone is locked or a download has failed.
-    g.phase = "loading";
-    g.deadline = 0;
-    g.loading = {
-      pictures,
-      waiting: new Set(
-        [...g.viewers.keys()].filter((s) => s.id !== g.pendingHostId),
-      ),
-    };
-    publish(g);
-    return {};
-  }
-  function finish(g: Session): Reply {
-    try {
-      save({
-        title: g.quiz.title,
-        date: new Date().toISOString(),
-        ranks: ranks(g),
-        rounds: g.rounds,
-      });
-    } catch {
-      return { error: "Could not save report. Check disk space and retry." };
-    }
-    g.phase = "finished";
-    publish(g);
-    return {};
-  }
-
-  function close(g: Session) {
-    clearTimeout(g.timer);
-    clearTimeout(g.update);
-    for (const socket of g.viewers.keys()) socket.emit("closed");
-    photos?.clear();
-    game = undefined;
-  }
-
-  io.httpServer.once("close", () => {
-    if (game) close(game);
-  });
-  io.on("connection", (socket) => {
-    function ready() {
-      if (!game?.loading?.waiting.delete(socket)) return;
-      if (!game.loading.waiting.size) beginVoting(game);
-      else queueUpdate(game);
-    }
-    socket.on("disconnect", () => {
-      game?.viewers.delete(socket);
-      ready();
-    });
-    socket.on("picturesReady", (message, ack) => {
-      if (game && message?.pin === game.pin && message.index === game.index)
-        ready();
-      if (typeof ack === "function") ack();
-    });
-
-    function listen(
-      event: string,
-      handle: (body: Record<string, unknown>) => Reply,
-    ) {
-      socket.on(event, (...args) => {
-        const ack = args.pop();
-        if (typeof ack !== "function") return;
-        const [body] = args;
-        if (
-          args.length !== 1 ||
-          !body ||
-          typeof body !== "object" ||
-          Array.isArray(body)
-        )
-          return ack({ error: "Invalid message" });
-        ack(handle(body));
-      });
-    }
-
-    listen("active", () =>
-      socket.data.host ? { pin: game?.pin } : { error: "Host only" },
-    );
-    listen("start", ({ id }) => {
-      if (!socket.data.host) return { error: "Host only" };
-      if (game && game.phase !== "finished")
-        return {
-          pin: game.pin,
-          error: "A game is already running. End it first.",
-        };
-      let quiz: Quiz | undefined;
-      try {
-        quiz = typeof id === "string" ? getQuiz(id) : undefined;
-      } catch {
-        return {
-          error: "Cannot load quiz. Check the quiz and its photo files.",
-        };
-      }
-      if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
-      if (game) close(game);
-      const pin = String(randomInt(100000, 1000000));
-      game = {
-        quiz,
-        pin,
-        index: 0,
-        phase: "lobby",
-        deadline: 0,
-        players: new Map(),
-        viewers: new Map([[socket, null]]),
-        // The start request can finish after its tab navigated away. Confirm
-        // the live screen on resume or when that host advances the game.
-        pendingHostId: socket.id,
-        rounds: [],
-      };
-      publish(game);
-      return { pin };
-    });
-
-    listen("resume", ({ pin }) => {
-      if (!socket.data.host || !game || game.pin !== pin)
-        return { error: "Game unavailable" };
-      if (game.pendingHostId === socket.id) delete game.pendingHostId;
-      game.viewers.set(socket, null);
-      publish(game, socket);
-      return { pin };
-    });
-
-    listen("join", ({ pin, name, token, joinKey }) => {
-      const g = game;
-      if (!g || g.pin !== pin) return { error: "Check your game PIN" };
-      if (token !== undefined && (typeof token !== "string" || !token))
-        return { error: "Please join again" };
-      if (
-        joinKey !== undefined &&
-        (typeof joinKey !== "string" || !/^[a-f0-9]{32}$/.test(joinKey))
-      )
-        return { error: "Invalid join key" };
-      const nickname = typeof name === "string" ? name.trim() : "";
-      if (typeof token === "string") return rejoin(g, socket, token);
-      // A retry can arrive before the client ever received its server-issued token.
-      for (const [key, p] of g.players)
-        if (joinKey && p.joinKey === joinKey)
-          return p.rank.name === nickname
-            ? rejoin(g, socket, key)
-            : { error: "Join key already used" };
-      const problem = newcomerProblem(g, socket, nickname);
-      if (problem) return { error: problem };
-      const key = randomBytes(24).toString("hex");
-      const player = { rank: { name: nickname, score: 0 }, joinKey };
-      g.players.set(key, player);
-      g.viewers.set(socket, player);
-      if (g.phase !== "lobby") publish(g, socket);
-      queueUpdate(g, true);
-      return { pin, token: key };
-    });
-
-    listen("vote", ({ index, answer }) => {
-      const g = game;
-      const player = g?.viewers.get(socket);
-      const now = Date.now();
-      if (
-        !player ||
-        !g ||
-        g.phase !== "question" ||
-        index !== g.index ||
-        now >= g.deadline
-      )
-        return { error: "Voting is closed" };
-      if (player.vote) return { error: "Already voted" };
-      const q = g.quiz.questions[index];
-      if (!valid(q, answer)) return { error: "Invalid answer" };
-      const vote: Result = {
-        answer,
-        points: points(q, answer, (g.deadline - now) / (1000 * q.seconds)),
-      };
-      if (q.type !== "anonymous") vote.name = player.rank.name;
-      if (isScored(q))
-        vote.elapsedMs = Math.max(0, now - (g.deadline - q.seconds * 1000));
-      player.vote = vote;
-      queueUpdate(g);
-      return { myCorrect: voteStatus(g, player).myCorrect };
-    });
-
-    function control(event: "next" | "end", apply: (g: Session) => Reply) {
-      listen(event, ({ pin, index, phase }) => {
-        const g = game;
-        if (!g || !socket.data.host || g.viewers.get(socket) !== null)
-          return { error: "Host only" };
-        if (g.pin !== pin || g.index !== index || g.phase !== phase)
-          return { error: "The game has already moved on." };
-        return apply(g);
-      });
-    }
-    control("next", (g) => {
-      if (g.pendingHostId === socket.id) delete g.pendingHostId;
-      if (g.phase === "finished") return { error: "Game over" };
-      if (g.phase === "locked" || g.phase === "spotlight")
-        return { error: "Wait for the results." };
-      if (g.phase === "loading") {
-        beginVoting(g);
-        return {};
-      }
-      if (g.phase === "question") {
-        lock(g);
-        return {};
-      }
-      if (g.phase === "lobby") return startRound(g, 0);
-      if (g.index + 1 < g.quiz.questions.length)
-        return startRound(g, g.index + 1);
-      return finish(g);
-    });
-
-    control("end", (g) => {
-      close(g);
-      return {};
-    });
-  });
+  const room: Room = { getQuiz, save, photos, timings };
+  io.httpServer.once("close", () => close(room));
+  io.on("connection", (socket) => connect(room, socket));
 }

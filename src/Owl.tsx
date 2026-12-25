@@ -2,6 +2,29 @@ import React from "react";
 
 type Mood = "wait" | "happy" | "oops" | "neutral";
 
+function Eye({ mood, right }: { mood: Mood; right: boolean }) {
+  return mood === "happy" ? (
+    <path
+      d="M85 106Q98 84 111 106"
+      fill="none"
+      stroke="var(--ink)"
+      strokeWidth="7"
+      strokeLinecap="round"
+    />
+  ) : (
+    <g className={right ? "owl-eye mirror" : "owl-eye"}>
+      <circle
+        cx="101"
+        cy="103"
+        r={mood === "wait" ? 19 : 16}
+        fill="var(--ink)"
+      />
+      <circle cx="96" cy="97" r="5" fill="#fff" />
+      <circle cx="108" cy="109" r="2" fill="#fff" />
+    </g>
+  );
+}
+
 // The same face is used at small sizes in the wordmark and on the full illustration.
 function Face({ mood }: { mood: Mood }) {
   return (
@@ -28,26 +51,7 @@ function Face({ mood }: { mood: Mood }) {
             strokeWidth="4"
           />
           <circle cx="98" cy="103" r="24" fill="var(--yellow)" />
-          {mood === "happy" ? (
-            <path
-              d="M85 106Q98 84 111 106"
-              fill="none"
-              stroke="var(--ink)"
-              strokeWidth="7"
-              strokeLinecap="round"
-            />
-          ) : (
-            <g className={right ? "owl-eye mirror" : "owl-eye"}>
-              <circle
-                cx="101"
-                cy="103"
-                r={mood === "wait" ? 19 : 16}
-                fill="var(--ink)"
-              />
-              <circle cx="96" cy="97" r="5" fill="#fff" />
-              <circle cx="108" cy="109" r="2" fill="#fff" />
-            </g>
-          )}
+          <Eye mood={mood} right={right} />
           <path
             fill="var(--yellow)"
             d={
@@ -82,9 +86,9 @@ export function Mark() {
   );
 }
 
-export function Owl({ mood = "neutral" }: { mood?: Mood }) {
+function Moon() {
   return (
-    <svg className="show-owl" aria-hidden="true" viewBox="0 0 260 238">
+    <>
       <circle cx="130" cy="110" r="100" fill="#ffda88" />
       <path
         fill="#ffe9ad"
@@ -102,6 +106,14 @@ export function Owl({ mood = "neutral" }: { mood?: Mood }) {
         <path d="M26 26l3 11 9 3-9 3-3 11-3-11-9-3 9-3ZM234 124l3 14 12 3-12 3-3 14-3-14-12-3 12-3ZM223 13l2 8 7 2-7 2-2 8-2-8-7-2 7-2Z" />
       </g>
       <path stroke="var(--yellow)" strokeWidth="3" d="M20 218H240M60 225H200" />
+    </>
+  );
+}
+
+export function Owl({ mood = "neutral" }: { mood?: Mood }) {
+  return (
+    <svg className="show-owl" aria-hidden="true" viewBox="0 0 260 238">
+      <Moon />
       <g className="owl-body">
         <path
           fill="var(--ink)"
