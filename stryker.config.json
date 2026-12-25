@@ -6,6 +6,7 @@
   "mutate": [
     "src/answers.ts",
     "src/draft.ts",
+    "src/meme.ts",
     "src/popular.ts",
     "src/practice.ts",
     "src/quiz.ts",

@@ -20,8 +20,10 @@ export class LivePhotos {
     return url;
   }
   present(q: Question): Question {
+    const { meme } = q;
     return {
       ...q,
+      ...(meme && { meme: { ...meme, image: this.url(meme.image) } }),
       image: this.url(q.image),
       options: q.options.map((o) => ({ ...o, image: this.url(o.image) })),
     };

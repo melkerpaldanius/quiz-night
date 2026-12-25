@@ -207,3 +207,32 @@ test("fresh formats retain their own defaults and never inherit unrelated answer
     blank("single"),
   );
 });
+
+test("a meme without a photo points to the photo, after the fields above it", () => {
+  const quiz = draft();
+  quiz.questions[1].meme = { text: "Told you so", motion: "glide" };
+  assert.throws(() => validate(quiz));
+  assert.deepEqual(firstDraftIssue(quiz), {
+    index: 1,
+    field: "meme-photo",
+    message: "Question 2 · Add a photo to the meme.",
+  });
+  quiz.questions[1].correct = [];
+  assert.equal(firstDraftIssue(quiz)?.field, "correct");
+});
+
+test("an empty meme is never something to fix", () => {
+  const quiz = draft();
+  quiz.questions[0].meme = { text: " ", motion: "glide" };
+  assert.equal(firstDraftIssue(quiz), undefined);
+});
+
+test("a meme follows its question to a new type and into an independent copy", () => {
+  const meme = { image: "m", text: "Told you so", motion: "pop" as const };
+  const source = { ...draft().questions[0], meme };
+  assert.deepEqual(changeQuestionType(source, "cloud").meme, meme);
+  const [, copy] = copyQuestion([source], 0);
+  assert.deepEqual(copy.meme, meme);
+  copy.meme!.text = "Changed";
+  assert.equal(source.meme.text, "Told you so");
+});

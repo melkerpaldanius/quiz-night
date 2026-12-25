@@ -1,7 +1,14 @@
 import { downloadFile } from "./download.ts";
+import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { isScored, valid, normalizeNumberKey } from "./scoring.ts";
 import * as z from "zod";
-import { kinds, type Question, type Quiz, type Kind } from "./types.ts";
+import {
+  kinds,
+  type Question,
+  type Quiz,
+  type Kind,
+  type Motion,
+} from "./types.ts";
 
 // What hosts call each type, in the editor and in the README.
 export const kindNames: Record<Kind, string> = {
@@ -114,6 +121,11 @@ const image = z
   }, "Unsupported photo data")
   .transform(usualEncoding)
   .optional();
+const meme = z.object({
+  image,
+  text: z.string().trim().max(120),
+  motion: z.enum(Object.keys(memeMotions) as Motion[]),
+});
 const schema = z.object({
   id: z.string().max(100),
   title: z.string().trim().min(1).max(100),
@@ -133,6 +145,7 @@ const schema = z.object({
           z.string().trim().min(1).max(180),
         ]),
         seconds: z.number().int().min(5).max(300),
+        meme: meme.optional(),
       }),
     )
     .min(1)
@@ -158,6 +171,9 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     function fail(msg: string): never {
       throw Error("Question " + (i + 1) + " · " + msg);
     }
+    // A meme is a bonus. One that was added but never filled in is no mistake.
+    if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
+    if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
     const n = options.length;
     if (blank(type).options.length) {
       if (n < 2 || options.some((o) => !o.text && !o.image))

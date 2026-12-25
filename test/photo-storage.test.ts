@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LivePhotos } from "../src/photos.ts";
 import { validate } from "../src/quiz.ts";
 import { launch } from "../src/server.ts";
 import { Store } from "../src/store.ts";
@@ -108,4 +109,31 @@ test("a quiz with an unusually encoded photo can be saved twice", async (t) => {
   const { id, version } = first.body;
   const again = await save({ quiz: { ...quiz, id }, version });
   assert.equal(again.status, 200, again.body.error);
+});
+
+test("the photo of a meme is stored like any other and read back unchanged", (t) => {
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const { dir, store, quiz } = setup(t, image);
+  // The same photo in two places needs one file.
+  quiz.questions[0].meme = { image, text: "Told you so", motion: "glide" };
+  const checked = validate(quiz);
+  store.save(checked);
+  assert.deepEqual(store.get("photo"), checked);
+  assert.equal(readdirSync(join(dir, "images")).length, 1);
+  assert.ok(!store.encode(checked).includes(image.split(",")[1]));
+});
+
+test("a live game serves the photo of a meme from a random address", () => {
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const photos = new LivePhotos();
+  const meme = { image, text: "Told you so", motion: "pop" as const };
+  // item() has placeholders for photos, which no saved quiz contains.
+  const plain = { ...item(0, "rating", []), image: undefined };
+  const shown = photos.present({ ...plain, meme }).meme!;
+  assert.match(shown.image!, /^\/photos\/[a-z0-9-]+$/);
+  assert.deepEqual(shown, { ...meme, image: shown.image });
+  const file = photos.get(shown.image!.split("/")[2])!;
+  assert.equal(file.type, "image/gif");
+  assert.equal(file.bytes.toString("base64"), image.split(",")[1]);
+  assert.ok(!("meme" in photos.present(plain)));
 });

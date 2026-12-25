@@ -140,6 +140,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/app.tsx` contains the host library, study modes and reports. `src/standings.ts` formats standings for CSV export. `src/Editor.tsx` and `src/editor.css` implement quiz editing.
 - `src/verdicts.ts` chooses the words of the reveal.
 - `src/popular.ts` decides who wins a popular vote.
+- `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
 - `src/practice.ts` scores practice and counts streaks.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.

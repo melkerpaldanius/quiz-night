@@ -1,5 +1,6 @@
 import type { Kind, Question, Quiz } from "./types.ts";
 import { blank, hasChoiceKey } from "./quiz.ts";
+import { isEmptyMeme } from "./meme.ts";
 import { isScored, valid } from "./scoring.ts";
 
 export function duplicateQuiz(source: Quiz): Quiz {
@@ -73,6 +74,8 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
             ? "Enter the correct answer."
             : "Select a correct answer.",
       );
+    if (q.meme && !q.meme.image && !isEmptyMeme(q.meme))
+      return issue("meme-photo", "Add a photo to the meme.");
   }
 }
 

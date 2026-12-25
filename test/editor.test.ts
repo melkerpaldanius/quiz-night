@@ -181,3 +181,66 @@ test("a popular vote needs two to four answers and never stores a correct one", 
   for (const count of [0, 1, 5]) assert.throws(() => validate(quiz(count)));
   assert.throws(() => validate(quiz(3, [1])), /correct answers/);
 });
+
+test("a meme needs a photo, keeps its quote and survives an export", () => {
+  const meme = { image, text: "Told you so", motion: "bounce" };
+  const quiz = (patch: object) => ({
+    id: "m",
+    title: "Memes",
+    music: false,
+    theme: "#141748",
+    questions: [
+      {
+        ...blank("poll"),
+        prompt: "Q?",
+        options: [{ text: "a" }, { text: "b" }],
+      },
+    ].map((q) => ({ ...q, ...patch })),
+  });
+  const checked = validate(quiz({ meme }));
+  assert.deepEqual(checked, quiz({ meme }));
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(checked))), checked);
+  const trimmed = validate(quiz({ meme: { ...meme, text: "  Hi  " } }));
+  assert.equal(trimmed.questions[0].meme?.text, "Hi");
+  assert.doesNotThrow(() => validate(quiz({ meme: { ...meme, text: "" } })));
+  assert.doesNotThrow(() =>
+    validate(quiz({ meme: { ...meme, text: "x".repeat(120) } })),
+  );
+  for (const wrong of [
+    { image: undefined },
+    { image: "https://example.com/a.png" },
+    { text: "x".repeat(121) },
+    { text: undefined },
+    { motion: "spin" },
+    { motion: undefined },
+  ])
+    assert.throws(() => validate(quiz({ meme: { ...meme, ...wrong } })));
+});
+
+test("a quiz from before memes stays exactly the same", () => {
+  const old = {
+    id: "o",
+    title: "Old",
+    music: false,
+    theme: "#141748",
+    questions: parsePaste(pasted),
+  };
+  const checked = validate(old);
+  assert.deepEqual(checked, old);
+  for (const q of checked.questions) assert.ok(!("meme" in q));
+});
+
+test("a meme is optional: one that was added but left empty is dropped", () => {
+  const quiz = (meme: object) => ({
+    id: "e",
+    title: "Empty",
+    music: false,
+    theme: "#141748",
+    questions: parsePaste(pasted).map((q) => ({ ...q, meme })),
+  });
+  for (const text of ["", "   "])
+    for (const q of validate(quiz({ text, motion: "pop" })).questions)
+      assert.equal(q.meme, undefined);
+  // A quote without a photo is unfinished work, so nothing is thrown away.
+  assert.throws(() => validate(quiz({ text: "Hi", motion: "pop" })));
+});

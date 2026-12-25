@@ -19,6 +19,7 @@ import jsQR from "jsqr";
 import { loadPlayers } from "./load-players.mjs";
 import {
   isGraded,
+  memeQuote,
   rounds as groups,
   rehearsal,
 } from "../scripts/rehearsal.mjs";
@@ -611,6 +612,15 @@ try {
       ]);
     }
     await Promise.all(pages.map((p) => p.locator(".live-summary p").waitFor()));
+    if (q.meme) {
+      await host.locator(".meme[data-playing]").waitFor({ state: "attached" });
+      assert.equal(
+        await host.locator(".meme figcaption").innerText(),
+        memeQuote,
+      );
+      for (const p of phones)
+        assert.ok(!(await p.content()).includes(memeQuote));
+    }
     const summary = await host.locator(".live-summary p").innerText();
     assert.equal(summary, expected[j], "Guide disagrees with round " + (j + 1));
     const feedback = await Promise.all(
