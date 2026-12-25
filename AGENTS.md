@@ -150,6 +150,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 
 - `src/app.tsx` contains the host library, study modes and reports. `src/standings.ts` formats standings and answers for CSV export. `src/Editor.tsx` and `src/editor.css` implement quiz editing. `src/QuestionPicker.tsx` copies questions from other quizzes and `src/spreadsheet.ts` reads pasted cells.
 - `src/verdicts.ts` chooses the words of the reveal.
+- `src/award.ts` works out the standings after a round, always from the standings before it, and what changes when a host approves a typed answer.
 - `src/popular.ts` decides who wins a popular vote, and `src/closest.ts` who made the closest guess.
 - `src/mix.ts` changes the order of questions and answers. A game, an assignment and a practice each use one mixed copy from start to end.
 - `src/secrecy.ts` holds what the screens get while the standings are secret. `withoutAnswer` in `src/answers.ts` strips a question before its answer is out. Add every new field that gives something away to the matching one.

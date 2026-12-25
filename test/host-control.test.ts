@@ -191,3 +191,26 @@ test("only a host uses the door, whatever happens on screen meanwhile", () => {
   assert.equal(game.state().closed, true);
   assert.ok(game.host.send("door", { ...before, pin: "000000" }).error);
 });
+
+test("a game needs a saved quiz, a phone joins once, and a message needs a reply", async () => {
+  const empty = room([]);
+  assert.equal(
+    empty.device(true).send("start", { id: "rules" }).error,
+    "Choose a saved quiz",
+  );
+  const { device } = room();
+  for (const id of [undefined, 5, ["rules"]])
+    assert.equal(
+      device(true).send("start", { id }).error,
+      "Choose a saved quiz",
+    );
+  const game = party(room(), "Ari");
+  const again = { pin: game.pin, name: "Someone else" };
+  assert.equal(game.phones[0].send("join", again).error, "Already joined");
+  // Arrivals are shown together, so a second one would come with the first.
+  await until(() => game.state().ranks.length > 0);
+  assert.equal(game.state().ranks.length, 1);
+  const { index, phase } = game.state();
+  game.host.tell("next", { pin: game.pin, index, phase });
+  assert.equal(game.state().phase, "lobby");
+});
