@@ -1,0 +1,39 @@
+import { answerText } from "./answers.ts";
+import { breakdown, fastestMs, formatTime, isScored } from "./scoring.ts";
+import type { Report } from "./types.ts";
+
+export function describeRound({
+  question,
+  results,
+  participants,
+}: Report["rounds"][number]) {
+  const scored = isScored(question);
+  const fastest = scored ? fastestMs(results) : undefined;
+  const stats = breakdown(question, results, participants ?? results.length);
+  const summary = [
+    results.length + (results.length === 1 ? " vote" : " votes"),
+  ];
+  if (scored) summary.push(stats.correct + " correct", stats.wrong + " wrong");
+  // Older reports have no attendance snapshot.
+  if (participants !== undefined) summary.push(stats.skipped + " skipped");
+
+  const responses = results.map(({ name, answer, elapsedMs, points }) => {
+    const player =
+      question.type === "anonymous" ? "Anonymous" : (name ?? "Anonymous");
+    const parts = [player, answerText(question, answer)];
+    if (scored) {
+      parts.push(points + " pts");
+      if (elapsedMs !== undefined) parts.push(formatTime(elapsedMs));
+    }
+    return {
+      text: parts.join(" · "),
+      fastest: fastest !== undefined && points > 0 && elapsedMs === fastest,
+    };
+  });
+
+  return {
+    summary: summary.join(" · "),
+    answer: scored ? answerText(question, question.correct) : undefined,
+    responses,
+  };
+}
