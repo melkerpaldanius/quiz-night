@@ -22,15 +22,43 @@ Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) inste
 
 ## Features
 
-- **Play together.** Friends join with a QR code or PIN. There is no app to install. Tested with 1 to 100 simulated players.
-- **Suspenseful reveals.** Phones give private feedback, then the shared screen reveals the answer. Speed awards, streaks, a moving leaderboard and a podium keep it lively.
-- **Reconnects.** A phone that drops out can reload and carry on with its name, score and vote.
-- **Ready to play.** Seven starter quizzes hold 110 questions.
-- **Your own quizzes.** Add photos, timers, a color theme and music. Duplicate, paste, import and export quizzes, or draft questions with an optional local AI.
-- **Play alone.** Use practice, flashcards or a self-paced assignment that you share with a QR code.
-- **Reports.** Review every round afterwards and download the standings as a CSV file.
-- **Memes.** If you like, a photo with a speech bubble moves across the shared screen when the results are up.
-- **Co-host.** Pair a second device to help run the evening.
+**Play together**
+
+- Join with a QR code or a six-digit PIN. There is no app or account.
+- Play offline over your own Wi-Fi or hotspot. Tested with 1 to 100 simulated players.
+- Many [question types](#question-types), from quick choices to word clouds and popular votes.
+- Latecomers can join while a game is running.
+- Every question has its own timer, and the host can reveal the answer early. Picture rounds wait until the screens have loaded.
+- Phones give private feedback, then the shared screen reveals the answer to everyone.
+- Faster answers earn more points. Streaks, speed awards and places gained are celebrated.
+- The leaderboard moves after every round, ties share a place and the evening ends with a podium.
+- Optional memes: a photo with a speech bubble moves across the shared screen when the results are up.
+- Music that you can mute, and a mascot that reacts to the results.
+- A phone that drops out can reload and carry on with its name, score and vote.
+
+**Create quizzes**
+
+- Start with seven ready-made quizzes and 110 questions, or build your own with up to 100 questions.
+- Add photos to questions and answers. Click, drop or paste them.
+- Choose a color theme, music and timers. Set one timer for all questions at once.
+- Duplicate a quiz or a question, move questions and switch question type without starting over.
+- Paste questions as text, or import and export a quiz with its pictures.
+- Draft questions with an optional AI that runs on your own computer.
+- The editor points to the first field that needs fixing.
+
+**Play in other ways**
+
+- Practice alone with immediate feedback, or study with flashcards.
+- Share a self-paced assignment with a QR code and collect the answers as reports.
+
+**Host with confidence**
+
+- Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
+- Pair a second device as co-host with a private code that works once.
+- Review every round in Reports and download the standings as a CSV file.
+- Quizzes, photos and reports stay on your computer.
+- Screens respect the setting for reduced motion.
+- Runs on macOS, Windows and Linux.
 
 ## Question types
 
