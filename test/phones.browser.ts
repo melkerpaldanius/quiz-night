@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, firefox, webkit, type Locator, type Page } from "playwright";
+import { PNG } from "pngjs";
 import type { Question } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
 
@@ -11,8 +12,12 @@ import { click, draft, evening, question } from "./evening.ts";
 const engines = { chromium, firefox, webkit };
 const name = (process.argv[2] ?? "chromium") as keyof typeof engines;
 
+// A real photo. The tiny picture of other tests has a wrong checksum, which only
+// Chrome and Firefox forgive.
+const sample = new PNG({ width: 40, height: 30 });
+sample.data.fill(200);
 const image =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+  "data:image/png;base64," + PNG.sync.write(sample).toString("base64");
 const texts = (...all: string[]) => all.map((text) => ({ text }));
 const pictures = [
   { text: "", image },
