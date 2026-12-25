@@ -1,0 +1,36 @@
+import { randomUUID } from "node:crypto";
+import type { Question } from "./types.ts";
+
+// Only publish images already revealed in this game. Never serve the storage folder.
+export class LivePhotos {
+  private urls = new Map<string, string>();
+  private assets = new Map<string, { type: string; bytes: Buffer }>();
+  private url(image?: string) {
+    if (!image) return;
+    const cached = this.urls.get(image);
+    if (cached) return cached;
+    const id = randomUUID();
+    const [prefix, data] = image.split(",");
+    const url = "/photos/" + id;
+    this.assets.set(id, {
+      type: prefix.slice(5, -7),
+      bytes: Buffer.from(data, "base64"),
+    });
+    this.urls.set(image, url);
+    return url;
+  }
+  present(q: Question): Question {
+    return {
+      ...q,
+      image: this.url(q.image),
+      options: q.options.map((o) => ({ ...o, image: this.url(o.image) })),
+    };
+  }
+  get(key: string) {
+    return this.assets.get(key);
+  }
+  clear() {
+    this.urls.clear();
+    this.assets.clear();
+  }
+}

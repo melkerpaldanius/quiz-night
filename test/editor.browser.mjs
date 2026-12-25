@@ -1,0 +1,113 @@
+import { build } from "esbuild";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const compiled = await build({
+  stdin: {
+    contents: `
+ import React from 'react';
+ import {createRoot} from 'react-dom/client';
+ import {Editor} from './src/Editor.tsx';
+ import {exportQuiz} from './src/quiz.ts';
+ const quiz={title:"",id:"one",music:false,theme:"#5436B8",questions:[]};
+ createRoot(document.getElementById("editor")).render(<Editor quiz={quiz} generate={async()=>"2 + 2?\\n* 4\\n5"} onSave={async q=>exportQuiz(q)} onCancel={()=>{}}/>)
+ `,
+    resolveDir: process.cwd(),
+    loader: "tsx",
+  },
+  bundle: true,
+  outdir: "dist",
+  write: false,
+});
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(4000);
+  page.on("pageerror", console.error);
+  await page.setContent(
+    '<style>*{box-sizing:border-box}.row{display:flex;flex-wrap:wrap}</style><div id="editor"></div>',
+  );
+  for (const output of compiled.outputFiles) {
+    if (output.path.endsWith(".css"))
+      await page.addStyleTag({ content: output.text });
+    else await page.addScriptTag({ content: output.text });
+  }
+  const label = (s) => page.getByLabel(s, { exact: true });
+  const click = (s) =>
+    page.getByRole("button", { name: s, exact: true }).click();
+  const save = async () => {
+    const download = page.waitForEvent("download");
+    await click("Save quiz");
+    return JSON.parse(await readFile(await (await download).path(), "utf8"));
+  };
+  await label("Quiz title").fill("My Quiz");
+  await click("Local AI");
+  await label("Topic").fill("addition");
+  await click("Generate");
+  await click("Insert questions");
+  await click("Add answer");
+  await label("Answer 3").fill("7");
+  const photo = await page.screenshot();
+  await label("Question photo").setInputFiles({
+    name: "photo.png",
+    mimeType: "image/png",
+    buffer: photo,
+  });
+  await page.getByRole("img", { name: "Question photo" }).waitFor();
+  for (const [i, eventType] of [
+    [1, "paste"],
+    [2, "drop"],
+  ]) {
+    await label("Choose Answer " + i + " photo").evaluate(
+      (el, { eventType, png }) => {
+        const dt = new DataTransfer();
+        dt.items.add(
+          new File(
+            [Uint8Array.from(atob(png), (s) => s.charCodeAt(0))],
+            "photo.png",
+            { type: "image/png" },
+          ),
+        );
+        const event =
+          eventType === "paste"
+            ? new ClipboardEvent("paste", { bubbles: true, clipboardData: dt })
+            : new DragEvent("drop", { bubbles: true, dataTransfer: dt });
+        el.dispatchEvent(event);
+      },
+      { eventType, png: photo.toString("base64") },
+    );
+    await page.getByRole("img", { name: "Answer " + i + " photo" }).waitFor();
+  }
+  const first = await save();
+  assert.equal(first.questions[0].options.length, 3);
+  assert.deepEqual(first.questions[0].correct, [0]);
+  for (const item of [
+    first.questions[0],
+    ...first.questions[0].options.slice(0, 2),
+  ])
+    assert.match(item.image, /^data:image\/jpeg;base64,/);
+  await label("Quiz title").fill("Changed");
+  page.on("dialog", (d) => d.accept());
+  await label("Import quiz").setInputFiles({
+    name: "quiz.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(first)),
+  });
+  assert.deepEqual(await save(), first);
+  await click("Copy quiz");
+  const copy = await label("Quiz JSON").inputValue();
+  assert.deepEqual(JSON.parse(copy), first);
+  await click("Paste quiz");
+  await label("Paste questions").fill(
+    JSON.stringify({ ...first, title: "Pasted" }),
+  );
+  await click("Insert questions");
+  assert.deepEqual(await save(), { ...first, title: "Pasted" });
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+  console.log(
+    "Passed browser edit, generate (stub), photos via upload, paste and drop, export and re-import",
+  );
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,150 @@
+# Quiz Night guide
+
+[Back to Quiz Night](../README.md)
+
+[Run from source](#run-from-source) · [Use the ZIP](#use-the-zip) · [Host a game](#host-a-game) · [Create a quiz](#create-a-quiz) · [Troubleshooting](#troubleshooting)
+
+## Run from source
+
+Install [Node.js](https://nodejs.org/) **24 or newer**. If you downloaded the source ZIP from GitHub, extract it and open a terminal in the folder containing `package.json`. Run the following commands from the repository root.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open the host URL printed in the terminal, usually [http://127.0.0.1:3000](http://127.0.0.1:3000). Keep the terminal open and the laptop awake. After editing the source, rebuild and restart.
+
+**Try it solo** by opening **Library → Wild things → Practice**. For a group, [host a game](#host-a-game).
+
+## Use the ZIP
+
+If you have the packaged **Quiz Night.zip** with an `app/server.mjs` file, install Node.js 24 or newer on the host and extract the entire archive. The packaged app includes the compiled client and server. You can skip the npm commands.
+
+| Host | Start from the extracted Quiz Night folder |
+| --- | --- |
+| macOS | Double-click **Start Quiz Night.command** |
+| Windows | Double-click **Start Quiz Night.cmd** |
+| Bash | Run `bash "Start Quiz Night.command"` |
+| Manual | Run `node app/server.mjs` and open the printed URL |
+
+The launchers open the host page in your default browser. See [START HERE.txt](../START%20HERE.txt) for the quick-start guide.
+
+To make a ZIP for someone else, run `npm run package` from the repository after installing dependencies. This uses the system `zip` utility and writes `release/Quiz Night.zip`. The archive includes the starter quizzes, phone rehearsal and third-party notices. Your saved quizzes and reports stay on your computer. Export custom quizzes separately.
+
+## Host a game
+
+1. Connect the host computer and phones to the same trusted Wi-Fi or hotspot. Mirror the host screen to a TV if you like.
+2. Open **Connect** and scan the test QR code on one phone. Check for **Connected to Quiz Night**.
+3. In **Library**, pick a quiz and select **Start game**. Players scan the new lobby QR code and choose a nickname. They can also type the displayed network address and enter the six-digit PIN.
+4. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
+5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
+6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
+
+One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. Saved quizzes, assignments and reports survive a restart.
+
+### What players see
+
+A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
+
+The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
+
+- **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. Multiple select requires the exact set and ordering requires the exact sequence. Streaks and speed badges add no bonus points.
+- **Open questions** include polls, anonymous polls, ratings and word clouds. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
+
+### Starter library
+
+Seven quizzes include 110 questions. Each gives players 20 seconds to answer.
+
+| Quiz | Questions | Topics |
+| --- | ---: | --- |
+| Around the world | 15 | Capitals, landmarks and geography |
+| Wild things | 15 | Animals, habitats and surprising abilities |
+| The tasting menu | 15 | Ingredients, cooking and food traditions |
+| Out of this world | 15 | Planets, astronomy and space exploration |
+| Music makers | 15 | Instruments, artists, composers and theory |
+| Nordic neighbours | 15 | Nordic cities, traditions and languages |
+| The big mix | 20 | Science, art, sports, literature and maths |
+
+## Create a quiz
+
+Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
+
+**Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and converts them to still JPEGs with a maximum edge of 1,200 pixels.
+
+**Paste quiz** accepts exported JSON or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
+
+```text
+Which planet is closest to the Sun?
+* Mercury
+Mars
+Venus
+
+Which numbers are even?
+* 2
+3
+* 4
+```
+
+**Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
+
+**Local AI** optionally generates five draft questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one. Check the answers before inserting questions.
+
+### Other ways to play
+
+- **Practice** gives immediate feedback. **Flashcards** reveal answers on demand.
+- **Assign** shares a self-paced copy by QR code. Each submission creates a report. Practice and assignments award 1,000 points per correct answer. Anonymous polls are live only. Use **Connect** to reshare or close an assignment.
+- **Connect → Pair device** gives a co-host full administrative access. Share the invitation privately, off the TV. It works once within two minutes. If two editors change the same quiz, copy your draft before refreshing. Changes are not merged automatically.
+
+## Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| A phone cannot connect | Use the address shown under **Connect**. The loopback address `127.0.0.1` only works on the host. Check Wi-Fi, select the correct network interface and choose **Refresh addresses** if the network changed. |
+| The QR code opens but the page times out | Some guest networks and hotspots block connections between devices. Try another trusted network. Check that the host firewall allows Node on that private network. |
+| A player disconnects | Reload the same link in the same browser with site storage enabled. The host can choose **Resume game** while the server is running. |
+| The host opens an old version | Finish the current game, stop its server, launch the updated copy and have players reopen the new join link. |
+| Port 3000 is busy | Read the actual URL in the terminal. To choose a specific port in Bash, run `PORT=3030 npm start` from a built source copy. |
+
+For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Choose a group size from 1 to 100, import **Phone test/Phone check.json** and follow the 15-round worksheet. Try it on the actual Wi-Fi and phones before a large event.
+
+## Network and saved data
+
+Use a trusted private network. The server listens on all IPv4 interfaces over plain HTTP. Keep host access and pairing codes private. Anyone with an assignment link can submit under a chosen name. Avoid exposing the server to the public internet.
+
+The terminal prints the data directory. To back up quizzes, photos and reports, stop the server and copy the whole directory. Deleting a quiz leaves shared photos, past reports and existing assignment snapshots in storage.
+
+| System | Default data directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/Quiz Night/` |
+| Windows | `%LOCALAPPDATA%\Quiz Night` |
+| Linux | `$XDG_DATA_HOME/Quiz Night` or `~/.local/share/Quiz Night/` |
+
+Set `QUIZ_DIR` to use a separate data directory.
+
+## Development and testing
+
+The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Chrome for browser tests. The release checks below use Bash, `zip`, `unzip` and a connected network interface.
+
+| Command | What it checks |
+| --- | --- |
+| `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
+| `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
+| `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
+| `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 15 rounds, saved scores and restart with 20 players by default. |
+
+Run a release rehearsal with eight mobile-sized Chrome sessions and a large question photo uploaded in the editor.
+
+```sh
+npm run package
+PLAYERS=8 LARGE_PHOTOS=editor npm run verify:release
+```
+
+Set `PLAYERS` from 1 to 100. At 100 players the rehearsal uses 20 browser sessions and 80 independent Socket.IO clients. Simulations cannot check physical cameras, hotspot limits or the venue's network.
+
+For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit PLAYERS=8 npm run verify:release`. The host stays in Chrome. Set `QUIZ_EVIDENCE` to save screenshots. Use `HOST_FIRST=1` to stop the server before closing players, `BLOCK_WS=0` to disable the forced polling fallback, or `LARGE_PHOTOS=1` for a larger import. With Playwright's FFmpeg component available, set `QUIZ_VIDEO` when running the party test to save silent recordings of the TV and phone.
+
+## License
+
+Quiz Night is open source under the [MIT License](../LICENSE). The release ZIP includes the project license and a separate `Third party notices.txt` for bundled dependencies.

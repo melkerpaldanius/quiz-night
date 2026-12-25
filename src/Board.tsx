@@ -1,0 +1,250 @@
+import React, { useState, useRef, useLayoutEffect } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Trophy,
+  ArrowUp,
+  ArrowDown,
+  Minus,
+} from "lucide-react";
+import type { Rank } from "./types.ts";
+import { place } from "./scoring.ts";
+
+function RankName({ name, phone }: { name: string; phone: boolean }) {
+  const chars = Array.from(name);
+  if (phone || chars.length <= 3) return <span title={name}>{name}</span>;
+  // Protect the last letter even on short names, and the full suffix on longer ones.
+  const keep = chars.length > 12 ? 3 : 1;
+  return (
+    <span title={name}>
+      <span style={{ maxWidth: `calc(100% - ${keep * 1.1}em)` }}>
+        {chars.slice(0, -keep).join("")}
+      </span>
+      {chars.slice(-keep).join("")}
+    </span>
+  );
+}
+
+function Movement({ change }: { change?: number }) {
+  if (change === undefined) return null;
+  const count = Math.abs(change);
+  const direction = change > 0 ? "Up" : change < 0 ? "Down" : "Still";
+  const label =
+    change === 0
+      ? "No change"
+      : direction + " " + count + (count === 1 ? " place" : " places");
+  const Icon = change > 0 ? ArrowUp : change < 0 ? ArrowDown : Minus;
+  return (
+    <i
+      className="rank-change"
+      data-direction={direction}
+      data-count={count || ""}
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      <Icon aria-hidden size="1em" strokeWidth={3} />
+    </i>
+  );
+}
+
+function Confetti() {
+  return (
+    <div className="board-confetti" aria-hidden>
+      {Array.from({ length: 26 }, (_, i) => (
+        <i
+          key={i}
+          style={
+            {
+              left: ((i * 37) % 100) + "%",
+              animationDelay: 0.68 + (i % 7) * 0.075 + "s",
+              "--drift": ((i * 17) % 24) - 12 + "vw",
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+function useRankMotion(previousOrder: string[] | undefined, offset: number) {
+  const list = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    const board = list.current;
+    if (
+      !board ||
+      !previousOrder ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    // Measure both columns before moving any rows. Tied players have distinct slots.
+    const rows = Array.from(board.querySelectorAll("li"));
+    const slots = rows.map((row) => row.getBoundingClientRect());
+    const origins = rows.map((row) =>
+      previousOrder.indexOf(row.dataset.player!),
+    );
+    // Single-column phone rows can wrap. Stack their actual heights in the old order.
+    const starts = slots.map((slot) => slot.top);
+    if (slots.length > 1 && slots[0].left === slots[slots.length - 1].left) {
+      for (let i = 1; i < slots.length; i++) {
+        const previous = origins.indexOf(offset + i - 1);
+        starts[i] =
+          starts[i - 1] + (slots[previous]?.height ?? slots[i - 1].height);
+      }
+    }
+    const animations: Animation[] = [];
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      animations.forEach((animation) => animation.play());
+    });
+    rows.forEach((row, i) => {
+      const from = origins[i] - offset;
+      const start = slots[from],
+        end = slots[i];
+      const x = start ? start.left - end.left : 0;
+      const y = start
+        ? starts[from] - end.top
+        : origins[i] < 0
+          ? 0
+          : Math.sign(from - i) * end.height;
+      const change = Number(row.dataset.movement);
+      if (start && !x && !y && !change) return;
+      const highlight = change
+        ? {
+            backgroundColor: change > 0 ? "var(--mint)" : "var(--coral)",
+            color: "var(--ink)",
+          }
+        : {};
+      const animation = row.animate(
+        [
+          {
+            transform: "translate(" + x + "px," + y + "px)",
+            opacity: start ? 1 : 0,
+          },
+          {
+            offset: 0.57,
+            ...highlight,
+            transform:
+              "translate(" + x * 0.32 + "px," + y * 0.32 + "px) scale(.96)",
+          },
+          { transform: "translate(0,0)" },
+        ],
+        {
+          duration: 1100,
+          delay: 250,
+          easing: "cubic-bezier(.3,0,.2,1)",
+          fill: "backwards",
+        },
+      );
+      animation.pause();
+      animations.push(animation);
+    });
+    observer.observe(board);
+    return () => {
+      observer.disconnect();
+      animations.forEach((a) => a.cancel());
+    };
+  }, [previousOrder, offset]);
+  return list;
+}
+
+export function Board({
+  ranks,
+  finished,
+  previousOrder,
+  me,
+}: {
+  ranks: Rank[];
+  finished: boolean;
+  previousOrder?: string[];
+  me?: Rank;
+}) {
+  const pageSize = me ? 10 : 20;
+  const [page, setPage] = useState(() => {
+    const index = me ? ranks.findIndex((r) => r.name === me.name) : 0;
+    return Math.floor(Math.max(0, index) / pageSize);
+  });
+  const offset = Math.max(finished ? 3 : 0, page * pageSize);
+  const visible = ranks.slice(offset, (page + 1) * pageSize);
+  const list = useRankMotion(previousOrder, offset);
+  const dense = !me && ranks.length > 10;
+  return (
+    <div className={"live-board" + (dense ? " dense" : "")}>
+      {finished && (
+        <>
+          <Confetti />
+          <div className="live-podium">
+            {ranks.slice(0, 3).map(({ name, score, movement }) => {
+              const position = place(ranks, score);
+              return (
+                <div key={name} data-place={position}>
+                  {position === 1 && <Trophy />}
+                  <strong title={name}>{name}</strong>
+                  <span className="podium-score">
+                    {score.toLocaleString()}
+                    <Movement change={movement} />
+                  </span>
+                  <b>{position}</b>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {ranks.length > pageSize && (
+        <nav className="standings-pages" aria-label="Standings">
+          <button
+            className="secondary"
+            aria-label="Previous standings"
+            disabled={!page}
+            onClick={() => setPage(page - 1)}
+          >
+            <ArrowLeft size={18} />
+          </button>
+          <span>
+            {offset + 1}–{offset + visible.length} of {ranks.length}
+          </span>
+          <button
+            className="secondary"
+            aria-label="Next standings"
+            disabled={offset + visible.length >= ranks.length}
+            onClick={() => setPage(page + 1)}
+          >
+            <ArrowRight size={18} />
+          </button>
+        </nav>
+      )}
+      {!!visible.length && (
+        <ol
+          ref={list}
+          className={visible.length > 10 ? "columns" : undefined}
+          style={
+            { "--rows": Math.ceil(visible.length / 2) } as React.CSSProperties
+          }
+        >
+          {visible.map(({ name, score, movement }) => (
+            <li
+              key={name}
+              data-player={name}
+              data-movement={movement}
+              value={place(ranks, score)}
+              className={name === me?.name ? "mine" : undefined}
+            >
+              {finished && score === ranks[0].score && (
+                <Trophy
+                  className="co-winner"
+                  size="1em"
+                  aria-label="Joint winner"
+                />
+              )}
+              <RankName name={name} phone={!!me} />
+              <Movement change={movement} />
+              <strong>{score.toLocaleString()}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}

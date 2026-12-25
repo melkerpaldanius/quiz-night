@@ -1,0 +1,161 @@
+import { isScored, valid, normalizeNumberKey } from "./scoring.ts";
+import * as z from "zod";
+import { kinds, type Question, type Quiz, type Kind } from "./types.ts";
+
+export function hasChoiceKey(type: Kind) {
+  return ["single", "multi", "picture", "boolean"].includes(type);
+}
+
+export function blank(type: Kind = "single"): Question {
+  const values =
+    type === "boolean"
+      ? ["True", "False"]
+      : ["text", "number", "rating", "cloud"].includes(type)
+        ? []
+        : ["", ""];
+  return {
+    type,
+    prompt: "",
+    options: values.map((text) => ({ text })),
+    seconds: 20,
+    correct:
+      type === "text" || type === "number"
+        ? ""
+        : type === "order"
+          ? [0, 1]
+          : hasChoiceKey(type)
+            ? [0]
+            : [],
+  };
+}
+
+export function parsePaste(source: string): Question[] {
+  return source
+    .trim()
+    .split(/\r?\n\s*\r?\n/)
+    .map((group, i) => {
+      const [prompt, ...lines] = group.split(/\r?\n/).map((s) => s.trim());
+      const correct: number[] = [];
+      const options = lines.map((line, j) => {
+        if (line.startsWith("*")) correct.push(j);
+        return { text: line.replace(/^\*\s*/, "") };
+      });
+      if (prompt.length > 300 || options.some((o) => o.text.length > 120))
+        throw Error(
+          "Question " +
+            (i + 1) +
+            " is too long. Use up to 300 characters for the question and 120 per answer.",
+        );
+      if (
+        !prompt ||
+        options.length < 2 ||
+        options.length > 4 ||
+        !correct.length ||
+        options.some((o) => !o.text)
+      )
+        throw Error(
+          "Question " +
+            (i + 1) +
+            " needs a prompt, 2–4 choices and * before each correct answer.",
+        );
+      return {
+        ...blank(correct.length > 1 ? "multi" : "single"),
+        prompt,
+        options,
+        correct,
+      };
+    });
+}
+
+const image = z
+  .string()
+  .max(2000000)
+  .regex(/^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/)
+  .refine((value) => {
+    const [prefix, data] = value.split(",");
+    if (!data || data.length % 4) return false;
+    if (prefix === "data:image/jpeg;base64") return data.startsWith("/9j/");
+    if (prefix === "data:image/png;base64")
+      return data.startsWith("iVBORw0KGgo");
+    if (prefix === "data:image/webp;base64") return data.startsWith("UklGR");
+    return data.startsWith("R0lGOD");
+  }, "Unsupported photo data")
+  .optional();
+const schema = z.object({
+  id: z.string().max(100),
+  title: z.string().trim().min(1).max(100),
+  theme: z.string().regex(/^#[0-9a-f]{6}$/i),
+  music: z.boolean(),
+  questions: z
+    .array(
+      z.object({
+        type: z.enum(kinds),
+        prompt: z.string().trim().min(1).max(300),
+        image,
+        options: z
+          .array(z.object({ text: z.string().trim().max(120), image }))
+          .max(4),
+        correct: z.union([
+          z.array(z.number().int().min(0).max(3)).max(4),
+          z.string().trim().min(1).max(180),
+        ]),
+        seconds: z.number().int().min(5).max(300),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+
+export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const path = issue.path
+      .map((part) => (typeof part === "number" ? part + 1 : part))
+      .join(" ");
+    throw Error(path + " · " + issue.message);
+  }
+  const quiz = result.data;
+  if (new TextEncoder().encode(JSON.stringify(quiz)).length > 8_000_000)
+    throw Error("Quiz too large. Use fewer photos (8 MB per quiz).");
+  quiz.questions.forEach((q, i) => {
+    if (fromFile && q.type === "number" && typeof q.correct === "string")
+      q.correct = normalizeNumberKey(q.correct);
+    const { type, options, correct } = q;
+    function fail(msg: string): never {
+      throw Error("Question " + (i + 1) + " · " + msg);
+    }
+    const n = options.length;
+    if (blank(type).options.length) {
+      if (n < 2 || options.some((o) => !o.text && !o.image))
+        fail("Enter 2–4 answers. Each needs text or a photo.");
+      if (
+        type === "boolean" &&
+        (n !== 2 || options[0].text !== "True" || options[1].text !== "False")
+      )
+        fail("Use True and False.");
+      if (type === "picture" && options.some((o) => !o.image))
+        fail("Add a photo to each answer.");
+    } else if (n) fail("Unexpected choices.");
+    if (isScored(q) ? !valid(q, correct) : correct.length !== 0)
+      fail(
+        type === "number"
+          ? "Enter a decimal number, for example 1.25."
+          : "Check the correct answers.",
+      );
+  });
+  return quiz;
+}
+
+export function exportQuiz(q: Quiz) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(validate(q), null, 2)], {
+      type: "application/json",
+    }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = q.title + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
