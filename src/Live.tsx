@@ -1081,7 +1081,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
     <>
       {asking && (
         <div className="row live-progress">
-          <Clock state={s} onExpired={setExpired} />
+          {!s.untimed && <Clock state={s} onExpired={setExpired} />}
           {s.count} / {s.ranks.length} answered
         </div>
       )}

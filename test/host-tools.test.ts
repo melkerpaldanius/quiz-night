@@ -125,23 +125,27 @@ test("a host starts a mixed game, and the choice is off for the next quiz", asyn
   const pick = (title: string) =>
     page.locator(".pack").filter({ hasText: title }).click();
   const mix = page.getByLabel("Mix the questions and answers");
-  await pick("Draft");
-  assert.equal(await mix.isChecked(), false);
-  await mix.check();
-  await pick("Other");
-  assert.equal(await mix.isChecked(), false);
+  const untimed = page.getByLabel("No time limit");
+  for (const choice of [mix, untimed]) {
+    await pick("Draft");
+    assert.equal(await choice.isChecked(), false);
+    await choice.check();
+    await pick("Other");
+    assert.equal(await choice.isChecked(), false);
+  }
   page.on("dialog", (dialog) => dialog.accept());
   for (const mixed of [true, false]) {
     await pick("Draft");
     await mix.setChecked(mixed);
+    await untimed.setChecked(!mixed);
     await click(page, "Start game");
     await page.getByText("0 joined").waitFor();
     await click(page, "End game");
     await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   }
   assert.deepEqual(started, [
-    { id: "a", mix: true },
-    { id: "a", mix: false },
+    { id: "a", mix: true, untimed: false },
+    { id: "a", mix: false, untimed: true },
   ]);
 });
 
@@ -198,6 +202,38 @@ test("a golden question with a photo is announced, then asked with its pictures"
   await alone.getByText("Worth twice as much").waitFor();
   await alone.locator(".vote-tile").first().click();
   await alone.getByText("+2000 pts").waitFor();
+});
+
+test("a game without a time limit shows no clock and ends each question by itself", async (t) => {
+  const quick = question({ seconds: 5 });
+  const quiz = draft({ questions: [quick, quick] });
+  const { open, player } = await evening(t, browser, quiz);
+  const page = await open("/", 1280);
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await page.getByLabel("No time limit").check();
+  await click(page, "Start game");
+  await page.getByText("No time limit. Same points for everyone.").waitFor();
+  const ticket = await page.locator(".live-ticket strong").innerText();
+  const pin = ticket.replace(/\D/g, "");
+  const ari = await player(pin, "Ari");
+  const bo = await player(pin, "Bo");
+  await page.getByText("2 joined").waitFor();
+  await click(page, "Start quiz");
+  for (const screen of [page, ari]) {
+    await screen.getByText("0 / 2 answered").waitFor();
+    assert.equal(await screen.locator(".live-clock").count(), 0);
+  }
+  await ari.locator("button.vote-tile").nth(0).click();
+  await page.getByText("1 / 2 answered").waitFor();
+  await bo.locator("button.vote-tile").nth(1).click();
+  // Nobody is left to wait for, so no host has to reveal the answers.
+  await ari.getByText("Correct · +1000 points").waitFor();
+  await bo.getByText("Wrong · 0 points").waitFor();
+  await click(page, "Next question");
+  await ari.locator("button.vote-tile").nth(0).click();
+  await click(page, "Reveal answers");
+  await click(page, "Show podium");
+  await ari.getByText("2,000 pts").waitFor();
 });
 
 test("secret standings show each round's points but no total or place until the podium", async (t) => {
