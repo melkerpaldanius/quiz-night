@@ -170,11 +170,11 @@ fn step(g: &mut Source) -> Step {
             dev,
             player: g.int(0..=4),
         },
-        84..=89 => Step::Ready {
+        84..=87 => Step::Ready {
             dev: g.int(0..=6),
             stale: g.bool_with(0.1),
         },
-        90..=91 => Step::Drop(g.int(0..=6)),
+        88..=91 => Step::Drop(g.int(0..=6)),
         92 => Step::Resume(g.draw(&host())),
         93..=94 => Step::Start(g.draw(&host()), g.int(0..=1), g.bool()),
         95 => Step::End(g.draw(&host())),

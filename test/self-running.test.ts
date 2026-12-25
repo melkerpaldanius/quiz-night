@@ -482,3 +482,15 @@ test("someone who joins just before the early end still gets the time that is le
   game.wait(1);
   assert.deepEqual(game.at(), ["locked", 0]);
 });
+
+test("with a clock a lost phone keeps its chance until a long time is up", (t) => {
+  const game = evening(t, [{ ...item(), seconds: 300 }]);
+  const [ari, bo] = game.phones;
+  game.next();
+  bo.drop();
+  ari.send("vote", { index: 0, answer: [0] });
+  game.wait(299_999);
+  assert.deepEqual(game.at(), ["question", 0]);
+  game.wait(1);
+  assert.deepEqual(game.at(), ["locked", 0]);
+});

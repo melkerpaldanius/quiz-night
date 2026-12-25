@@ -135,6 +135,19 @@ test("a lost phone gets a minute to come back, and then the question ends", (t) 
   assert.deepEqual(game.at(), ["locked", 1]);
 });
 
+test("the question ends after a minute when the last one to answer is lost", (t) => {
+  const game = evening(t, [item()]);
+  const [ari, bo] = game.phones;
+  game.next();
+  game.vote(ari);
+  game.wait(day);
+  bo.drop();
+  game.wait(59_999);
+  assert.deepEqual(game.at(), ["question", 0]);
+  game.wait(1);
+  assert.deepEqual(game.at(), ["locked", 0]);
+});
+
 test("nobody waits longer for a phone that has been gone for a while", (t) => {
   const game = evening(t, [item()], ["Ari", "Bo", "Cleo"]);
   const [ari, bo, cleo] = game.phones;
@@ -219,17 +232,22 @@ test("a phone that takes over another player's place leaves its own", (t) => {
 });
 
 test("a question that nobody has answered never ends by itself", (t) => {
-  const game = evening(t, [item()]);
+  const game = evening(t, [item(), item()]);
+  game.next();
+  // The answers to the question before do not count.
+  game.phones.forEach((phone) => game.vote(phone));
+  game.wait(1_000);
+  game.reveal();
   game.next();
   game.phones.forEach((phone) => phone.drop());
   game.wait(day);
-  assert.deepEqual(game.at(), ["question", 0]);
+  assert.deepEqual(game.at(), ["question", 1]);
   const ari = game.back(0);
   game.wait(day);
-  assert.deepEqual(game.at(), ["question", 0]);
+  assert.deepEqual(game.at(), ["question", 1]);
   game.vote(ari);
   game.wait(1_000);
-  assert.deepEqual(game.at(), ["locked", 0]);
+  assert.deepEqual(game.at(), ["locked", 1]);
 });
 
 test("a late player gets to answer, even when everyone else just has", (t) => {
