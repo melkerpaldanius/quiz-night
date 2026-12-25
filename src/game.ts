@@ -810,10 +810,17 @@ function hostControls(room: Room, socket: Socket) {
       ? finish(room, g)
       : { error: "Wait for the results." },
   );
-  control("end", () => {
-    close(room);
-    return {};
-  });
+  control(
+    "end",
+    (g, { index, phase, confirmed }) => {
+      // The game may move on by itself while a host reads "Close the game?".
+      if (confirmed !== true && !(g.index === index && g.phase === phase))
+        return { error: "The game has already moved on." };
+      close(room);
+      return {};
+    },
+    true,
+  );
 }
 
 function connect(room: Room, socket: Socket) {

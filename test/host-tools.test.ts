@@ -412,14 +412,16 @@ test("a host approves a typed answer on the results, and takes it back", async (
   await page.getByText("1 correct · 2 wrong · 0 skipped").waitFor();
   assert.equal(await chip.getAttribute("aria-pressed"), "false");
   // Once with the keyboard, without losing the place on the page.
+  await page.locator(".live-cloud button:not([aria-disabled])").waitFor();
   await chip.focus();
   await page.keyboard.press("Enter");
   await ari.getByText("Correct · +1000 points").waitFor();
   await page.getByText("3 correct · 0 wrong · 0 skipped").waitFor();
-  await page.locator(".live-cloud [aria-pressed=true]:enabled").waitFor();
+  await page
+    .locator(".live-cloud [aria-pressed=true]:not([aria-disabled])")
+    .waitFor();
   await page.keyboard.press("Enter");
   await ari.getByText("Wrong · 0 points").waitFor();
-  await page.locator(".live-cloud [aria-pressed=false]:enabled").waitFor();
   await chip.click();
   await ari.getByText("Correct · +1000 points").waitFor();
   // The right answer has no button, and a phone has none at all.
@@ -429,7 +431,6 @@ test("a host approves a typed answer on the results, and takes it back", async (
     assert.equal(await phone.locator(".live-cloud button").count(), 0);
     assert.equal(await phone.getByText(/count it as right/).count(), 0);
   }
-  await page.locator(".live-cloud button:enabled").waitFor();
   await click(page, "Show podium");
   await ari.getByText("1,000 pts").waitFor();
   const { reports } = await api("library");
@@ -441,4 +442,69 @@ test("a host approves a typed answer on the results, and takes it back", async (
   await click(reading, "Reports");
   await reading.getByText(/3 votes · 3 correct · 0 wrong/).click();
   await reading.getByText(/Ari · Bethoven · 1000 pts/).waitFor();
+});
+
+test("a host gets through a whole game with the Enter key", async (t) => {
+  const quiz = draft({ questions: [question(), question()] });
+  const { host, player } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Ari");
+  await page.getByText("1 joined").waitFor();
+  const focused = page.locator("button:focus:not([aria-disabled])");
+  await page.getByRole("button", { name: "Start quiz" }).focus();
+  for (const [press, then] of [
+    ["Start quiz", "0 / 1 answered"],
+    ["Reveal answers", "1 skipped"],
+    ["Next question", "2 / 2"],
+    ["Reveal answers", "1 skipped"],
+    ["Show podium", "Final scores"],
+    ["Finish", "My quizzes"],
+  ]) {
+    await focused.filter({ hasText: press }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByText(then).first().waitFor();
+  }
+  await phone.getByText("The host closed this game.").waitFor();
+});
+
+test("pausing and the lobby's choices keep the keyboard's place", async (t) => {
+  const { host, player } = await evening(t, browser, draft());
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Ari");
+  await page.getByText("1 joined").waitFor();
+  const door = page.getByLabel("New players can join");
+  await door.focus();
+  for (const closed of [true, false]) {
+    await page.keyboard.press("Space");
+    await page
+      .locator(`.door input${closed ? ":not(:checked)" : ":checked"}`)
+      .waitFor();
+    assert.equal(
+      await door.evaluate((e) => e === document.activeElement),
+      true,
+    );
+  }
+  await page.getByLabel("Next question").selectOption("60");
+  await click(page, "Start quiz");
+  await phone.locator("button.vote-tile").first().click();
+  const focused = page.locator("button:focus:not([aria-disabled])");
+  await page.getByRole("button", { name: "Pause" }).focus();
+  for (const name of ["Pause", "Continue", "Pause"]) {
+    await focused.filter({ hasText: name }).waitFor();
+    await page.keyboard.press("Enter");
+  }
+  await page.getByText("Paused").waitFor();
+});
+
+test("a start that fails keeps what the host had chosen", async (t) => {
+  const { host, open } = await evening(t, browser, draft());
+  const page = await open("/", 1280);
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  const choices = ["Mix the questions and answers", "No time limit"];
+  for (const name of choices) await page.getByLabel(name).check();
+  await host("Draft");
+  await click(page, "Start game");
+  await page.getByText("A game is already running.").waitFor();
+  for (const name of choices)
+    assert.equal(await page.getByLabel(name).isChecked(), true, name);
 });

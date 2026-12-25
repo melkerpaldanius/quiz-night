@@ -47,8 +47,7 @@ export function roomVerdict(answered: number, right: number, players: number) {
 }
 
 const inPoints = (n: number) => n.toLocaleString("en-US") + " points";
-export const popularReward = inPoints(popularPoints);
-const reward = (q: Question) => inPoints(popularPoints * worth(q));
+export const reward = (q: Question) => inPoints(popularPoints * worth(q));
 
 // What is special about how a question gives points. Told before anyone votes.
 export function voteRule(q: Question) {

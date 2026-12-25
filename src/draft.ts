@@ -36,6 +36,27 @@ export function changeQuestionType(q: Question, next: Kind): Question {
   return golden && awardsPoints(changed) ? { ...changed, golden } : changed;
 }
 
+const hasChoices = ({ type, options }: Question) =>
+  type !== "boolean" && options.some((o) => o.text || o.image);
+
+// Someone who goes through the types one by one, as with the arrow keys, passes
+// some that cannot hold the choices. Take them back from an earlier version of
+// the question, newest first. Other settings belong to their own type only.
+export function changeTypeAgain(
+  q: Question,
+  next: Kind,
+  earlier: Question[],
+): Question {
+  const changed = changeQuestionType(q, next);
+  if (next === "boolean" || !changed.options.length || hasChoices(changed))
+    return changed;
+  const old = earlier.find(hasChoices);
+  if (!old) return changed;
+  const { options, correct } =
+    old.type === next ? old : changeQuestionType(old, next);
+  return { ...changed, options, correct };
+}
+
 export function copyQuestion(questions: Question[], index: number) {
   const list = [...questions];
   list.splice(index + 1, 0, structuredClone(questions[index]));
