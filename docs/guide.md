@@ -142,6 +142,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | `npm run test:unit` | Draft editing, validation, imports, scoring, answer formatting and standings CSV export. Requires no browser, database or listening port. |
 | `npm run test:integration` | Builds the app and checks game sessions, HTTP and Socket.IO behavior, and saved data using temporary local servers. |
 | `npm run test:mutation` | Runs StrykerJS on the answer, draft, quiz and scoring modules using the unit suite. Writes HTML and JSON to `reports/mutation/`. |
+| `npm run test:properties` | Searches for failing inputs with [Ephyra](https://github.com/datadog-labs/ephyra). Compares thousands of generated quiz evenings, drafts, imports and saves with a reference model. Needs Rust 1.88 or newer. See [test/ephyra](../test/ephyra/README.md). |
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
@@ -152,6 +153,8 @@ For a quick check, run `npm run test:unit` after installing dependencies. Put ne
 ```sh
 node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts
 ```
+
+The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.
 
 On a runner without a usable local network address, set `QUIZ_TEST_LOOPBACK=1` for `npm test` or `npm run verify:release`. Pairing and simulated phones use localhost, and the worksheet loads from the packaged HTML in memory. The default release rehearsal still opens the file directly and uses the advertised network address. Run `node test/lan.mjs` separately on the intended network to check the advertised address.
 
@@ -170,7 +173,8 @@ For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit 
 
 - **Quiz checks** runs the unit suite on branch pushes and pull requests. Pull requests and pushes to `main` also run the build and integration tests.
 - **Weekly mutation tests** runs on Mondays at 05:17 UTC from the default branch, or manually from Actions. Download the `mutation-report` artifact within 30 days and open the HTML report. The 85% target is advisory. Prioritize survivors that could change an answer, score or saved quiz.
-- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows and macOS jobs extract the same ZIP, run their native launchers without opening a browser and check the server and web assets. The Linux job runs the full suite and plays 15 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. Publishing a release remains a separate step.
+- **Weekly property tests** runs on Mondays at 05:47 UTC from the default branch, or manually from Actions with a chosen seed and time budget. Each run searches with a new seed. A failed run prints the smallest failing input and a line that reproduces it, and uploads both as the `property-failures` artifact for 30 days.
+- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows and macOS jobs extract the same ZIP, run their native launchers without opening a browser and check the server and web assets. The Linux job runs the full suite and plays 15 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. If **launch (macos-latest)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free Mac and no test ran. Choose **Re-run failed jobs**. Publishing a release remains a separate step.
 
 ## License
 
