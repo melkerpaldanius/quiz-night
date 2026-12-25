@@ -35,7 +35,7 @@ jobs:
           key: ephyra-${{ runner.os }}-${{ hashFiles('test/ephyra/Cargo.lock') }}
       - run: npm ci
       # The generators and shrinkers first: a broken one finds nothing.
-      - run: command -v ephyra || cargo install ephyra-cli --version 0.0.1 --locked
+      - run: command -v ephyra || cargo install ephyra-cli --version 0.0.2 --locked
       - run: ephyra check --no-instrument --tests 5000
         working-directory: test/ephyra
       - run: |
