@@ -27,6 +27,7 @@ Free and open source, for macOS, Windows and Linux.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
+- **Nothing but the quiz.** Go full screen with one button, from the lobby to the podium.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
 
 ### Memes, starring your friends
@@ -67,6 +68,7 @@ Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - **Home before midnight.** End early after any question, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
+- **No idea for a nickname?** Tap for a suggestion, such as Sleepy Badger.
 - **You decide who plays.** Remove a name from the lobby, or close the door when everyone is in.
 - **Two hosts.** Pair a second device as co-host with a private code that works once.
 - **Something to look back on.** Reports show every round, answer and response time. Download the standings or every answer as a CSV file.

@@ -13,6 +13,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Choose the same points for everyone, instead of more for faster answers.
 - Paste questions straight from a spreadsheet.
 - Download every answer of a game or assignment as a CSV file.
+- Suggest a fun nickname when someone joins.
+- Show the quiz in full screen.
 - End the evening after any question with a podium and a saved report.
 - Remove a player from the lobby.
 - Stop new players from joining, before or during a game.
