@@ -23,9 +23,9 @@
   "ignorePatterns": [
     "dist",
     "release",
-    "docs",
     "reports",
-    "test/ephyra",
+    "test/ephyra/target",
+    "test/ephyra/.ephyra",
     "*.sqlite*"
   ],
   "concurrency": 2,

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { answerText } from "../src/answers.ts";
-import { mixAnswers, mixOrdering, mixQuiz } from "../src/mix.ts";
+import { mixAnswers, mixOrdering, mixOrderings, mixQuiz } from "../src/mix.ts";
 import { points } from "../src/scoring.ts";
 import { kinds, type Kind, type Question } from "../src/types.ts";
 import { item } from "./question.ts";
@@ -122,4 +122,25 @@ test("a mixed quiz holds the same questions, each with its photo and meme", () =
   }
   assert.ok(orders.size > 30);
   assert.deepEqual(quiz, before, "the saved quiz is never changed");
+});
+
+test("an ordinary game mixes only its ordering questions and keeps the rest", () => {
+  const questions = [item(3), ordering(3), item(0, "text", "Yes")];
+  const quiz = {
+    id: "a",
+    title: "Plain",
+    theme: "#005050",
+    music: true,
+    questions,
+  };
+  const { questions: mixed, ...rest } = mixOrderings(quiz);
+  assert.deepEqual(rest, {
+    id: "a",
+    title: "Plain",
+    theme: "#005050",
+    music: true,
+  });
+  assert.deepEqual([mixed[0], mixed[2]], [questions[0], questions[2]]);
+  assert.notDeepEqual(mixed[1].correct, [0, 1, 2]);
+  assert.deepEqual(texts(mixed[1]).sort(), texts(questions[1]));
 });

@@ -34,10 +34,12 @@ test("quoted cells keep their quotes and lose their line breaks", () => {
     ['"Who said\r\n""To be, or not to be""?"', '"* Ham\nlet"', "Macbeth"],
     ['"Fish" is what?', "*Food", '"A ""band"""'],
   );
-  assert.deepEqual(short(source), [
+  const expected = [
     ["single", 'Who said "To be, or not to be"?', ["Ham let", "Macbeth"], [0]],
     ["single", '"Fish" is what?', ["Food", 'A "band"'], [0]],
-  ]);
+  ];
+  assert.deepEqual(short(source), expected);
+  assert.deepEqual(short(source.replaceAll("\r\n", "\n")), expected);
 });
 
 test("empty rows are skipped and still count, so the number matches the spreadsheet", () => {

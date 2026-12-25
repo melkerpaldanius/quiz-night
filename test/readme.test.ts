@@ -51,12 +51,29 @@ const anchors = (text: string) =>
       .replaceAll(" ", "-"),
   );
 
+const targetsOf = (text: string) =>
+  [...text.matchAll(/\]\(([^)\s]+)\)|src="([^"]+)"/g)]
+    .map(([, link, src]) => link ?? src)
+    .filter((target) => !target.startsWith("http"));
+
+test("the mutation run copies every file that these tests look for", () => {
+  // Stryker runs the unit tests in a copy without the ignored files.
+  const { ignorePatterns } = JSON.parse(read("stryker.config.json"));
+  for (const page of ["README.md", "docs/guide.md"])
+    for (const target of [...targetsOf(read(page)), ""]) {
+      const base = new URL(page, root);
+      const path = new URL(target, base).pathname.slice(root.pathname.length);
+      const ignored = ignorePatterns.find(
+        (pattern: string) => path === pattern || path.startsWith(pattern + "/"),
+      );
+      assert.equal(ignored, undefined, `${page}: ${path}`);
+    }
+});
+
 test("every link and picture in the README and the guide leads somewhere", () => {
   for (const page of ["README.md", "docs/guide.md"]) {
     const text = read(page);
-    const targets = [...text.matchAll(/\]\(([^)\s]+)\)|src="([^"]+)"/g)]
-      .map(([, link, src]) => link ?? src)
-      .filter((target) => !target.startsWith("http"));
+    const targets = targetsOf(text);
     assert.ok(targets.length > 5, page);
     for (const target of targets) {
       const [path, anchor] = target.split("#");
