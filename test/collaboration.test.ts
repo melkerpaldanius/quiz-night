@@ -290,6 +290,26 @@ test("a host adds a meme on a phone, is told what is missing, previews, saves an
   assert.deepEqual(await savedQuiz(host), starters[0]);
 });
 
+test("Add meme keeps its distance from the answers above it on a phone and a laptop", async (t) => {
+  const { host } = await fixture(t);
+  await click(host, "Create quiz");
+  const above = {
+    "Single choice": host.getByRole("button", { name: "Add answer" }),
+    Number: host.getByLabel("Correct answer", { exact: true }),
+  };
+  for (const width of [375, 1280])
+    for (const [type, element] of Object.entries(above)) {
+      await host.setViewportSize({ width, height: 800 });
+      await host.getByLabel("Question type").selectOption(type);
+      const a = (await element.boundingBox())!;
+      const b = (await host
+        .getByRole("button", { name: "Add meme" })
+        .boundingBox())!;
+      const gap = Math.max(b.x - a.x - a.width, b.y - a.y - a.height);
+      assert.ok(gap >= 8, `${type} at ${width} px leaves ${gap} px`);
+    }
+});
+
 test("a private pairing QR works once and limits access to the paired tab", async (t) => {
   const { host, pair, open } = await fixture(t);
   const { cohost, url } = await pair();

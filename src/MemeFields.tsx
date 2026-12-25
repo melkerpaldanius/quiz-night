@@ -22,7 +22,7 @@ export function MemeFields({ state }: Props) {
   if (!meme)
     return (
       <button
-        className="secondary"
+        className="secondary qe-add-meme"
         onClick={() => update({ meme: { text: "", motion: "glide" } })}
       >
         Add meme
