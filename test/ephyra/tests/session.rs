@@ -404,6 +404,7 @@ struct Game {
     paused: bool,
     /// guide.md: "Select No time limit beside Start game".
     untimed: bool,
+    opened_at: u64,
     /// When the latest answer to this question came in.
     answered_at: Option<u64>,
     /// Join keys of players whom the host removed.
@@ -451,7 +452,7 @@ impl Game {
                 continue;
             }
             match p.lost_at {
-                Some(lost) if self.untimed => end = end.max(lost + LOST_MS),
+                Some(lost) if self.untimed => end = end.max(lost.max(self.opened_at) + LOST_MS),
                 _ => return self.deadline,
             }
         }
@@ -479,10 +480,14 @@ impl Game {
     /// guide.md: "The countdown waits while no host screen is open", and "A
     /// meme plays to its end first".
     fn schedule(&mut self, now: u64) {
-        let running = self.auto.filter(|_| !self.paused && self.has_screen());
+        let running = self.auto.filter(|_| self.has_screen());
         let stay = match self.phase {
+            // guide.md: "a phone that is stuck does not stop the evening", and
+            // neither does a pause that comes a step too late.
             Phase::Loading => running.map(|_| LOADING_MS),
-            Phase::Results => running.map(|s| (s * 1000).max(self.item().meme_ms())),
+            Phase::Results => running
+                .filter(|_| !self.paused)
+                .map(|s| (s * 1000).max(self.item().meme_ms())),
             _ => return,
         };
         self.deadline = stay.map_or(0, |ms| now + ms);
@@ -530,6 +535,7 @@ impl Game {
     fn vote_now(&mut self, now: u64) {
         self.phase = Phase::Question;
         self.answered_at = None;
+        self.opened_at = now;
         self.deadline = if self.untimed {
             0
         } else {
@@ -538,9 +544,14 @@ impl Game {
     }
     fn lock(&mut self, now: u64) {
         self.roster = self.players.len();
+        // guide.md: "If it stays away for a whole question, or for a minute of
+        // one, the next ones do not wait for it".
         for (i, player) in self.players.iter_mut().enumerate() {
             let connected = self.seats.values().any(|seat| *seat == Some(i));
-            player.away = player.vote.is_none() && !connected;
+            let long = player
+                .lost_at
+                .is_some_and(|at| at <= self.opened_at || now - at >= LOST_MS);
+            player.away = player.vote.is_none() && !connected && long;
         }
         let mut votes: Vec<(usize, Vote)> = self
             .players
@@ -960,6 +971,7 @@ impl Model {
             auto: None,
             paused: false,
             untimed,
+            opened_at: 0,
             answered_at: None,
             removed: BTreeSet::new(),
             unconfirmed: Some(dev),
@@ -1072,6 +1084,8 @@ impl Model {
                 }
                 self.finish();
             }
+            // guide.md: "At least one player is required."
+            Phase::Lobby if g.players.is_empty() => return false,
             Phase::Results | Phase::Lobby => g.open(now),
         }
         true

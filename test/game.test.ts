@@ -874,7 +874,7 @@ test(
   "ending during either reveal stage cancels pending transitions before another room opens",
   { timeout: 5000 },
   async (t) => {
-    const { host, reports } = await setup(t, quiz, false, undefined, {
+    const { host, a, reports } = await setup(t, quiz, false, undefined, {
       lockedMs: 75,
       spotlightMs: 75,
     });
@@ -887,6 +887,8 @@ test(
       const { pin } = await send(host, "start", { id: quiz.id });
       await new Promise((resolve) => setTimeout(resolve, 180));
       assert.deepEqual(seen.get(host), { pin, index: 0, phase: "lobby" });
+      // The next game needs a player as well.
+      assert.ok((await send(a, "join", { pin, name: "Again" })).token);
     }
     assert.equal(reports.length, 0);
     await send(host, "end");

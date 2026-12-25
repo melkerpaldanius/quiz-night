@@ -77,6 +77,24 @@ test("a faulty row says its number and what is wrong", () => {
   assert.equal(parsePaste(rows(limit)).length, 1);
 });
 
+test("answers below each other in a table are refused, not merged into a wrong question", () => {
+  for (const source of [
+    rows(["Capital of France?", "London"], ["", "* Paris"], ["", "Rome"]),
+    rows(
+      ["Capital of France?", "London"],
+      ["", "* Paris"],
+      ["Capital of Italy?", "Milan"],
+      ["", "* Rome"],
+    ),
+    rows(
+      ["Capital of France?", "Paris", "London"],
+      ["", "* Rome", "Milan"],
+      ["Capital of Spain?", "Madrid", "Seville"],
+    ),
+  ])
+    assert.throws(() => parsePaste(source), /^Error: Row 1 needs/);
+});
+
 test("the text format is unchanged, also with tabs or quotes inside a line", () => {
   for (const source of [
     "Capital of France?\n* Paris\nLondon",
