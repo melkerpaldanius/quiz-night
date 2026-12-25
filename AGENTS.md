@@ -16,7 +16,15 @@ Use test-driven development (TDD) for features and bug fixes. Work in a red, gre
 2. **Green.** Make the smallest change that satisfies the test. Rerun it and confirm that it passes.
 3. **Refactor.** Improve the implementation and tests while keeping them green. Run the relevant regression tests before moving on.
 
-Follow the test pyramid. Cover rules and edge cases with fast, isolated unit tests. Use integration tests for persistence, server behavior and Socket.IO interactions. Reserve browser tests for user workflows, focus, layout and other behavior that depends on a browser. Keep a regression test for each bug fix.
+### Test pyramid
+
+Identify coverage gaps before adding tests. Check which failures could still pass the existing suite, including missing results and partial updates. Automate each scenario at the lowest level that can reproduce the failure. Keep a regression test for each bug fix.
+
+- Use fast, isolated unit tests for input combinations, scoring, tied ranks and group sizes from 1 to 100. Include boundaries such as 8/9 and 20/21.
+- Use integration tests for persistence, server behavior, simultaneous votes and reconnects. Cover a typical room of 16 players and a load case with 100 concurrent voters.
+- Use focused browser tests for interaction, accessibility, layout and recovery. Keep the end-to-end release rehearsal representative with 20 mobile browser sessions and native launcher checks on Windows and macOS. Avoid repeating each unit case in a full game.
+
+When closing a gap, verify that the test detects the missing or incorrect behavior, then run the relevant suite. Report remaining gaps by scenario and distinguish simulated devices from native platform runs.
 
 ## Setup and project map
 

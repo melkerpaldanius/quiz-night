@@ -118,3 +118,42 @@ test("anonymous results count skips and never assign right or wrong answers", ()
     { correct: 0, wrong: 0, skipped: 2 },
   );
 });
+
+test("every group size from 1 to 100 gives tied players the same competition rank", () => {
+  for (let size = 1; size <= 100; size++) {
+    // Pair places 2/3, 4/5, etc. so ties straddle standings page boundaries.
+    const ranks = Array.from({ length: size }, (_, i) => ({
+      name: "Player " + i,
+      score: 1000 - Math.ceil(i / 2),
+    }));
+    for (const { score } of ranks) {
+      const ahead = ranks.filter((r) => r.score > score).length;
+      assert.equal(place(ranks, score), ahead + 1, "room of " + size);
+    }
+  }
+});
+
+test("scored rounds and polls account for every player at each attendance and response count", () => {
+  const question = item(2);
+  const poll = item(2, "poll", []);
+  const votes = Array.from({ length: 100 }, (_, i) => ({
+    answer: [i % 2],
+    points: i % 2 === 0 ? 500 : 0,
+  }));
+  for (let size = 1; size <= 100; size++) {
+    for (let count = 0; count <= size; count++) {
+      const results = votes.slice(0, count);
+      const skipped = size - count;
+      assert.deepEqual(breakdown(question, results, size), {
+        correct: Math.ceil(count / 2),
+        wrong: Math.floor(count / 2),
+        skipped,
+      });
+      assert.deepEqual(breakdown(poll, results, size), {
+        correct: 0,
+        wrong: 0,
+        skipped,
+      });
+    }
+  }
+});
