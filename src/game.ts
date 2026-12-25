@@ -27,6 +27,9 @@ type Session = {
   viewers: Map<Socket, Player | null>;
   pendingHostId?: string;
   rounds: Report["rounds"];
+  closed?: boolean;
+  // Join keys of removed players, whose phones may still try to come back.
+  removed: Set<string>;
   timer?: NodeJS.Timeout;
   update?: NodeJS.Timeout;
   rosterChanged?: boolean;
@@ -80,6 +83,7 @@ function publish(g: Session, only?: Socket) {
     total: questions.length,
     ranks: ranks(g),
     count: [...g.players.values()].filter((p) => p.vote).length,
+    closed: g.closed,
   };
   if (g.loading) {
     state.pictures = g.loading.pictures;
@@ -180,6 +184,7 @@ function recordRound(g: Session, players: Player[]) {
 // Why a new player cannot join, if there is a reason.
 function newcomerProblem(g: Session, socket: Socket, name: string) {
   if (g.phase === "finished") return "Game over";
+  if (g.closed) return "The host does not let in any new players";
   if (g.viewers.has(socket)) return "Already joined";
   if (!name || name.length > 24) return "Choose a name of 1 to 24 characters";
   for (const { rank } of g.players.values())
@@ -340,6 +345,7 @@ function start(room: Room, socket: Socket, { id }: Message): Reply {
     // the live screen on resume or when that host advances the game.
     pendingHostId: socket.id,
     rounds: [],
+    removed: new Set(),
   };
   publish(room.current);
   return { pin };
@@ -379,6 +385,7 @@ function join(
       return p.rank.name === nickname
         ? rejoin(g, socket, key)
         : { error: "Join key already used" };
+  if (joinKey && g.removed.has(joinKey)) return { error: "Please join again" };
   const problem = newcomerProblem(g, socket, nickname);
   if (problem) return { error: problem };
   const key = randomBytes(24).toString("hex");
@@ -388,6 +395,24 @@ function join(
   if (g.phase !== "lobby") publish(g, socket);
   queueUpdate(g, true);
   return { pin, token: key };
+}
+
+// The host knows players by name. Names are unique, and tokens stay secret.
+function remove(g: Session, { name }: Message): Reply {
+  if (g.phase !== "lobby")
+    return { error: "You can only remove players in the lobby." };
+  const [token, player] =
+    [...g.players].find(([, { rank }]) => rank.name === name) ?? [];
+  if (!token || !player) return { error: "That player has already left." };
+  g.players.delete(token);
+  if (player.joinKey) g.removed.add(player.joinKey);
+  for (const [socket, seat] of g.viewers)
+    if (seat === player) {
+      g.viewers.delete(socket);
+      socket.emit("removed");
+    }
+  publish(g);
+  return {};
 }
 
 function castVote(
@@ -489,18 +514,34 @@ function connect(room: Room, socket: Socket) {
   listen(socket, "vote", (body) => castVote(room.current, socket, body));
 
   function control(
-    event: "next" | "end" | "podium",
-    apply: (g: Session) => Reply,
+    event: "next" | "end" | "podium" | "remove" | "door",
+    apply: (g: Session, body: Message) => Reply,
+    anytime = false,
   ) {
-    listen(socket, event, ({ pin, index, phase }) => {
+    listen(socket, event, (body) => {
+      const { pin, index, phase } = body;
       const g = room.current;
       if (!g || !socket.data.host || g.viewers.get(socket) !== null)
         return { error: "Host only" };
-      if (g.pin !== pin || g.index !== index || g.phase !== phase)
+      const current = g.index === index && g.phase === phase;
+      if (g.pin !== pin || !(anytime || current))
         return { error: "The game has already moved on." };
-      return apply(g);
+      return apply(g, body);
     });
   }
+  control("remove", remove);
+  control(
+    "door",
+    (g, { closed }) => {
+      if (typeof closed !== "boolean") return { error: "Invalid message" };
+      g.closed = closed;
+      // Phones do not need to know, so leave their screens alone.
+      for (const [viewer, player] of g.viewers)
+        if (!player) viewer.emit("progress", { closed });
+      return {};
+    },
+    true,
+  );
   control("next", (g) => advance(room, g, socket));
   // Ends the evening early. Only results have been counted and recorded.
   control("podium", (g) =>

@@ -1,4 +1,6 @@
 import { useRef } from "react";
+import { X } from "lucide-react";
+import type { Rank } from "./types.ts";
 
 // What a host can do beside asking the next question. Phones get none of it.
 
@@ -37,5 +39,57 @@ export function EndGame({ counted, disabled, podium, close }: EndGameProps) {
         </dialog>
       )}
     </>
+  );
+}
+
+// The names in the lobby. Select one to remove a player who joined twice, left
+// or picked a name that is not for this party.
+export function RemovableNames({
+  ranks,
+  disabled,
+  remove,
+}: {
+  ranks: Rank[];
+  disabled: boolean;
+  remove: (name: string) => void;
+}) {
+  return ranks.map(({ name }) => (
+    <span key={name}>
+      <button
+        className="secondary"
+        aria-label={"Remove " + name}
+        title={"Remove " + name}
+        disabled={disabled}
+        onClick={() => {
+          if (confirm(`Remove ${name}? They can join again with a new name.`))
+            remove(name);
+        }}
+      >
+        {name}
+        <X aria-hidden size="0.8em" strokeWidth={3} />
+      </button>
+    </span>
+  ));
+}
+
+export function Door({
+  closed,
+  disabled,
+  change,
+}: {
+  closed?: boolean;
+  disabled: boolean;
+  change: (closed: boolean) => void;
+}) {
+  return (
+    <label className="door">
+      <input
+        type="checkbox"
+        checked={!closed}
+        disabled={disabled}
+        onChange={(e) => change(!e.target.checked)}
+      />
+      New players can join
+    </label>
   );
 }

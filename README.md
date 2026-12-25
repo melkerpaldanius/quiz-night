@@ -62,6 +62,7 @@ In a **Popular vote** there is no right answer. Guess what most people will pick
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - **Home before midnight.** End early after any question, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
+- **You decide who plays.** Remove a name from the lobby, or close the door when everyone is in.
 - **Two hosts.** Pair a second device as co-host with a private code that works once.
 - **Something to look back on.** Reports show every round, answer and response time, and the standings can be downloaded as a CSV file.
 - **Easy on the eyes.** Screens respect the setting for reduced motion.

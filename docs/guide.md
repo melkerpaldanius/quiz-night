@@ -42,6 +42,8 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
+**Players** can join until the podium. In the lobby, select a name and confirm to remove a player who joined twice, left or picked a silly name. The phone says that the host removed it and can join again, and the name is free straight away. Clear **New players can join**, in the lobby or during the game, to let nobody new in. Those who have already joined can always come back.
+
 **End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. In a large room, use the arrows beside the standings to change page.
 
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. It excludes question text, answers and anonymous responses. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names that could be interpreted as formulas are prefixed with an apostrophe.

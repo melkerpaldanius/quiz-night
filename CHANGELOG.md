@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 - Accept up to ten other spellings of a typed answer.
 - End the evening after any question with a podium and a saved report.
+- Remove a player from the lobby.
+- Stop new players from joining, before or during a game.
 
 ## 1.1.0 - 2026-12-25
 
