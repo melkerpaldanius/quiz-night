@@ -87,5 +87,6 @@ test("other spellings belong to typed text and leave with the question type", ()
 test("what a player gets before the reveal holds no spelling of the answer", () => {
   const hidden = withoutAnswer(text(["Sthlm"]));
   assert.doesNotMatch(JSON.stringify(hidden), /Stockholm|Sthlm|accept/);
+  assert.deepEqual(hidden.correct, []);
   assert.equal(hidden.prompt, "The capital of Sweden?");
 });

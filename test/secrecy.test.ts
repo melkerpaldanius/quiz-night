@@ -46,3 +46,19 @@ test("open standings reach the player unchanged", () => {
   const state = { ranks: [me], results } as State;
   assert.deepEqual(forPlayer(state, me), { ...state, me });
 });
+
+test("with secret standings a player gets a state without totals or names", () => {
+  const me = { name: "Ari", score: 900, movement: 1, streak: 1 };
+  const mine = { name: "Ari", answer: [0], points: 900 };
+  const other = { name: "Bo", answer: [1], points: 0 };
+  const state = { secret: true, index: 3, results: [other, mine] } as State;
+  assert.deepEqual(forPlayer(state, me, mine), {
+    secret: true,
+    index: 3,
+    results: [mine, { answer: [1], points: 0 }],
+    me: { name: "Ari", score: 0, streak: 1 },
+  });
+  // Before the reveal there are no results to hide.
+  const asking = { secret: true, index: 3 } as State;
+  assert.equal(forPlayer(asking, me, mine).results, undefined);
+});
