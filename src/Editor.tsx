@@ -116,7 +116,7 @@ const hint: Record<Kind, string> = {
   boolean: "Mark the correct answer.",
   poll: "A vote without points.",
   anonymous: "A vote without names or points.",
-  text: "Players type an answer. Capitalization is ignored.",
+  text: "Players type an answer. Capitals and quote styles are ignored. Accents count.",
   number: "Enter the exact number players should guess.",
   order:
     "Pick a different position for each answer. Players must get the whole sequence right.",
