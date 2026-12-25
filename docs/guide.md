@@ -44,6 +44,14 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 
 **Players** can join until the podium. In the lobby, select a name and confirm to remove a player who joined twice, left or picked a silly name. The phone says that the host removed it and can join again, and the name is free straight away. Clear **New players can join**, in the lobby or during the game, to let nobody new in. Those who have already joined can always come back.
 
+**To play along as the host**, scan the code in the lobby with your own phone and join like everyone else. Your phone gets no more than the others do. Then choose how long the results stay up under **Next question**, from 5 to 60 seconds, and select **Start quiz**. The game can move on by itself from there to the podium, where it stops.
+
+- The shared screen counts down to the next question. **Pause** stops the countdown and **Continue** starts it again. **Next question** works at any time.
+- A meme plays to its end first, even if that takes longer.
+- Pictures get 20 seconds to load. After that the question starts anyway, so a phone that is stuck does not stop the evening.
+- The countdown waits while no host screen is open, and starts again when one is back.
+- If the report cannot be saved, the game stops and waits. The shared screen says why.
+
 **End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The button beside it shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
 
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls say **Anonymous** and are sorted by answer, so neither file tells who voted for what. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.

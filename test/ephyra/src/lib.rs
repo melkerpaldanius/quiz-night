@@ -328,6 +328,13 @@ impl Item {
             json!([WORDS[text], (["glide", "pop", "bounce"][motion as usize])])
         })
     }
+    /// guide.md: "A meme starts a moment after the results appear and plays once
+    /// for 6 to 12 seconds, longer for a longer quote."
+    pub fn meme_ms(&self) -> u64 {
+        self.meme.map_or(0, |(_, text, _)| {
+            8500 + 50 * WORDS[text].encode_utf16().count() as u64
+        })
+    }
     /// The question as the editor saves it.
     pub fn json(&self) -> Value {
         let mut q = self.plain();

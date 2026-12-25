@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize, Minimize, X } from "lucide-react";
+import { Maximize, Minimize, Pause, Play, X } from "lucide-react";
 import type { Rank } from "./types.ts";
 
 // What a host can do beside asking the next question. Phones get none of it.
@@ -120,6 +120,57 @@ export function FullScreen() {
       onClick={toggle}
     >
       {full ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+    </button>
+  );
+}
+
+// Chosen in the lobby by a host who plays along and stays on the sofa.
+export function Pace({
+  seconds = 0,
+  disabled,
+  change,
+}: {
+  seconds?: number;
+  disabled: boolean;
+  change: (seconds: number) => void;
+}) {
+  return (
+    <label className="pace">
+      Next question
+      <select
+        value={seconds}
+        disabled={disabled}
+        onChange={(e) => change(Number(e.target.value))}
+      >
+        <option value={0}>When I press the button</option>
+        {[5, 10, 15, 20, 30, 60].map((n) => (
+          <option key={n} value={n}>
+            By itself after {n} seconds
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function PauseGame({
+  paused,
+  disabled,
+  change,
+}: {
+  paused?: boolean;
+  disabled: boolean;
+  change: (paused: boolean) => void;
+}) {
+  const Icon = paused ? Play : Pause;
+  return (
+    <button
+      className="secondary"
+      disabled={disabled}
+      onClick={() => change(!paused)}
+    >
+      <Icon size={18} aria-hidden />
+      {paused ? "Continue" : "Pause"}
     </button>
   );
 }

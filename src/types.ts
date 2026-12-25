@@ -88,6 +88,11 @@ export type State = {
   count: number;
   // The host lets nobody new in.
   closed?: boolean;
+  // Seconds that the results stay up in a game that moves on by itself.
+  auto?: number;
+  paused?: boolean;
+  // Why such a game stopped. Only hosts can do something about it.
+  problem?: string;
   results?: Result[];
   participants?: number;
   voted?: boolean;

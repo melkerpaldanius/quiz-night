@@ -6,6 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Let the game move on by itself, so that the host can play too.
 - Accept up to ten other spellings of a typed answer.
 - Let the closest guess win a number question.
 - Golden questions, which are worth twice as much and announced by the owl.

@@ -1,4 +1,10 @@
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Check,
   Volume2,
@@ -23,7 +29,14 @@ import "./live.css";
 import { Picture } from "./Picture.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
-import { Door, EndGame, FullScreen, RemovableNames } from "./HostTools.tsx";
+import {
+  Door,
+  EndGame,
+  FullScreen,
+  Pace,
+  PauseGame,
+  RemovableNames,
+} from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import {
   GoldenAnnouncement,
@@ -360,6 +373,27 @@ function Results({ s, q }: { s: State; q: Question }) {
   );
 }
 
+// Seconds until the deadline, whatever the clock of this device says.
+function useSecondsLeft(
+  { deadline, serverTime }: State,
+  onTick?: (seconds: number) => void,
+) {
+  const time = deadline - (serverTime ?? Date.now());
+  const [left, set] = useState(() => Math.max(0, Math.ceil(time / 1000)));
+  useEffect(() => {
+    const end = performance.now() + (deadline - (serverTime ?? Date.now()));
+    const update = () => {
+      const seconds = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      set(seconds);
+      onTick?.(seconds);
+    };
+    update();
+    const id = setInterval(update, 200);
+    return () => clearInterval(id);
+  }, [deadline, serverTime, onTick]);
+  return left;
+}
+
 function Clock({
   state,
   onExpired,
@@ -367,23 +401,43 @@ function Clock({
   state: State;
   onExpired: (expired: boolean) => void;
 }) {
-  const [left, set] = useState(0);
-  useEffect(() => {
-    const end =
-      performance.now() + (state.deadline - (state.serverTime ?? Date.now()));
-    const update = () => {
-      const seconds = Math.max(0, Math.ceil((end - performance.now()) / 1000));
-      set(seconds);
-      onExpired(seconds === 0);
-    };
-    update();
-    const id = setInterval(update, 200);
-    return () => clearInterval(id);
-  }, [state.deadline, state.serverTime, onExpired]);
+  const onTick = useCallback(
+    (seconds: number) => onExpired(seconds === 0),
+    [onExpired],
+  );
+  const left = useSecondsLeft(state, onTick);
   return (
     <strong className="live-clock">
       <Timer /> {left}s
     </strong>
+  );
+}
+
+// What a game that moves on by itself does next, and when.
+function UpNext({ s, session }: StageProps) {
+  const { busy, online } = session;
+  const left = useSecondsLeft(s);
+  const loading = s.phase === "loading";
+  const step = loading
+    ? "Starts anyway"
+    : s.index + 1 === s.total
+      ? "Podium"
+      : "Next question";
+  return (
+    <div className="row up-next">
+      <span>
+        {s.paused ? "Paused" : s.deadline ? `${step} in ${left} s` : ""}
+      </span>
+      {!loading && (
+        <PauseGame
+          paused={s.paused}
+          disabled={busy || !online}
+          change={(paused) =>
+            session.request("pause", { ...expected(s), paused })
+          }
+        />
+      )}
+    </div>
   );
 }
 
@@ -932,6 +986,31 @@ function GameDoor({ session, s }: StageProps) {
   );
 }
 
+function StartControls({
+  session,
+  s,
+  next,
+}: StageProps & { next: () => void }) {
+  const { busy, online } = session;
+  return (
+    <>
+      <div className="row">
+        <GameDoor session={session} s={s} />
+        <Pace
+          seconds={s.auto}
+          disabled={busy || !online}
+          change={(seconds) =>
+            session.request("pace", { ...expected(s), seconds })
+          }
+        />
+      </div>
+      <button disabled={busy || !online || !s.ranks.length} onClick={next}>
+        Start quiz <ArrowRight />
+      </button>
+    </>
+  );
+}
+
 function Lobby({
   session,
   s,
@@ -975,17 +1054,7 @@ function Lobby({
             s.ranks.map((p) => <span key={p.name}>{p.name}</span>)
           )}
         </div>
-        {host && (
-          <>
-            <GameDoor session={session} s={s} />
-            <button
-              disabled={busy || !online || !s.ranks.length}
-              onClick={next}
-            >
-              Start quiz <ArrowRight />
-            </button>
-          </>
-        )}
+        {host && <StartControls session={session} s={s} next={next} />}
       </div>
     </div>
   );
@@ -1058,6 +1127,9 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
       {s.phase === "results" && s.question?.meme && (
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}
+      {!!s.auto && (s.phase === "results" || s.phase === "loading") && (
+        <UpNext key={s.deadline} s={s} session={session} />
+      )}
       <button
         disabled={busy || !online}
         onClick={finished ? () => session.request("end", expected(s)) : next}
@@ -1119,6 +1191,7 @@ export function Live(props: Props) {
   const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
+  const message = notice || s.problem;
   const lobby = s.phase === "lobby";
   const revealing = isShow(s);
   function next(s: State) {
@@ -1135,7 +1208,7 @@ export function Live(props: Props) {
       style={{ "--stage": s.theme } as React.CSSProperties}
     >
       <LiveHeader session={session} s={s} />
-      {notice && <p role="alert">{notice}</p>}
+      {message && <p role="alert">{message}</p>}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
       {host && !lobby && !revealing && (
         <HostControls session={session} s={s} next={() => next(s)} />

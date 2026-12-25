@@ -14,6 +14,7 @@ use unicode_normalization::UnicodeNormalization;
 
 /// The same instant as in worker.ts.
 const CLOCK_START: u64 = 1_700_000_000_000;
+const LOADING_MS: u64 = 20_000;
 const GOLDEN_MS: u64 = 2600;
 const LOCKED_MS: u64 = 1450;
 const SPOTLIGHT_MS: u64 = 2400;
@@ -113,10 +114,22 @@ enum Step {
         dev: u8,
         closed: bool,
     },
+    /// How long the results stay up by themselves. Zero waits for a button.
+    Pace {
+        #[ephyra(gen = host())]
+        dev: u8,
+        #[ephyra(gen = gens::pick_from(vec![0u64, 5, 10, 60]))]
+        seconds: u64,
+    },
+    Pause {
+        #[ephyra(gen = host())]
+        dev: u8,
+        paused: bool,
+    },
     /// A phone that sends a host's messages.
     Sneak(
         #[ephyra(gen = phone())] u8,
-        #[ephyra(gen = gens::int(0u8..=6))] u8,
+        #[ephyra(gen = gens::int(0u8..=8))] u8,
     ),
 }
 
@@ -177,7 +190,17 @@ fn step(g: &mut Source) -> Step {
             dev: g.draw(&host()),
             closed: g.bool_with(0.4),
         },
-        _ => Step::Sneak(dev, g.int(0..=6)),
+        98 => Step::Pause {
+            dev: g.draw(&host()),
+            paused: g.bool_with(0.6),
+        },
+        _ => match g.int(0u32..=3) {
+            0 => Step::Pace {
+                dev: g.draw(&host()),
+                seconds: *g.pick(&[0, 5, 10, 60]),
+            },
+            _ => Step::Sneak(dev, g.int(0..=8)),
+        },
     }
 }
 
@@ -191,6 +214,9 @@ struct Evening {
     /// Removed in the lobby, before anything else happens.
     #[ephyra(gen = gens::int(0usize..=9))]
     early: usize,
+    /// Chosen in the lobby, so that many evenings run by themselves.
+    #[ephyra(gen = gens::pick_from(vec![0u64, 0, 5, 10, 60]))]
+    pace: u64,
     #[ephyra(gen = step_lists())]
     steps: Vec<Step>,
 }
@@ -340,6 +366,9 @@ struct Game {
     rules: Rules,
     /// guide.md: "Clear New players can join ... to let nobody new in."
     closed: bool,
+    /// guide.md: "The game can move on by itself".
+    auto: Option<u64>,
+    paused: bool,
     /// Join keys of players whom the host removed.
     removed: BTreeSet<u8>,
     /// A host who started the game and has not confirmed the live screen.
@@ -367,6 +396,49 @@ fn place(players: &[Player], score: i64) -> i64 {
 impl Game {
     fn item(&self) -> &Item {
         &self.quiz[self.index]
+    }
+    fn has_screen(&self) -> bool {
+        self.seats.values().any(Option::is_none)
+    }
+    /// guide.md: "The countdown waits while no host screen is open", and "A
+    /// meme plays to its end first".
+    fn schedule(&mut self, now: u64) {
+        let running = self.auto.filter(|_| !self.paused && self.has_screen());
+        let stay = match self.phase {
+            Phase::Loading => running.map(|_| LOADING_MS),
+            Phase::Results => running.map(|s| (s * 1000).max(self.item().meme_ms())),
+            _ => return,
+        };
+        self.deadline = stay.map_or(0, |ms| now + ms);
+    }
+    /// guide.md: "If the report cannot be saved, the game stops and waits".
+    fn stop(&mut self, now: u64) {
+        if self.auto.is_some() {
+            self.paused = true;
+            self.schedule(now);
+        }
+    }
+    /// The next question, or its pictures.
+    fn open(&mut self, now: u64) {
+        self.index += usize::from(self.phase == Phase::Results);
+        self.before = None;
+        self.paused = false;
+        for p in &mut self.players {
+            p.vote = None;
+            p.movement = None;
+        }
+        if self.item().image.is_some() || self.item().kind == Kind::Picture {
+            self.phase = Phase::Loading;
+            self.waiting = self
+                .seats
+                .keys()
+                .copied()
+                .filter(|d| self.unconfirmed != Some(*d))
+                .collect();
+            self.schedule(now);
+        } else {
+            self.begin(now);
+        }
     }
     /// guide.md: "The owl announces one for a moment ... before the question and
     /// its timer start."
@@ -465,15 +537,15 @@ impl Model {
     fn wait(&mut self, ms: u64) {
         let end = self.now + ms;
         while let Some(g) = &mut self.game {
-            if !matches!(
-                g.phase,
-                Phase::Golden | Phase::Question | Phase::Locked | Phase::Spotlight
-            ) || g.deadline > end
-            {
+            // Zero stands for a phase that waits for a host.
+            if g.deadline == 0 || g.deadline > end {
                 break;
             }
             self.now = g.deadline;
             match g.phase {
+                Phase::Loading => g.begin(self.now),
+                Phase::Results if g.index + 1 == g.quiz.len() => self.finish(),
+                Phase::Results => g.open(self.now),
                 Phase::Golden => g.vote_now(self.now),
                 Phase::Question => g.lock(self.now),
                 Phase::Locked => {
@@ -485,7 +557,7 @@ impl Model {
                 }
                 _ => {
                     g.phase = Phase::Results;
-                    g.deadline = 0;
+                    g.schedule(self.now);
                 }
             }
         }
@@ -513,6 +585,9 @@ impl Model {
                         g.unconfirmed = None;
                     }
                     g.leave(dev, now);
+                    if !g.has_screen() {
+                        g.schedule(now);
+                    }
                 }
                 (json!({"do": "drop", "dev": dev}), None)
             }
@@ -531,9 +606,13 @@ impl Model {
             ),
             Step::Resume(dev) => {
                 let ok = self.game.as_mut().is_some_and(|g| {
+                    let alone = !g.has_screen();
                     g.seats.insert(dev, None);
                     if g.unconfirmed == Some(dev) {
                         g.unconfirmed = None;
+                    }
+                    if alone {
+                        g.schedule(now);
                     }
                     true
                 });
@@ -613,11 +692,15 @@ impl Model {
                 )
             }
             Step::Podium { dev, disk_full } => {
-                let ok = self.game.as_ref().is_some_and(|g| {
-                    g.seats.get(&dev) == Some(&None) && g.phase == Phase::Results && !disk_full
-                });
+                let asked = self
+                    .game
+                    .as_ref()
+                    .is_some_and(|g| g.seats.get(&dev) == Some(&None) && g.phase == Phase::Results);
+                let ok = asked && !disk_full;
                 if ok {
                     self.finish();
+                } else if asked {
+                    self.game.as_mut().unwrap().stop(now);
                 }
                 (
                     json!({"do": "podium", "dev": dev, "index": index, "phase": phase.name(), "failSave": disk_full}),
@@ -648,11 +731,39 @@ impl Model {
                     Some(ok),
                 )
             }
-            Step::Sneak(dev, what) => {
-                let what =
-                    ["next", "end", "start", "resume", "podium", "remove", "door"][what as usize];
+            Step::Pace { dev, seconds } => {
+                let ok = self.game.as_mut().is_some_and(|g| {
+                    let ok = g.seats.get(&dev) == Some(&None) && g.phase == Phase::Lobby;
+                    if ok {
+                        g.auto = (seconds > 0).then_some(seconds);
+                    }
+                    ok
+                });
                 (
-                    json!({"do": what, "dev": dev, "index": index, "phase": phase.name(), "id": "a", "name": "Al", "closed": true}),
+                    json!({"do": "pace", "dev": dev, "index": index, "phase": phase.name(), "seconds": seconds}),
+                    Some(ok),
+                )
+            }
+            Step::Pause { dev, paused } => {
+                let ok = self.game.as_mut().is_some_and(|g| {
+                    let ok = g.seats.get(&dev) == Some(&None) && g.auto.is_some();
+                    if ok {
+                        g.paused = paused;
+                        g.schedule(now);
+                    }
+                    ok
+                });
+                (
+                    json!({"do": "pause", "dev": dev, "paused": paused}),
+                    Some(ok),
+                )
+            }
+            Step::Sneak(dev, what) => {
+                let what = [
+                    "next", "end", "start", "resume", "podium", "remove", "door", "pace", "pause",
+                ][what as usize];
+                (
+                    json!({"do": what, "dev": dev, "index": index, "phase": phase.name(), "id": "a", "name": "Al", "closed": true, "seconds": 5, "paused": true}),
                     Some(false),
                 )
             }
@@ -679,6 +790,8 @@ impl Model {
     fn finish(&mut self) {
         let g = self.game.as_mut().unwrap();
         g.phase = Phase::Finished;
+        g.deadline = 0;
+        g.paused = false;
         self.reports.push(report(g));
     }
 
@@ -704,6 +817,8 @@ impl Model {
             rounds: Vec::new(),
             rules: self.rules,
             closed: false,
+            auto: None,
+            paused: false,
             removed: BTreeSet::new(),
             unconfirmed: Some(dev),
         });
@@ -807,30 +922,12 @@ impl Model {
             Phase::Question => g.lock(now),
             Phase::Results if g.index + 1 == g.quiz.len() => {
                 if disk_full {
+                    g.stop(now);
                     return false;
                 }
                 self.finish();
             }
-            Phase::Results | Phase::Lobby => {
-                g.index += usize::from(g.phase == Phase::Results);
-                g.before = None;
-                for p in &mut g.players {
-                    p.vote = None;
-                    p.movement = None;
-                }
-                if g.item().image.is_some() || g.item().kind == Kind::Picture {
-                    g.phase = Phase::Loading;
-                    g.deadline = 0;
-                    g.waiting = g
-                        .seats
-                        .keys()
-                        .copied()
-                        .filter(|d| g.unconfirmed != Some(*d))
-                        .collect();
-                } else {
-                    g.begin(now);
-                }
-            }
+            Phase::Results | Phase::Lobby => g.open(now),
         }
         true
     }
@@ -913,6 +1010,10 @@ fn nothing_leaks(message: &Value, phone: bool) {
             "answer key visible in {phase}: {key}"
         );
     }
+    assert!(
+        !phone || message["problem"].is_null(),
+        "a phone hears of a full disk"
+    );
     if !revealed {
         for text in SPELLINGS {
             assert!(
@@ -1019,13 +1120,24 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
     standings_match(g, dev, view, secret);
     if seat.is_none() {
         assert_eq!(view["closed"] == true, g.closed, "door on device {dev}");
+        assert_eq!(view["paused"] == true, g.paused, "pause on device {dev}");
+        assert_eq!(
+            view["auto"].as_u64().filter(|s| *s > 0),
+            g.auto,
+            "pace on device {dev}"
+        );
     }
     assert_eq!(
         view["count"],
         json!(g.players.iter().filter(|p| p.vote.is_some()).count()),
         "answers on device {dev}"
     );
-    assert_eq!(view["deadline"], json!(g.deadline), "timer on device {dev}");
+    // Phones do not count down to the next question, so nobody tells them when
+    // a host pauses.
+    let hosts_only = g.auto.is_some() && matches!(g.phase, Phase::Loading | Phase::Results);
+    if seat.is_none() || !hosts_only {
+        assert_eq!(view["deadline"], json!(g.deadline), "timer on device {dev}");
+    }
     if g.phase == Phase::Loading {
         assert_eq!(
             view["waiting"],
@@ -1130,6 +1242,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         other,
         rules,
         early,
+        pace,
         steps,
     } = evening;
     // Every evening starts with a host and two players, whatever comes next.
@@ -1151,7 +1264,15 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         dev: 0,
         player: early,
     });
-    let steps: Vec<Step> = opening.into_iter().chain(removal).chain(steps).collect();
+    let steps: Vec<Step> = opening
+        .into_iter()
+        .chain(removal)
+        .chain([Step::Pace {
+            dev: 0,
+            seconds: pace,
+        }])
+        .chain(steps)
+        .collect();
     let quizzes = [
         quiz_with(rules, "a", "Friday", &quiz),
         quiz_with(rules, "b", "Saturday", &other),
@@ -1269,6 +1390,8 @@ fn events() -> impl Gen<Value = &'static str> {
         "podium",
         "remove",
         "door",
+        "pace",
+        "pause",
         "active",
         "disconnect",
     ])
