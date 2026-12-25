@@ -137,6 +137,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 
 **Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and scales them down to a maximum edge of 1,200 pixels. Most become JPEGs.
 
+- For a question photo, select **Show the photo step by step** to start with a blur. The shared screen and phones use the same timer. The photo is sharp for the last quarter and at the reveal, even if voting ends early. Devices set to reduce motion use four steps. Without a timer, including in practice, the photo starts sharp.
 - A moving GIF of up to 1 MB is kept as it is. A larger one stands still, and the editor says so under the photo.
 - A picture with a see-through background keeps it. On the dark shared screen, pictures in questions and answers get a white background so that a dark drawing stays visible. Memes do not.
 - On a device set to reduce motion, a GIF stands still.

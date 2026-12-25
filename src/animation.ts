@@ -21,3 +21,8 @@ export function isAnimatedGif(bytes: Uint8Array) {
   }
   return false;
 }
+
+// A reconnect joins the same point on the server's timeline.
+export function photoSharpness(leftMs: number, totalMs: number) {
+  return Math.min(1, Math.max(0, (totalMs - leftMs) / (totalMs * 0.75)));
+}

@@ -684,13 +684,27 @@ function QuestionPrompt({
           run={run}
           label="Question photo"
           value={q.image}
-          change={(image) => update({ image })}
+          change={(image) =>
+            update({ image, stepPhoto: image ? q.stepPhoto : undefined })
+          }
         />
       </div>
       <small>
         Add a picture beside the question or any answer. Click the photo button,
         drop an image on it or focus it and paste.
       </small>
+      {q.image && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!q.stepPhoto}
+            onChange={(e) =>
+              update({ stepPhoto: e.target.checked || undefined })
+            }
+          />
+          Show the photo step by step
+        </label>
+      )}
       <p>{hintFor(q)}</p>
     </>
   );

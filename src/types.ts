@@ -21,6 +21,7 @@ export type Question = {
   type: Kind;
   prompt: string;
   image?: string;
+  stepPhoto?: boolean;
   options: { text: string; image?: string }[];
   correct: Answer;
   // Other spellings of a typed answer that are just as right.
