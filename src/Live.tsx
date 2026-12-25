@@ -11,6 +11,7 @@ import {
 import type { Socket } from "socket.io-client";
 import type { Answer, Question, Rank, Result, State } from "./types.ts";
 import {
+  awardsPoints,
   breakdown,
   isScored,
   validNumber,
@@ -23,6 +24,7 @@ import { Board } from "./Board.tsx";
 import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
+import { popularReward } from "./verdicts.ts";
 import { readAs } from "./text.ts";
 
 function tiles(q: Question) {
@@ -40,6 +42,7 @@ const instructions = {
   order: "Tap in order. Tap again to remove.",
   multi: "Choose all that apply.",
   anonymous: "Anonymous poll",
+  popular: "Vote for the answer you think most people will pick.",
   poll: "Poll",
   cloud: "Add to the word cloud",
   text: "Type your answer",
@@ -205,6 +208,13 @@ export function Vote({
   );
 }
 
+function outcomeOf(q: Question, mine: Result) {
+  const popular = q.type === "popular";
+  return mine.points
+    ? (popular ? "Most votes" : "Correct") + " · +" + mine.points + " points"
+    : (popular ? "Outvoted" : "Wrong") + " · 0 points";
+}
+
 // The player's own outcome, then how many were right, wrong or missing.
 function Summary({ s, q }: { s: State; q: Question }) {
   const responses = s.results ?? [];
@@ -220,19 +230,15 @@ function Summary({ s, q }: { s: State; q: Question }) {
     s.participants !== undefined && s.participants < s.ranks.length
       ? "No answer · 0 points"
       : "Skipped · 0 points";
-  const outcome = mine?.points
-    ? "Correct · +" + mine.points + " points"
-    : mine
-      ? "Wrong · 0 points"
-      : missed;
+  const outcome = mine ? outcomeOf(q, mine) : missed;
   const votes =
     responses.length + (responses.length === 1 ? " response" : " responses");
   return (
     <div className="live-summary" role="status">
-      {s.me && scored && (
+      {s.me && awardsPoints(q) && (
         <>
           <strong>{outcome}</strong>
-          <PersonalBadges me={s.me} mine={mine} />
+          <PersonalBadges me={s.me} mine={mine} streaks={scored} />
           {mine && (
             <div className="your-choice">
               Your pick · {answerText(q, mine.answer)}
@@ -268,7 +274,11 @@ function Bar({
         <i style={{ width: (count / (responses.length || 1)) * 100 + "%" }} />
       )}
       {position >= 0 &&
-        (order ? <b>#{position + 1}</b> : <Check aria-label="Correct" />)}
+        (order ? (
+          <b>#{position + 1}</b>
+        ) : (
+          <Check aria-label={q.type === "popular" ? "Most votes" : "Correct"} />
+        ))}
       {image && <img src={image} alt={"Picture " + label(index)} />}
       <span>{text}</span>
       {!order && <b>{count}</b>}
@@ -934,6 +944,11 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           {q.image && <img src={q.image} alt="Question" />}
           <h1>{q.prompt}</h1>
         </div>
+      )}
+      {asking && q.type === "popular" && (
+        <p className="vote-rule">
+          Popular vote · <span>Most votes wins {popularReward}</span>
+        </p>
       )}
       {asking ? (
         s.voted ? (

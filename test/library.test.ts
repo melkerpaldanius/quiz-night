@@ -328,6 +328,29 @@ test("reports show response times and tied fastest correct votes only for timed 
   assert.doesNotMatch(await groups.nth(4).innerText(), /Sam/);
 });
 
+test("a report names the winners of a popular vote and the points they gave", async (t) => {
+  const summary = { id: "v", title: "Votes", date: "2000-01-01", ranks: [] };
+  const question = { ...quiz.questions[0], type: "popular", correct: [0, 1] };
+  const [first, second] = question.options.map(({ text }) => text);
+  const results = [
+    { name: "Sam", points: 1000, answer: [0] },
+    { name: "Bo", points: 1000, answer: [1] },
+  ];
+  const { page, click } = await fixture(t, (action) =>
+    action === "report"
+      ? { ...summary, rounds: [{ question, results, participants: 3 }] }
+      : { ...library, reports: [summary] },
+  );
+  await click("Reports");
+  const round = page.locator("details.sheet > details");
+  await round.locator("summary").click();
+  const text = await round.innerText();
+  assert.match(text, /2 votes · 1 skipped/);
+  assert.ok(text.includes(`Most votes · ${first} + ${second}`), text);
+  assert.ok(text.includes(`Sam · ${first} · 1000 pts`), text);
+  assert.doesNotMatch(text, /correct|wrong|Answer ·/i);
+});
+
 test("practice rewards consecutive correct answers, ignores polls and resets on mistakes", async (t) => {
   const q = { ...quiz.questions[0], correct: [0] };
   const pack = {

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { points, valid } from "./scoring.ts";
+import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate } from "./generate.ts";
 import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
@@ -171,8 +171,10 @@ function assignmentActions({ db, store, save }: ApiOptions) {
 function assign(db: DatabaseSync, store: Store, id: string) {
   const quiz = store.get(id);
   if (!quiz) return fail("Quiz missing");
-  if (quiz.questions.some((q) => q.type === "anonymous"))
-    return fail("Anonymous polls are live only. Remove them before assigning.");
+  if (quiz.questions.some(isLiveOnly))
+    return fail(
+      "Anonymous polls and popular votes are live only. Remove them before assigning.",
+    );
   const key = randomUUID();
   db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(quiz));
   return reply({ id: key });

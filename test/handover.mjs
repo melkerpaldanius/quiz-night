@@ -17,7 +17,11 @@ import { chromium, webkit } from "playwright";
 import { PNG } from "pngjs";
 import jsQR from "jsqr";
 import { loadPlayers } from "./load-players.mjs";
-import { rounds as groups, rehearsal } from "../scripts/rehearsal.mjs";
+import {
+  isGraded,
+  rounds as groups,
+  rehearsal,
+} from "../scripts/rehearsal.mjs";
 const n = Number(process.env.PLAYERS || 20);
 assert.ok(Number.isInteger(n) && n > 0 && n <= 100);
 const { players: names, questions: rounds } = rehearsal(n);
@@ -171,8 +175,10 @@ async function vote(page, q, step) {
   }
   if (["multi", "order", "cloud", "text", "number"].includes(q.type))
     await click(page, "Submit");
-  await text(page, "Answer received");
+  await text(page, received(q));
 }
+const received = (q) =>
+  q.type === "popular" ? "Vote received" : "Answer received";
 const digits = (str) => Number(str.replace(/\D/g, ""));
 const scores = Object.fromEntries(names.map((n) => [n, 0]));
 const results = [];
@@ -431,6 +437,7 @@ try {
   await click(host, "Start quiz");
   for (const [j, { question: q, steps, right }] of rounds.entries()) {
     const pages = [host, ...phones];
+    const graded = isGraded(q, right);
     const opened = performance.now();
     await Promise.all(
       pages.map((p) =>
@@ -515,15 +522,12 @@ try {
     await Promise.all(
       phones.map(async (p, i) => {
         if (steps[i] === "-") return;
-        assert.equal(
-          await p.locator(".live-prompt").count(),
-          right === null ? 1 : 0,
-        );
+        assert.equal(await p.locator(".live-prompt").count(), graded ? 0 : 1);
         const heading = await p.locator(".receipt h2").innerText();
         assert.equal(
           heading,
-          right === null
-            ? "Answer received"
+          !graded
+            ? received(q)
             : i % 8 < groups[j].right
               ? "Correct!"
               : "Not quite!",
@@ -571,7 +575,11 @@ try {
       performance.now() - lockedAt > 850,
       "The reveal must pause before displaying an answer",
     );
-    if (right !== null) {
+    if (q.type === "popular") {
+      const copy = await sample.locator(".stage-copy").innerText();
+      assert.match(copy, /Most votes!/);
+      assert.doesNotMatch(copy, /fastest|wrong|correct|in a row/i);
+    } else if (right !== null) {
       const personal = await sample.locator(".stage-copy h1").innerText();
       assert.equal(
         personal,
@@ -622,6 +630,8 @@ try {
         const label = await points.innerText();
         const earned = digits(label);
         assert.ok(earned === 0 || (earned >= 500 && earned <= 1000));
+        if (q.type === "popular")
+          assert.equal(earned, i % 8 < groups[j].right ? 1000 : 0);
         if (steps[i] === "-") assert.match(label, /Skipped/);
         scores[names[i]] += earned;
         return earned;
@@ -693,8 +703,9 @@ try {
     await host.locator(".stats").allInnerTexts()
   ).entries()) {
     const r = rounds[j];
-    const expectedStats =
-      r.right === null ? expected[j].split(" · ").slice(-1)[0] : expected[j];
+    const expectedStats = isGraded(r.question, r.right)
+      ? expected[j]
+      : expected[j].split(" · ").slice(-1)[0];
     assert.ok(summary.includes(expectedStats), summary);
   }
   const totals = await host.locator("ol li").allInnerTexts();

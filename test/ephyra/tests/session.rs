@@ -245,6 +245,31 @@ impl Phase {
 /// A closed round: its question, votes with their voter, attendance.
 type Round = (usize, Vec<(usize, Vote)>, usize);
 
+/// guide.md: "Everyone who voted for the answer with the most votes earns 1,000
+/// points. If answers tie for the most votes, all of them win."
+fn winners(votes: &[(usize, Vote)]) -> Vec<u64> {
+    let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
+    for (_, vote) in votes {
+        *counts.entry(vote.answer[0].as_u64().unwrap()).or_default() += 1;
+    }
+    let most = counts.values().copied().max();
+    let leads = |n: &usize| Some(*n) == most;
+    counts
+        .into_iter()
+        .filter(|(_, n)| leads(n))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The answer key that screens and reports may show once a round is over.
+fn revealed_key(item: &Item, votes: &[(usize, Vote)]) -> Value {
+    if item.kind == Kind::Popular {
+        json!(winners(votes))
+    } else {
+        item.json()["correct"].clone()
+    }
+}
+
 struct Game {
     quiz: Vec<Item>,
     title: &'static str,
@@ -291,17 +316,27 @@ impl Game {
     }
     fn lock(&mut self, now: u64) {
         self.roster = self.players.len();
-        let votes = self
+        let mut votes: Vec<(usize, Vote)> = self
             .players
             .iter()
             .enumerate()
             .filter_map(|(i, p)| Some((i, p.vote.clone()?)))
             .collect();
+        if self.item().kind == Kind::Popular {
+            let won = winners(&votes);
+            for (player, vote) in &mut votes {
+                if won.contains(&vote.answer[0].as_u64().unwrap()) {
+                    vote.points = 1000;
+                }
+                self.players[*player].vote = Some(vote.clone());
+            }
+        }
         self.rounds.push((self.index, votes, self.roster));
         self.phase = Phase::Locked;
         self.deadline = now + LOCKED_MS;
     }
     fn award(&mut self) {
+        let graded = self.item().kind.scored();
         let mut ranked: Vec<&Player> = self.players[..self.roster]
             .iter()
             .filter(|p| p.place.is_some())
@@ -311,11 +346,13 @@ impl Game {
         for p in &mut self.players[..self.roster] {
             let points = p.vote.as_ref().map_or(0, |v| v.points);
             p.score += points;
-            p.streak = Some(if points > 0 {
-                p.streak.unwrap_or(0) + 1
-            } else {
-                0
-            });
+            if graded {
+                p.streak = Some(if points > 0 {
+                    p.streak.unwrap_or(0) + 1
+                } else {
+                    0
+                });
+            }
         }
         for i in 0..self.roster {
             let now = place(&self.players, self.players[i].score);
@@ -362,7 +399,7 @@ impl Model {
             match g.phase {
                 Phase::Question => g.lock(self.now),
                 Phase::Locked => {
-                    if g.item().kind.scored() {
+                    if g.item().kind.scored() || g.item().kind == Kind::Popular {
                         g.award();
                     }
                     g.phase = Phase::Spotlight;
@@ -673,7 +710,9 @@ fn report(g: &Game) -> Value {
         "rounds": g.rounds.iter().map(|(index, votes, attended)| {
             let item = &g.quiz[*index];
             let results = votes.iter().map(|(p, v)| result(g, item, *p, v)).collect::<Value>();
-            json!({"question": item.json(), "results": normal(item, &results), "participants": attended})
+            let mut question = item.json();
+            question["correct"] = revealed_key(item, votes);
+            json!({"question": question, "results": normal(item, &results), "participants": attended})
         }).collect::<Vec<_>>(),
     })
 }
@@ -805,7 +844,7 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
         );
         assert_eq!(
             view["question"]["correct"],
-            item.json()["correct"],
+            revealed_key(item, votes),
             "answer key on device {dev}"
         );
     }

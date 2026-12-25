@@ -105,6 +105,7 @@ pub enum Kind {
     Picture,
     Poll,
     Anonymous,
+    Popular,
     Text,
     Number,
     Order,
@@ -112,13 +113,14 @@ pub enum Kind {
     Cloud,
 }
 
-pub const KINDS: [Kind; 11] = [
+pub const KINDS: [Kind; 12] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
     Kind::Picture,
     Kind::Poll,
     Kind::Anonymous,
+    Kind::Popular,
     Kind::Text,
     Kind::Number,
     Kind::Order,
@@ -135,6 +137,7 @@ impl Kind {
             Kind::Picture => "picture",
             Kind::Poll => "poll",
             Kind::Anonymous => "anonymous",
+            Kind::Popular => "popular",
             Kind::Text => "text",
             Kind::Number => "number",
             Kind::Order => "order",
@@ -142,13 +145,18 @@ impl Kind {
             Kind::Cloud => "cloud",
         }
     }
-    /// guide.md: "Open questions include polls, anonymous polls, ratings and
-    /// word clouds. They award no points and preserve streaks."
+    /// Has an answer key. guide.md: "Open questions include polls, anonymous
+    /// polls, ratings and word clouds. They award no points and preserve
+    /// streaks." A popular vote has no key either. The room decides.
     pub fn scored(self) -> bool {
         !matches!(
             self,
-            Kind::Poll | Kind::Anonymous | Kind::Rating | Kind::Cloud
+            Kind::Poll | Kind::Anonymous | Kind::Popular | Kind::Rating | Kind::Cloud
         )
+    }
+    /// guide.md: "Anonymous polls and popular votes are live only."
+    pub fn live_only(self) -> bool {
+        matches!(self, Kind::Anonymous | Kind::Popular)
     }
 }
 

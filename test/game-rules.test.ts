@@ -46,6 +46,36 @@ function room(questions: Question[] = [item()]) {
   return { device, reports };
 }
 
+const position = ({ index, phase }: State) => ({ index, phase });
+
+// One host and a phone per vote. A missing vote is a player who skips.
+function popularRoom(choices: (number | undefined)[], questions: Question[]) {
+  const { device, reports } = room(questions);
+  const host = device(true);
+  const { pin } = host.send("start", { id: "rules" });
+  const phones = choices.map((_, i) => {
+    const phone = device();
+    const { token } = phone.send("join", { pin, name: "Player " + i });
+    return { ...phone, token };
+  });
+  const next = () => {
+    const reply = host.send("next", { pin, ...position(host.screen.state!) });
+    assert.equal(reply.error, undefined);
+  };
+  const vote = (list = choices) =>
+    list.forEach((choice, i) => {
+      if (choice === undefined) return;
+      const { index } = host.screen.state!;
+      const reply = phones[i].send("vote", { index, answer: [choice] });
+      assert.deepEqual(reply, { myCorrect: undefined });
+    });
+  const results = async () => {
+    while (host.screen.state!.phase !== "results") await delay(1);
+  };
+  const scores = () => phones.map((p) => p.screen.state!.me!.score);
+  return { device, reports, host, phones, pin, next, vote, results, scores };
+}
+
 test("a name is taken regardless of capitals and outer spaces", () => {
   const { device } = room();
   const { pin } = device(true).send("start", { id: "rules" });
@@ -104,4 +134,130 @@ test("the order of anonymous votes does not follow the order of the players", as
   // Twenty untouched shuffles in a row are practically impossible.
   assert.ok(orders.some((order) => order.join() !== votes.join()));
   host.send("end", { pin, index: rounds - 1, phase: "finished" });
+});
+
+test("everyone who voted for the most popular answer gets the same points", async () => {
+  const question = item(3, "popular", []);
+  const { reports, host, next, vote, results, scores } = popularRoom(
+    [2, 0, 2, undefined],
+    [question],
+  );
+  next();
+  vote();
+  next();
+  await results();
+  assert.deepEqual(scores(), [1000, 0, 1000, 0]);
+  const { state } = host.screen;
+  assert.deepEqual(state!.question!.correct, [2]);
+  assert.equal(state!.participants, 4);
+  next();
+  const [round] = reports[0].rounds;
+  assert.deepEqual(round.question, { ...question, correct: [2] });
+  // No time is stored, because speed does not count.
+  assert.deepEqual(round.results, [
+    { answer: [2], points: 1000, name: "Player 0" },
+    { answer: [0], points: 0, name: "Player 1" },
+    { answer: [2], points: 1000, name: "Player 2" },
+  ]);
+  assert.deepEqual(question.correct, [], "the saved quiz stays without a key");
+});
+
+test("tied answers all score, and a vote without votes scores nobody", async () => {
+  const question = item(4, "popular", []);
+  const { host, next, vote, results, scores } = popularRoom(
+    [1, 3, 1, 3, 0],
+    [question, question],
+  );
+  next();
+  vote();
+  next();
+  await results();
+  assert.deepEqual(scores(), [1000, 1000, 1000, 1000, 0]);
+  assert.deepEqual(host.screen.state!.question!.correct, [1, 3]);
+  next();
+  next();
+  await results();
+  assert.deepEqual(scores(), [1000, 1000, 1000, 1000, 0]);
+  assert.deepEqual(host.screen.state!.question!.correct, []);
+  assert.deepEqual(host.screen.state!.results, []);
+});
+
+test("the leading answer stays hidden until the reveal, even after a reconnect", async () => {
+  const { device, host, phones, pin, next, vote, results } = popularRoom(
+    [0, 0, 1],
+    [item(2, "popular", [])],
+  );
+  function check(phase: string) {
+    const phone = device();
+    phone.send("join", { pin, token: phones[0].token });
+    for (const { state } of [phone.screen, host.screen]) {
+      assert.equal(state!.phase, phase);
+      assert.deepEqual(state!.question!.correct, []);
+      assert.equal(state!.results, undefined);
+      assert.equal(state!.myCorrect, undefined);
+      assert.ok(state!.ranks.every(({ score }) => score === 0));
+    }
+    assert.equal(phone.screen.state!.voted, true);
+  }
+  next();
+  vote();
+  check("question");
+  next();
+  check("locked");
+  await results();
+  const late = device();
+  late.send("join", { pin, token: phones[0].token });
+  assert.equal(late.screen.state!.me!.score, 1000);
+  assert.deepEqual(late.screen.state!.question!.correct, [0]);
+});
+
+test("a popular vote neither adds to a streak nor breaks it", async () => {
+  const single = item(2, "single", [0]);
+  const { device } = room([single, item(2, "popular", []), single]);
+  const host = device(true);
+  const { pin } = host.send("start", { id: "rules" });
+  const phones = ["Ari", "Bo", "Cleo"].map((name) => {
+    const phone = device();
+    phone.send("join", { pin, name });
+    return phone;
+  });
+  const play = async (choices: number[]) => {
+    host.send("next", { pin, ...position(host.screen.state!) });
+    choices.forEach((choice, i) =>
+      phones[i].send("vote", {
+        index: host.screen.state!.index,
+        answer: [choice],
+      }),
+    );
+    host.send("next", { pin, ...position(host.screen.state!) });
+    while (host.screen.state!.phase !== "results") await delay(1);
+    return phones.map((p) => p.screen.state!.me!.streak);
+  };
+  assert.deepEqual(await play([0, 1, 1]), [1, 0, 0]);
+  // Ari is outvoted and Bo wins. Neither changes a streak.
+  assert.deepEqual(await play([0, 1, 1]), [1, 0, 0]);
+  assert.deepEqual(await play([0, 0, 1]), [2, 1, 0]);
+});
+
+test("points from popular votes move players on the leaderboard", async () => {
+  const question = item(2, "popular", []);
+  const { host, phones, next, vote, results, scores } = popularRoom(
+    [0, 0, 1],
+    [question, question],
+  );
+  next();
+  vote();
+  next();
+  await results();
+  next();
+  vote([0, 1, 1]);
+  next();
+  await results();
+  assert.deepEqual(scores(), [1000, 2000, 1000]);
+  // Places went from 1, 1, 3 to 2, 1, 2.
+  assert.deepEqual(
+    phones.map((p) => p.screen.state!.me!.movement),
+    [-1, 0, 1],
+  );
+  assert.equal(host.screen.state!.ranks[0].name, "Player 1");
 });

@@ -1,5 +1,11 @@
 import { answerText } from "./answers.ts";
-import { breakdown, fastestMs, formatTime, isScored } from "./scoring.ts";
+import {
+  awardsPoints,
+  breakdown,
+  fastestMs,
+  formatTime,
+  isScored,
+} from "./scoring.ts";
 import type { Report } from "./types.ts";
 
 export function describeRound({
@@ -21,10 +27,8 @@ export function describeRound({
     const player =
       question.type === "anonymous" ? "Anonymous" : (name ?? "Anonymous");
     const parts = [player, answerText(question, answer)];
-    if (scored) {
-      parts.push(points + " pts");
-      if (elapsedMs !== undefined) parts.push(formatTime(elapsedMs));
-    }
+    if (awardsPoints(question)) parts.push(points + " pts");
+    if (scored && elapsedMs !== undefined) parts.push(formatTime(elapsedMs));
     return {
       text: parts.join(" · "),
       fastest: fastest !== undefined && points > 0 && elapsedMs === fastest,
@@ -33,7 +37,12 @@ export function describeRound({
 
   return {
     summary: summary.join(" · "),
-    answer: scored ? answerText(question, question.correct) : undefined,
+    label: question.type === "popular" ? "Most votes" : "Answer",
+    // Only a popular vote without votes has points to give and no answer.
+    answer:
+      awardsPoints(question) && question.correct.length
+        ? answerText(question, question.correct)
+        : undefined,
     responses,
   };
 }

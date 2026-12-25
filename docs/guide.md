@@ -53,6 +53,7 @@ A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. 
 The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
 
 - **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. Multiple select requires the exact set and ordering requires the exact sequence. Typed answers ignore capitals, outer spaces and the style of quotes, apostrophes and dashes. Accents count, so `Malmo` does not match `Malmö`. Streaks and speed badges add no bonus points.
+- **Popular votes** have no correct answer. Everyone who voted for the answer with the most votes earns 1,000 points. If answers tie for the most votes, all of them win. Speed does not count, and streaks stay as they are. The screens say that the most votes win, and the counts stay hidden until the reveal. With only two players, every vote wins.
 - **Open questions** include polls, anonymous polls, ratings and word clouds. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
 
 ### Starter library
@@ -75,6 +76,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 
 - Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
 - Switching between single choice, multiple select and picture choice keeps a compatible answer. If several correct answers become one, select the intended answer before saving. Poll choices and ordering positions never become a correct answer automatically.
+- For a **Popular vote**, choose that question type and enter two to four answers. There is no answer to mark, because the room decides.
 - Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
 - Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds.
@@ -102,7 +104,7 @@ Which numbers are even?
 ### Other ways to play
 
 - **Practice** gives immediate feedback. **Flashcards** reveal answers on demand.
-- **Assign** shares a self-paced copy by QR code. Each attempt creates one report. If the connection drops during submission, retry from the same page. Reopening the assignment starts a separate attempt. Practice and assignments award 1,000 points per correct answer. Anonymous polls are live only. Use **Connect** to reshare or close an assignment.
+- **Assign** shares a self-paced copy by QR code. Each attempt creates one report. If the connection drops during submission, retry from the same page. Reopening the assignment starts a separate attempt. Practice and assignments award 1,000 points per correct answer. Anonymous polls and popular votes are live only. Use **Connect** to reshare or close an assignment.
 - **Connect → Pair device** gives a co-host full administrative access. Share the invitation privately, off the TV. It works once within two minutes. If two editors change the same quiz, copy your draft before refreshing. Changes are not merged automatically.
 
 ## Troubleshooting

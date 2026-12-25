@@ -243,7 +243,7 @@ function ReportRound({
   number: number;
 }) {
   const { question } = round;
-  const { summary, answer, responses } = describeRound(round);
+  const { summary, label, answer, responses } = describeRound(round);
   return (
     <details>
       <summary>
@@ -262,7 +262,11 @@ function ReportRound({
             </figure>
           ),
       )}
-      {answer !== undefined && <p>Answer · {answer}</p>}
+      {answer !== undefined && (
+        <p>
+          {label} · {answer}
+        </p>
+      )}
       {responses.map(({ text, fastest }, index) => (
         <div key={index} className="round-response">
           {text}
