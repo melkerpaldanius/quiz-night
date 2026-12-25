@@ -7,6 +7,7 @@ Quiz Night runs on a host computer. Players join over the local network using th
 - Prioritize high user value for low implementation effort. Finish one feature at a time, verify it, then suggest one next feature.
 - For documentation changes, check the instructions, links and screenshots against the app.
 - Preserve unrelated work. Keep changes ready for review and leave committing and pushing to the user's instructions.
+- Delete a branch once its pull request is merged. First check that `main` holds all of its changes. Keep a branch that has an open pull request or unmerged work, and say so.
 
 ## Test-driven development
 
