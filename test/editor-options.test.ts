@@ -137,3 +137,25 @@ test("settings of one question type do not come back after a detour to another",
   const rule = page.getByLabel("Who earns points");
   assert.equal(await rule.inputValue(), "exact");
 });
+
+test("a host pastes rows from a spreadsheet and is told which row to fix", async (t) => {
+  const { page, open, save } = await editor(t, draft());
+  await open("Draft");
+  await click(page, "Paste quiz");
+  const field = page.getByLabel("Paste questions");
+  const rows = "Capital of France?\t* Paris\tLondon\nEven?\t*2\t3\t";
+  await field.fill(rows + "\nWhy?\t*A");
+  await click(page, "Insert questions");
+  await page.getByText(/^Row 3 needs two to four answers/).waitFor();
+  await field.fill(rows + "*4");
+  await click(page, "Insert questions");
+  const { questions } = await save("Draft");
+  assert.deepEqual(
+    questions.map(({ type, prompt, correct }) => [type, prompt, correct]),
+    [
+      ["single", "Which one?", [0]],
+      ["single", "Capital of France?", [0]],
+      ["multi", "Even?", [0, 2]],
+    ],
+  );
+});

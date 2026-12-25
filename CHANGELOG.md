@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Golden questions, which are worth twice as much and announced by the owl.
 - Keep the standings secret until the podium.
 - Choose the same points for everyone, instead of more for faster answers.
+- Paste questions straight from a spreadsheet.
 - End the evening after any question with a podium and a saved report.
 - Remove a player from the lobby.
 - Stop new players from joining, before or during a game.

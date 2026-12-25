@@ -15,6 +15,7 @@
     "src/report.ts",
     "src/scoring.ts",
     "src/secrecy.ts",
+    "src/spreadsheet.ts",
     "src/text.ts",
     "src/verdicts.ts"
   ],

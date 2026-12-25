@@ -3,6 +3,7 @@ import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
+import { spreadsheetRows, type Row } from "./spreadsheet.ts";
 import * as z from "zod";
 import {
   kinds,
@@ -55,18 +56,54 @@ export function blank(type: Kind = "single"): Question {
   };
 }
 
+const isTooLong = (prompt: string, options: { text: string }[]) =>
+  prompt.length > 300 || options.some((o) => o.text.length > 120);
+
+// Answers with a star before each correct one, as in both paste formats.
+function readAnswers(lines: string[]) {
+  const correct: number[] = [];
+  const options = lines.map((line, i) => {
+    if (line.startsWith("*")) correct.push(i);
+    return { text: line.replace(/^\*\s*/, "") };
+  });
+  return { options, correct };
+}
+
+const pasted = (prompt: string, answers: ReturnType<typeof readAnswers>) => ({
+  ...blank(answers.correct.length > 1 ? "multi" : "single"),
+  prompt,
+  ...answers,
+});
+
+function questionFromRow({ number, cells: [prompt, ...cells] }: Row): Question {
+  const answers = readAnswers(cells);
+  const { options, correct } = answers;
+  const problem = !prompt
+    ? "needs a question in the first cell."
+    : options.length < 2 || options.length > 4
+      ? "needs two to four answers after the question."
+      : options.some((o) => !o.text)
+        ? "has an empty cell between its answers."
+        : !correct.length
+          ? "needs * before each correct answer."
+          : isTooLong(prompt, options)
+            ? "is too long. Use up to 300 characters for the question and 120 per answer."
+            : undefined;
+  if (problem) throw Error(`Row ${number} ${problem}`);
+  return pasted(prompt, answers);
+}
+
 export function parsePaste(source: string): Question[] {
+  const rows = spreadsheetRows(source);
+  if (rows) return rows.map(questionFromRow);
   return source
     .trim()
     .split(/\r?\n\s*\r?\n/)
     .map((group, i) => {
       const [prompt, ...lines] = group.split(/\r?\n/).map((s) => s.trim());
-      const correct: number[] = [];
-      const options = lines.map((line, j) => {
-        if (line.startsWith("*")) correct.push(j);
-        return { text: line.replace(/^\*\s*/, "") };
-      });
-      if (prompt.length > 300 || options.some((o) => o.text.length > 120))
+      const answers = readAnswers(lines);
+      const { options, correct } = answers;
+      if (isTooLong(prompt, options))
         throw Error(
           "Question " +
             (i + 1) +
@@ -84,12 +121,7 @@ export function parsePaste(source: string): Question[] {
             (i + 1) +
             " needs a prompt, 2–4 choices and * before each correct answer.",
         );
-      return {
-        ...blank(correct.length > 1 ? "multi" : "single"),
-        prompt,
-        options,
-        correct,
-      };
+      return pasted(prompt, answers);
     });
 }
 

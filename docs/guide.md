@@ -117,7 +117,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - On a computer set to reduce motion, the picture and the quote stand still.
 - Photos become JPEGs, so a transparent background turns white. Only use photos of people who are fine with it.
 
-**Paste quiz** accepts exported JSON or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
+**Paste quiz** accepts exported JSON, rows from a spreadsheet or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
 
 ```text
 Which planet is closest to the Sun?
@@ -130,6 +130,15 @@ Which numbers are even?
 3
 * 4
 ```
+
+You can also collect questions in a spreadsheet, select the rows and paste them. Put the question in the first column and two to four answers in the next ones, and mark each correct answer with a star. No heading row is needed.
+
+| A | B | C | D | E |
+| --- | --- | --- | --- | --- |
+| Which planet is closest to the Sun? | \* Mercury | Mars | Venus | |
+| Which numbers are even? | \* 2 | 3 | \* 4 | |
+
+Several stars make a multiple select question. Empty cells at the end of a row and empty rows are ignored, and a line break inside a cell becomes a space. If a row cannot be used, the editor gives its number and what is wrong, and adds nothing.
 
 **Copy quiz** in the editor shows the quiz with its photos as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
 
@@ -199,7 +208,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.
