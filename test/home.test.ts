@@ -4,7 +4,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import type { Quiz } from "../src/types.ts";
-import { click, draft, evening, question } from "./evening.ts";
+import { click, draft, evening, question, wheelTo } from "./evening.ts";
 
 // The library, studying and reports, on the real server.
 let browser: Browser;
@@ -116,10 +116,11 @@ test("a report gives tied players the same place", async (t) => {
   assert.deepEqual(places, [1, 1, 3]);
 });
 
-test("a host who has left a running game finds the way back", async (t) => {
+test("a host who starts a second game finds the way to the first", async (t) => {
   const { host, open, player } = await evening(t, browser, draft());
-  const { pin } = await host("Draft");
+  // This page was open before the game began, so it does not know of it.
   const other = await open("/", 1280);
+  const { pin } = await host("Draft");
   await pick(other, "Draft");
   await click(other, "Start game");
   await other.getByText("A game is already running.").waitFor();
@@ -144,23 +145,24 @@ test("a player who typed the PIN is still in the game after a reload", async (t)
 test("phones on a network without WebSockets get in as well", async (t) => {
   const { host, open } = await evening(t, browser, draft());
   const { page, pin } = await host("Draft");
-  const phone = await open("/?pin=" + pin);
-  await phone.addInitScript(() => {
-    // As behind a proxy that refuses the upgrade.
-    class Refused extends EventTarget {
-      onerror?: (event: Event) => void;
-      constructor() {
-        super();
-        setTimeout(() => this.onerror?.(new Event("error")));
+  for (const [i, end] of ["onerror", "onclose"].entries()) {
+    const phone = await open("/?pin=" + pin);
+    await phone.addInitScript((end) => {
+      // A proxy can refuse the upgrade, or just close it without an error.
+      class Refused extends EventTarget {
+        constructor() {
+          super();
+          setTimeout(() => (this as any)[end]?.(new Event(end.slice(2))));
+        }
+        close() {}
       }
-      close() {}
-    }
-    Object.assign(window, { WebSocket: Refused });
-  });
-  await phone.reload();
-  await phone.getByLabel("Nickname").fill("Ari");
-  await click(phone, "Join game");
-  await page.getByText("1 joined").waitFor();
+      Object.assign(window, { WebSocket: Refused });
+    }, end);
+    await phone.reload();
+    await phone.getByLabel("Nickname").fill("Player " + i);
+    await click(phone, "Join game");
+    await page.getByText(`${i + 1} joined`).waitFor();
+  }
 });
 
 test("the lobby's code can be scanned from the sofa and keeps the chosen network", async (t) => {
@@ -184,7 +186,8 @@ test("the lobby's code can be scanned from the sofa and keeps the chosen network
   );
   assert.match((await read())!, /^http:\/\/192\.168\.1\.4:3000\/\?pin=\d{6}$/);
   // A phone reads about ten times the width of a code away.
-  assert.ok((await code.boundingBox())!.width >= 200);
+  const { width, height } = (await code.boundingBox())!;
+  assert.ok(width >= 200 && Math.abs(width - height) < 2);
   await page.reload();
   await page.getByRole("button", { name: /^Resume game/ }).click();
   assert.equal(await choice.inputValue(), "192.168.1.4");
@@ -201,10 +204,18 @@ test("the last of many quizzes can be reached on a phone and a laptop", async (t
     const page = await open("/", width, height);
     const last = page.locator(".pack").last();
     const title = (await last.innerText()).split("\n")[0];
-    await page.locator(".shelf").hover();
-    await page.mouse.wheel(0, 10_000);
-    await page.mouse.wheel(0, 10_000);
+    await wheelTo(page, page.locator(".shelf"), last);
     await last.click();
     await page.locator(".feature h2", { hasText: title }).waitFor();
   }
+});
+
+test("an exported quiz carries its title in the file name", async (t) => {
+  const { open } = await evening(t, browser, draft({ title: "Friday trivia" }));
+  const page = await open();
+  await pick(page, "Friday trivia");
+  const downloading = page.waitForEvent("download");
+  await click(page, "Export");
+  const file = await downloading;
+  assert.equal(file.suggestedFilename(), "Friday trivia.json");
 });

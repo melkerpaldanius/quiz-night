@@ -2,7 +2,7 @@ import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Browser } from "playwright";
 import type { Question, Quiz } from "../src/types.ts";
-import { click, draft, evening, question } from "./evening.ts";
+import { click, draft, evening, question, wheelTo } from "./evening.ts";
 
 // Every change to a draft that could lose or spoil someone's work, as a host
 // makes it and as the server keeps it.
@@ -166,8 +166,7 @@ test("music is on when its box is ticked, and a quiz stops at 100 questions", as
   await page.getByRole("button", { name: /^1\. / }).click();
   const last = page.getByRole("button", { name: /^100\. / });
   const list = page.getByRole("navigation", { name: "Questions" });
-  await list.hover();
-  await page.mouse.wheel(20_000, 20_000);
+  await wheelTo(page, list, last);
   await last.click();
   const quiz = await save();
   assert.equal(quiz.music, true);
