@@ -416,14 +416,13 @@ try {
   let interruptedPhoto;
   let retriedPhoto = false;
   if (phones.length === 20) {
-    await last.route(
-      "**/photos/*",
-      async (route) => {
-        interruptedPhoto = new URL(route.request().url()).pathname;
-        await route.abort("failed");
-      },
-      { times: 1 },
-    );
+    // Keep the route for the whole game. With `times: 1`, Playwright removes it
+    // while the phone retries and can miss the response that this check needs.
+    await last.route("**/photos/*", async (route) => {
+      if (interruptedPhoto) return route.continue();
+      interruptedPhoto = new URL(route.request().url()).pathname;
+      await route.abort("failed");
+    });
     last.on("response", (response) => {
       if (
         new URL(response.url()).pathname === interruptedPhoto &&
