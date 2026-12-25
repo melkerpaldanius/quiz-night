@@ -137,3 +137,16 @@ test("a live game serves the photo of a meme from a random address", () => {
   assert.equal(file.bytes.toString("base64"), image.split(",")[1]);
   assert.ok(!("meme" in photos.present(plain)));
 });
+
+test("a photo that is used twice has one address, and a new game another", () => {
+  const photos = new LivePhotos();
+  const image = "data:image/png;base64,iVBORw0KGgo=";
+  const question = { ...item(2), image, options: [{ text: "", image }] };
+  const first = photos.present(question);
+  assert.match(first.image!, /^\/photos\/[0-9a-f-]{36}$/);
+  assert.equal(first.options[0].image, first.image);
+  assert.equal(photos.present(question).image, first.image);
+  photos.clear();
+  assert.equal(photos.get(first.image!.slice(8)), undefined);
+  assert.notEqual(photos.present(question).image, first.image);
+});

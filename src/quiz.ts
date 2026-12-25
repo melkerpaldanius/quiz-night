@@ -103,11 +103,16 @@ export function parsePaste(source: string): Question[] {
   const rows = spreadsheetRows(source);
   const whole = rows.filter((row) => !rowProblem(row)).length;
   if (whole && whole * 2 >= rows.length) return rows.map(questionFromRow);
+  // Rows with an empty first cell beside rows with several cells are a table,
+  // too. As text, one question would swallow the answers of the next.
+  const several = (row?: Row) =>
+    (row?.cells.filter((text) => text).length ?? 0) > 1;
+  if (rows.some(({ cells }) => !cells[0]) && rows.some((row) => several(row)))
+    return rows.map(questionFromRow);
   try {
     return parseBlocks(source);
   } catch (problem) {
-    if (rows[0]?.cells.filter((text) => text).length > 1)
-      return rows.map(questionFromRow);
+    if (several(rows[0])) return rows.map(questionFromRow);
     throw problem;
   }
 }

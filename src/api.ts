@@ -102,10 +102,9 @@ function change(
     return fail("Invalid quiz identifier");
   const current = version(store.get(key));
   const saved = quiz && { ...quiz, id: key };
-  // Return a lost acknowledgement only for an identical creation.
-  // An edited copy must still trigger the usual version conflict.
-  if (creationId && current && current === version(saved))
-    return reply({ id: key, version: current });
+  // The reply to the same request may have been lost. What it asked for is
+  // already so, and only something else is a conflict.
+  if (current === version(saved)) return reply({ id: key, version: current });
   if (current !== body.version)
     return fail(
       "Quiz changed on another device. Use Copy quiz to keep this draft, then reload and paste it into a new quiz.",
@@ -194,9 +193,22 @@ function report(db: DatabaseSync, store: Store, id: string) {
   return large(store.decode<Report>(String(row.body)));
 }
 
+function damaged(db: DatabaseSync) {
+  const count = (sql: string) => db.prepare(sql).all();
+  return [
+    ...count("SELECT rowid AS id FROM reports WHERE NOT json_valid(body)").map(
+      ({ id }) => `Report ${id} is damaged and cannot be shown.`,
+    ),
+    ...count("SELECT id FROM tasks WHERE NOT json_valid(body)").map(
+      () => "An assignment is damaged and cannot be shown.",
+    ),
+  ];
+}
+
 function library({ db, store, port }: ApiOptions, laptop: boolean) {
   const warnings: string[] = [];
   const quizzes = store.list(warnings);
+  warnings.push(...damaged(db));
   return large({
     quizzes,
     warnings,
@@ -206,12 +218,14 @@ function library({ db, store, port }: ApiOptions, laptop: boolean) {
     laptop,
     reports: db
       .prepare(
-        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks FROM reports ORDER BY rowid DESC",
+        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks FROM reports WHERE json_valid(body) ORDER BY rowid DESC",
       )
       .all()
       .map((r) => ({ ...r, ranks: JSON.parse(String(r.ranks)) })),
     tasks: db
-      .prepare("SELECT id,json_extract(body,'$.title') AS title FROM tasks")
+      .prepare(
+        "SELECT id,json_extract(body,'$.title') AS title FROM tasks WHERE json_valid(body)",
+      )
       .all(),
   });
 }

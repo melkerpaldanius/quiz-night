@@ -10,7 +10,7 @@ import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
 import { awardsPoints, isScored, points, valid, worth } from "./scoring.ts";
 import { forPlayer, namesOnly } from "./secrecy.ts";
-import { readAs } from "./text.ts";
+import { readAs, seenAs } from "./text.ts";
 
 type Player = {
   rank: Rank;
@@ -19,7 +19,7 @@ type Player = {
   left?: number;
   joinKey?: string;
   lastPlace?: number;
-  // Let the latest question pass without an answer or even a connection.
+  // Has been gone for so long that the next questions do not wait.
   away?: boolean;
   // When the last screen of this player lost its connection.
   lostAt?: number;
@@ -44,6 +44,7 @@ type Session = {
   closed?: boolean;
   // Questions stay open until everyone has answered, or until a host ends them.
   untimed?: boolean;
+  openedAt: number;
   // When the latest answer to this question came in.
   answeredAt?: number;
   // Seconds between the questions of a game that moves on by itself.
@@ -284,9 +285,10 @@ function newcomerProblem(g: Session, socket: Socket, name: string) {
   if (g.phase === "finished") return "Game over";
   if (g.closed) return "The host does not let in any new players";
   if (g.viewers.has(socket)) return "Already joined";
-  if (!name || name.length > 24) return "Choose a name of 1 to 24 characters";
+  if (!seenAs(name) || name.length > 24)
+    return "Choose a name of 1 to 24 characters";
   for (const { rank } of g.players.values())
-    if (readAs(rank.name) === readAs(name)) return "That name is taken";
+    if (seenAs(rank.name) === seenAs(name)) return "That name is taken";
 }
 
 // Takes a screen out of the game. The same player may have another tab open.
@@ -355,8 +357,11 @@ const hasScreen = (g: Session) => [...g.viewers.values()].includes(null);
 // How long a game that moves on by itself stays where a host would press a
 // button. Nothing when it has to wait for one.
 function stay(g: Session, { loadingMs = 20_000 }: Timings) {
-  if (!g.auto || g.paused || !hasScreen(g)) return;
+  if (!g.auto || !hasScreen(g)) return;
+  // A pause can come a step too late. It holds the next results, because only
+  // they have a button to go on.
   if (g.phase === "loading") return loadingMs;
+  if (g.paused) return;
   const { meme } = g.quiz.questions[g.index];
   return Math.round(1000 * Math.max(g.auto, meme ? memeTime(meme.text) : 0));
 }
@@ -381,11 +386,15 @@ function stop(room: Room, g: Session, error: string): Reply {
   return { error };
 }
 
+const aMinute = 60_000;
 const timeFor = (g: Session) => 1000 * g.quiz.questions[g.index].seconds;
 
 // When the question ends, if it does so without a host. The time is up, or
 // nobody is left to wait for.
-function endOfVoting(g: Session, { allInMs = 1200, lostMs = 60_000 }: Timings) {
+function endOfVoting(
+  g: Session,
+  { allInMs = 1200, lostMs = aMinute }: Timings,
+) {
   const timeUp = g.untimed ? Infinity : g.deadline;
   if (g.answeredAt === undefined || !(g.untimed || g.auto)) return timeUp;
   let end = g.answeredAt + allInMs;
@@ -393,7 +402,8 @@ function endOfVoting(g: Session, { allInMs = 1200, lostMs = 60_000 }: Timings) {
     if (vote || away) continue;
     // With a clock, a phone that dropped out may be back before time is up.
     if (!g.untimed || lostAt === undefined) return timeUp;
-    end = Math.max(end, lostAt + lostMs);
+    // Phones fall asleep between the questions, and wake up when one opens.
+    end = Math.max(end, Math.max(lostAt, g.openedAt) + lostMs);
   }
   return Math.min(end, timeUp);
 }
@@ -414,7 +424,8 @@ function beginVoting(room: Room, g: Session) {
     clearTimeout(g.timer);
     g.phase = "question";
     g.answeredAt = undefined;
-    g.deadline = g.untimed ? 0 : Date.now() + timeFor(g);
+    g.openedAt = Date.now();
+    g.deadline = g.untimed ? 0 : g.openedAt + timeFor(g);
     endVotingInTime(room, g);
     publish(g);
   };
@@ -425,11 +436,16 @@ function beginVoting(room: Room, g: Session) {
 
 function lock(room: Room, g: Session) {
   const { timings } = room;
+  const { lostMs = aMinute } = timings;
   // Freeze eligibility when voting closes. Late joins can watch the reveal.
   const players = [...g.players.values()];
-  const connected = new Set(g.viewers.values());
-  for (const player of players)
-    player.away = !player.vote && !connected.has(player);
+  for (const player of players) {
+    const { vote, lostAt } = player;
+    player.away =
+      !vote &&
+      lostAt !== undefined &&
+      (lostAt <= g.openedAt || Date.now() - lostAt >= lostMs);
+  }
   recordRound(g, players);
   timedPhase(g, "locked", timings.lockedMs, () => {
     if (awardsPoints(g.quiz.questions[g.index])) awardPoints(g, players);
@@ -536,6 +552,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     untimed,
     pin,
     index: 0,
+    openedAt: 0,
     phase: "lobby",
     deadline: 0,
     players: new Map(),
@@ -699,7 +716,10 @@ function goOn(room: Room, g: Session): Reply {
     lock(room, g);
     return {};
   }
-  if (g.phase === "lobby") return startRound(room, g, 0);
+  if (g.phase === "lobby")
+    return g.players.size
+      ? startRound(room, g, 0)
+      : { error: "Wait for a player to join." };
   if (g.index + 1 < g.quiz.questions.length)
     return startRound(room, g, g.index + 1);
   return finish(room, g);
@@ -790,10 +810,17 @@ function hostControls(room: Room, socket: Socket) {
       ? finish(room, g)
       : { error: "Wait for the results." },
   );
-  control("end", () => {
-    close(room);
-    return {};
-  });
+  control(
+    "end",
+    (g, { index, phase, confirmed }) => {
+      // The game may move on by itself while a host reads "Close the game?".
+      if (confirmed !== true && !(g.index === index && g.phase === phase))
+        return { error: "The game has already moved on." };
+      close(room);
+      return {};
+    },
+    true,
+  );
 }
 
 function connect(room: Room, socket: Socket) {

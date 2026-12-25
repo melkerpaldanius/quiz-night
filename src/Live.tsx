@@ -49,6 +49,7 @@ import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
+import { SteadyButton } from "./SteadyButton.tsx";
 import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
 
@@ -328,8 +329,7 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
       <TypedAnswers
         results={results}
         approved={s.approved}
-        // Stays enabled while waiting for the reply. Disabling a button takes the
-        // focus from people who use a keyboard, and asking twice does no harm.
+        // Asking twice does no harm, so there is no need to wait for a reply.
         disabled={!online}
         approve={(answer, approved) =>
           session.request("approve", { ...expected(s), answer, approved })
@@ -437,9 +437,12 @@ function Clock({
 }
 
 // What a game that moves on by itself does next, and when.
+function Countdown({ s, step }: { s: State; step: string }) {
+  return `${step} in ${useSecondsLeft(s)} s`;
+}
+
 function UpNext({ s, session }: StageProps) {
   const { busy, online } = session;
-  const left = useSecondsLeft(s);
   const loading = s.phase === "loading";
   const step = loading
     ? "Starts anyway"
@@ -449,7 +452,11 @@ function UpNext({ s, session }: StageProps) {
   return (
     <div className="row up-next">
       <span>
-        {s.paused ? "Paused" : s.deadline ? `${step} in ${left} s` : ""}
+        {s.deadline ? (
+          <Countdown key={s.deadline} s={s} step={step} />
+        ) : s.paused ? (
+          "Paused"
+        ) : null}
       </span>
       {!loading && (
         <PauseGame
@@ -773,6 +780,7 @@ async function prepare(
 function roundReceiver(session: Connection) {
   const { update, setExpired, setError } = session;
   let loading: AbortController | undefined;
+  let screen = "";
   const photos = new Map<string, string>();
 
   function receive(s: State) {
@@ -800,7 +808,10 @@ function roundReceiver(session: Connection) {
     update(s);
     setExpired(false);
     setError("");
-    window.scrollTo(0, 0);
+    // An update of the same screen must not pull anyone away from their place.
+    const next = [s.pin, s.index, s.phase].join();
+    if (next !== screen) window.scrollTo(0, 0);
+    screen = next;
   }
   return { receive, abort: () => loading?.abort() };
 }
@@ -989,9 +1000,16 @@ function LiveHeader({ session, s }: StageProps) {
       {host && !finished && (
         <EndGame
           counted={s.phase === "results"}
-          disabled={busy || !online}
+          disabled={!online}
           podium={() => session.request("podium", expected(s))}
-          close={() => session.request("end", expected(s))}
+          close={() =>
+            session.request("end", { ...expected(s), confirmed: true })
+          }
+          hold={
+            s.auto && !s.paused
+              ? (paused) => session.request("pause", { ...expected(s), paused })
+              : undefined
+          }
         />
       )}
     </header>
@@ -999,11 +1017,10 @@ function LiveHeader({ session, s }: StageProps) {
 }
 
 function GameDoor({ session, s }: StageProps) {
-  const { busy, online } = session;
   return (
     <Door
       closed={s.closed}
-      disabled={busy || !online}
+      disabled={!session.online}
       change={(closed) => session.request("door", { ...expected(s), closed })}
     />
   );
@@ -1016,21 +1033,21 @@ function StartControls({
 }: StageProps & { next: () => void }) {
   const { busy, online } = session;
   return (
-    <>
+    <div className="live-start">
       <div className="row">
         <GameDoor session={session} s={s} />
         <Pace
           seconds={s.auto}
-          disabled={busy || !online}
+          disabled={!online}
           change={(seconds) =>
             session.request("pace", { ...expected(s), seconds })
           }
         />
       </div>
-      <button disabled={busy || !online || !s.ranks.length} onClick={next}>
+      <SteadyButton waiting={busy || !online || !s.ranks.length} onClick={next}>
         Start quiz <ArrowRight />
-      </button>
-    </>
+      </SteadyButton>
+    </div>
   );
 }
 
@@ -1143,6 +1160,13 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
   const { busy, online } = session;
   const finished = s.phase === "finished",
     asking = s.phase === "question";
+  const screen = s.index + s.phase;
+  const main = useRef<HTMLButtonElement>(null);
+  // The button before this one is gone, and the keyboard's place with it.
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      main.current?.focus({ preventScroll: true });
+  }, [screen]);
   return (
     <footer className="row">
       <span>PIN {s.pin}</span>
@@ -1151,10 +1175,12 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}
       {!!s.auto && (s.phase === "results" || s.phase === "loading") && (
-        <UpNext key={s.deadline} s={s} session={session} />
+        <UpNext s={s} session={session} />
       )}
-      <button
-        disabled={busy || !online}
+      <SteadyButton
+        ref={main}
+        waiting={busy || !online}
+        screen={screen}
         onClick={finished ? () => session.request("end", expected(s)) : next}
       >
         {finished
@@ -1167,7 +1193,7 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
                 ? "Show podium"
                 : "Next question"}
         <ArrowRight />
-      </button>
+      </SteadyButton>
     </footer>
   );
 }

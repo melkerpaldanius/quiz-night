@@ -17,7 +17,8 @@ type Setup = {
   quiz?: Partial<Quiz>;
   // Throws while the report cannot be saved.
   save?: (report: Report) => void;
-  timings?: Parameters<typeof games>[4];
+  // No time at all, unless a test sets it or asks for that of a real evening.
+  timings?: Parameters<typeof games>[4] | "real";
   // What a host chooses beside Start game.
   start?: { mix?: unknown; untimed?: unknown };
 };
@@ -53,7 +54,9 @@ export function room(
       reports.push(report);
     },
     photos,
-    timings ?? { goldenMs: 0, lockedMs: 0, spotlightMs: 0 },
+    timings === "real"
+      ? undefined
+      : (timings ?? { goldenMs: 0, lockedMs: 0, spotlightMs: 0 }),
   );
   function device(host = false) {
     const handlers = new Map<string, Handler>();

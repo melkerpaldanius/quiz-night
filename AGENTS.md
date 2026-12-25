@@ -99,6 +99,16 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 - It runs every week with a new seed.
 - A clean run means that no generated input broke a known rule, not that the code is correct. A new rule finds more than a longer search.
 
+### Which fixture to use
+
+- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`.
+- `test/access.test.ts` asks the real server what a phone may do. Add every new API action and host message to its lists.
+- `test/stage.ts` shows the real screens with states that the test makes up. Use it for layout, wording and what a button sends. A made-up state can be one that the server never sends, so never test a rule with it.
+- `test/evening.ts` gives a real server and a page per person. Use it for a flow, and add a step to an existing one before starting another.
+- `test/phones.browser.ts` plays one evening with the phones in the engine of Safari and Firefox. Add every new kind of question to it.
+
+A test that was written after the code has never failed. Before you trust it, break the code in the way a developer could and see it fail.
+
 When closing a gap, verify that the test detects the missing or incorrect behavior, then run the relevant suite. Report remaining gaps by scenario and distinguish simulated devices from native platform runs.
 
 ## Low coupling and testability
@@ -158,7 +168,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/practice.ts` scores practice and counts streaks.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
-- `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/HostTools.tsx` has the host's buttons beside the next question.
+- `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.
 - `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion.
 - `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses and `src/generate.ts` talks to the local AI. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
@@ -180,6 +190,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Quiz validation and imports | `node --test test/editor.test.ts` |
 | Library and editing flows after building | `node --test test/library.test.ts test/collaboration.test.ts` |
 | Mobile editor, pictures and export | `node test/editor.browser.mjs` |
+| Phones with the engine of Safari or Firefox, after `npx playwright install webkit firefox` | `npm run test:phones -- webkit` |
 | Full suite | `npm test` |
 | Native launcher on the current OS | `npm run package` on Linux, then `node test/launcher.mjs` with that ZIP in `release/` on the target OS |
 | Packaged release and multiplayer rehearsal | `npm run package` then `npm run verify:release` |

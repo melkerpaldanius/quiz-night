@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   changeQuestionType,
+  changeTypeAgain,
   copyQuestion,
   duplicateQuiz,
   firstDraftIssue,
@@ -11,7 +12,7 @@ import {
 } from "../src/draft.ts";
 import { blank, parsePaste, validate } from "../src/quiz.ts";
 import { points } from "../src/scoring.ts";
-import type { Question, Quiz } from "../src/types.ts";
+import type { Kind, Question, Quiz } from "../src/types.ts";
 import { item } from "./question.ts";
 
 function draft(): Quiz {
@@ -301,4 +302,39 @@ test("too many or too large questions add nothing", () => {
   assert.equal(insertQuestions(large, 0, heavy(2)).length, 4);
   assert.throws(() => insertQuestions(large, 0, heavy(3)), /8 MB per quiz/);
   assert.equal(large.questions.length, 2);
+});
+
+test("stepping through the types brings the answers back as soon as a type can hold them", () => {
+  const options = ["Rome", "Paris", "London", "Oslo"].map((text) => ({ text }));
+  const start = { ...blank("single"), prompt: "Where?", options, correct: [1] };
+  const walk = (first: Question, ...types: Kind[]) => {
+    const seen: Question[] = [];
+    let q = first;
+    for (const type of types) {
+      const next = changeTypeAgain(q, type, seen);
+      seen.unshift(q);
+      q = next;
+    }
+    return q;
+  };
+  // Down, down and up again in the menu passes True or false.
+  const picture = walk(start, "multi", "boolean", "picture");
+  assert.deepEqual([picture.options, picture.correct], [options, [1]]);
+  assert.deepEqual(walk(start, "text", "single"), start);
+  assert.deepEqual(walk(start, "rating", "cloud", "single"), start);
+  // The latest version counts, not the first one.
+  const edited = { ...start, options: options.slice(0, 2), correct: [0] };
+  assert.deepEqual(
+    changeTypeAgain({ ...blank("text"), prompt: "Where?" }, "single", [
+      edited,
+      start,
+    ]).options,
+    edited.options,
+  );
+  // Typed answers and their spellings stay with the type they were made for.
+  const typed = { ...blank("text"), correct: "Paris", accept: ["Lutetia"] };
+  assert.deepEqual(walk(typed, "single", "text"), blank("text"));
+  // True or false has its own two answers, and nothing comes from nowhere.
+  assert.deepEqual(walk(start, "boolean").options, blank("boolean").options);
+  assert.deepEqual(walk(blank("single"), "text", "single"), blank("single"));
 });

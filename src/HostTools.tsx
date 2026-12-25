@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Maximize, Minimize, Pause, Play, Plus, X } from "lucide-react";
 import { typedAnswers } from "./award.ts";
+import { SteadyButton } from "./SteadyButton.tsx";
 import type { Rank, Result } from "./types.ts";
 
 // What a host can do beside asking the next question. Phones get none of it.
@@ -11,28 +12,55 @@ type EndGameProps = {
   disabled: boolean;
   podium: () => void;
   close: () => void;
+  // Stops and starts the countdown of a game that moves on by itself.
+  hold?: (paused: boolean) => void;
 };
 
-export function EndGame({ counted, disabled, podium, close }: EndGameProps) {
+export function EndGame(props: EndGameProps) {
+  const { counted, disabled, podium, close, hold } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  const letGo = useRef<() => void>(undefined);
   function end() {
-    if (counted) dialog.current?.showModal();
-    else if (confirm("Close the game for everyone?")) close();
+    if (!counted) {
+      if (confirm("Close the game for everyone?")) close();
+      return;
+    }
+    // The next question would take the choice away from the host.
+    hold?.(true);
+    letGo.current = hold && (() => hold(false));
+    dialog.current?.showModal();
   }
+  function goOn() {
+    letGo.current?.();
+    letGo.current = undefined;
+  }
+  function choose(action: () => void) {
+    letGo.current = undefined;
+    action();
+  }
+  // Another host can move on as well, and then the dialog is gone.
+  useEffect(() => {
+    if (!counted) goOn();
+  }, [counted]);
   return (
     <>
       <button className="secondary" onClick={end} disabled={disabled}>
         End game
       </button>
       {counted && (
-        <dialog ref={dialog} className="end-game" aria-label="End the game">
+        <dialog
+          ref={dialog}
+          className="end-game"
+          aria-label="End the game"
+          onClose={goOn}
+        >
           <form method="dialog">
             <h2>End the game here?</h2>
             <p>The podium shows the scores so far and saves the report.</p>
-            <button autoFocus onClick={podium}>
+            <button autoFocus onClick={() => choose(podium)}>
               Show podium
             </button>
-            <button className="secondary" onClick={close}>
+            <button className="secondary" onClick={() => choose(close)}>
               Close without saving
             </button>
             <button className="secondary">Keep playing</button>
@@ -109,15 +137,16 @@ export function TypedAnswers({
               {verdict === "right" ? (
                 chip
               ) : (
-                <button
+                <SteadyButton
                   className="secondary"
                   aria-label={text + ", count as right"}
                   aria-pressed={verdict === "approved"}
-                  disabled={disabled}
+                  waiting={disabled}
+                  screen={verdict}
                   onClick={() => approve(word, verdict === "wrong")}
                 >
                   {chip}
-                </button>
+                </SteadyButton>
               )}
             </span>
           );
@@ -219,13 +248,14 @@ export function PauseGame({
 }) {
   const Icon = paused ? Play : Pause;
   return (
-    <button
+    <SteadyButton
       className="secondary"
-      disabled={disabled}
+      waiting={disabled}
+      screen={String(!!paused)}
       onClick={() => change(!paused)}
     >
       <Icon size={18} aria-hidden />
       {paused ? "Continue" : "Pause"}
-    </button>
+    </SteadyButton>
   );
 }

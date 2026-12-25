@@ -494,3 +494,38 @@ test("with a clock a lost phone keeps its chance until a long time is up", (t) =
   game.wait(1);
   assert.deepEqual(game.at(), ["locked", 0]);
 });
+
+test("a phone lost in the last second was not away for the whole question", (t) => {
+  const game = evening(t, [item(), item()]);
+  const [ari, bo] = game.phones;
+  const vote = () =>
+    ari.send("vote", { index: game.state().index, answer: [0] });
+  game.next();
+  vote();
+  game.wait(19_000);
+  bo.drop();
+  game.wait(1_000);
+  assert.deepEqual(game.at(), ["locked", 0]);
+  game.wait(10);
+  game.wait(10);
+  game.wait(10_000);
+  vote();
+  game.wait(19_999);
+  assert.deepEqual(game.at(), ["question", 1], "Bo may come back");
+});
+
+test("a pause that comes a step too late holds the results, not the pictures", (t) => {
+  const game = evening(t, [item(), item()], { photos });
+  const [ari] = game.phones;
+  game.next();
+  assert.equal(game.state().phase, "loading");
+  game.pause(true);
+  assert.equal(game.state().deadline - Date.now(), 20_000);
+  game.wait(20_000);
+  assert.deepEqual(game.at(), ["question", 0]);
+  ari.send("vote", { index: 0, answer: [0] });
+  game.untilResults();
+  assert.equal(game.state().paused, true);
+  game.wait(600_000);
+  assert.deepEqual(game.at(), ["results", 0]);
+});

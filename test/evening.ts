@@ -3,12 +3,34 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Browser, Page } from "playwright";
+import type { Browser, Locator, Page } from "playwright";
 import { launch } from "../src/server.ts";
 import type { Question, Quiz } from "../src/types.ts";
 
 export const click = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
+
+// Turns the wheel over a list, as a person does, until the item is in sight. A
+// click alone would prove nothing, because Playwright scrolls what people cannot.
+export async function wheelTo(page: Page, list: Locator, item: Locator) {
+  await list.hover();
+  await page.mouse.wheel(20_000, 20_000);
+  await page.waitForFunction(
+    ([list, item]) => {
+      const a = list!.getBoundingClientRect();
+      const b = item!.getBoundingClientRect();
+      const right = Math.min(a.right, innerWidth);
+      const bottom = Math.min(a.bottom, innerHeight);
+      return (
+        b.left >= Math.max(a.left, 0) - 1 &&
+        b.top >= Math.max(a.top, 0) - 1 &&
+        b.right <= right + 1 &&
+        b.bottom <= bottom + 1
+      );
+    },
+    [await list.elementHandle(), await item.elementHandle()] as const,
+  );
+}
 
 export const question = (patch: Partial<Question> = {}): Question => ({
   type: "single",
