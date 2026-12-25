@@ -28,6 +28,22 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 - Small GIFs keep moving, and pictures with a see-through background keep it. Before, every photo became a still JPEG with a white background.
 - The answers of an ordering question are mixed for the players. Tapping from top to bottom no longer gives full points.
+- A name needs something to see, and names that differ only in extra spaces or invisible characters count as the same.
+- A game needs at least one player to start, also when the last one is removed at the same moment.
+
+### Fixed
+
+- A double-click on **Next question** no longer closes the new question at once, and one on **Show podium** no longer closes the podium.
+- Emoji and names written from right to left are no longer cut to pieces on the leaderboard.
+- Updates no longer pull the page to the top while someone reads or scrolls, and the keyboard keeps its place after each button.
+- **Start quiz** stays in view however many have joined and however long the title is.
+- **End game** works even if the game moves on while the host decides.
+- Saving or deleting a quiz again after a lost reply no longer reports a conflict.
+- A draft on the host computer can be saved after the server has restarted, and the browser asks before a reload would lose it.
+- Going through the question types with the arrow keys no longer wipes the choices.
+- A damaged report or assignment no longer keeps the whole library from opening.
+- A name or answer cannot hide a formula behind a semicolon in a downloaded CSV file.
+- The reveal fits a host's own phone without breaking words.
 
 ## 1.1.0 - 2026-12-25
 
