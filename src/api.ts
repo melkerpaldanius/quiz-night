@@ -52,200 +52,194 @@ function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
   };
 }
 
-export function createApi({
-  db,
-  store,
-  save,
-  hosts,
-  secret,
-  port,
-}: {
+type ApiOptions = {
   db: DatabaseSync;
   store: Store;
   save: (report: Report) => void;
   hosts: Set<string>;
   secret: string;
   port: () => number;
-}) {
-  const submit = assignmentWriter(db, save);
-  let pairing = { key: "", until: 0 };
+};
 
+function pairingActions(secret: string, hosts: Set<string>) {
+  let pairing = { key: "", until: 0 };
+  function pair({ laptop, token }: Call) {
+    if (!laptop || token !== secret) return fail("Pair from the laptop.", 403);
+    pairing = { key: randomUUID(), until: Date.now() + 120000 };
+    return reply({ key: pairing.key });
+  }
+  function redeem({ body }: Call) {
+    if (!pairing.key || body.key !== pairing.key || Date.now() > pairing.until)
+      return fail("Pairing link expired or already used.", 403);
+    pairing.key = "";
+    const token = randomUUID();
+    hosts.add(token);
+    return reply({ token });
+  }
+  return { pair, redeem };
+}
+
+// Saves a quiz, or deletes one when there is none to save.
+function change(
+  store: Store,
+  quiz: Quiz | undefined,
+  { body, id }: Call,
+): Reply {
+  const { creationId } = body;
+  if (
+    creationId !== undefined &&
+    (!validOperationId(creationId) ||
+      !quiz ||
+      quiz.id ||
+      body.version !== undefined)
+  )
+    return fail("Invalid quiz creation ID");
+  const key = creationId ?? (quiz?.id || id || randomUUID());
+  if (!/^[a-zA-Z0-9-]{1,100}$/.test(key))
+    return fail("Invalid quiz identifier");
+  const current = version(store.get(key));
+  const saved = quiz && { ...quiz, id: key };
+  // Return a lost acknowledgement only for an identical creation.
+  // An edited copy must still trigger the usual version conflict.
+  if (creationId && current && current === version(saved))
+    return reply({ id: key, version: current });
+  if (current !== body.version)
+    return fail(
+      "Quiz changed on another device. Use Copy quiz to keep this draft, then reload and paste it into a new quiz.",
+      409,
+    );
+  if (!saved) {
+    store.delete(key);
+    return reply({ id: key });
+  }
+  store.save(saved);
+  return reply({ id: key, version: version(saved) });
+}
+
+// A refused quiz is the host's to fix. Storage errors are not.
+function refusing(work: () => Reply): Reply {
+  try {
+    return work();
+  } catch (e) {
+    if (e instanceof UnreadableSnapshot) throw e;
+    if (e instanceof Error && "code" in e) throw e;
+    return fail(String(e));
+  }
+}
+
+function assignmentActions({ db, store, save }: ApiOptions) {
+  const submit = assignmentWriter(db, save);
   function assignment(id: string) {
     const row = db.prepare("SELECT body FROM tasks WHERE id=?").get(id);
     return row && store.decode<Quiz>(String(row.body));
   }
 
-  // Saves a quiz, or deletes one when there is none to save.
-  function change(quiz: Quiz | undefined, { body, id }: Call): Reply {
-    const { creationId } = body;
+  function task({ id }: Call) {
+    const quiz = assignment(id);
+    if (!quiz) return fail("Assignment closed.", 404);
+    return large({
+      ...quiz,
+      questions: quiz.questions.map((q) => ({ ...q, correct: [] })),
+    });
+  }
+  function submitAnswers({ id, body }: Call) {
+    const quiz = assignment(id);
+    if (!quiz) return fail("Assignment closed.", 404);
+    const name =
+      typeof body.name === "string" ? body.name.trim().slice(0, 30) : "";
+    const { answers, attemptId } = body;
+    if (attemptId !== undefined && !validOperationId(attemptId))
+      return fail("Invalid assignment attempt ID.");
     if (
-      creationId !== undefined &&
-      (!validOperationId(creationId) ||
-        !quiz ||
-        quiz.id ||
-        body.version !== undefined)
+      !name ||
+      !Array.isArray(answers) ||
+      answers.length !== quiz.questions.length ||
+      quiz.questions.some((q, i) => !valid(q, answers[i]))
     )
-      return fail("Invalid quiz creation ID");
-    const key = creationId ?? (quiz?.id || id || randomUUID());
-    if (!/^[a-zA-Z0-9-]{1,100}$/.test(key))
-      return fail("Invalid quiz identifier");
-    const current = version(store.get(key));
-    const saved = quiz && { ...quiz, id: key };
-    // Return a lost acknowledgement only for an identical creation.
-    // An edited copy must still trigger the usual version conflict.
-    if (creationId && current && current === version(saved))
-      return reply({ id: key, version: current });
-    if (current !== body.version)
+      return fail("Check your name and answers.");
+    const score = submit(id, attemptId, gradeAssignment(quiz, name, answers));
+    if (score === null)
       return fail(
-        "Quiz changed on another device. Use Copy quiz to keep this draft, then reload and paste it into a new quiz.",
+        "This attempt was already submitted with different details.",
         409,
       );
-    if (!saved) {
-      store.delete(key);
-      return reply({ id: key });
-    }
-    store.save(saved);
-    return reply({ id: key, version: version(saved) });
+    return reply({ score });
   }
+  return { task, submitAnswers };
+}
 
-  // A refused quiz is the host's to fix. Storage errors are not.
-  function refusing(work: () => Reply): Reply {
-    try {
-      return work();
-    } catch (e) {
-      if (e instanceof UnreadableSnapshot) throw e;
-      if (e instanceof Error && "code" in e) throw e;
-      return fail(String(e));
-    }
+function assign(db: DatabaseSync, store: Store, id: string) {
+  const quiz = store.get(id);
+  if (!quiz) return fail("Quiz missing");
+  if (quiz.questions.some((q) => q.type === "anonymous"))
+    return fail("Anonymous polls are live only. Remove them before assigning.");
+  const key = randomUUID();
+  db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(quiz));
+  return reply({ id: key });
+}
+
+function report(db: DatabaseSync, store: Store, id: string) {
+  const row = db.prepare("SELECT body FROM reports WHERE rowid=?").get(id);
+  if (!row) return fail("Report unavailable.", 404);
+  return large(store.decode<Report>(String(row.body)));
+}
+
+function library({ db, store, port }: ApiOptions, laptop: boolean) {
+  const warnings: string[] = [];
+  const quizzes = store.list(warnings);
+  return large({
+    quizzes,
+    warnings,
+    versions: Object.fromEntries(quizzes.map((q) => [q.id, version(q)])),
+    addresses: addresses(),
+    port: port(),
+    laptop,
+    reports: db
+      .prepare(
+        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks FROM reports ORDER BY rowid DESC",
+      )
+      .all()
+      .map((r) => ({ ...r, ranks: JSON.parse(String(r.ranks)) })),
+    tasks: db
+      .prepare("SELECT id,json_extract(body,'$.title') AS title FROM tasks")
+      .all(),
+  });
+}
+
+async function generateQuestions({ body }: Call) {
+  try {
+    const text = await generate(String(body.topic).slice(0, 500));
+    return reply({ text });
+  } catch {
+    return fail(
+      "Could not generate. Run Ollama with a local model and try again.",
+    );
   }
+}
+
+export function createApi(options: ApiOptions) {
+  const { db, store, hosts, secret, port } = options;
+  const { pair, redeem } = pairingActions(secret, hosts);
+  const { task, submitAnswers } = assignmentActions(options);
 
   // Maps, because a plain object would also answer to "constructor".
   const anyone = new Map<string, Action>([
     ["bootstrap", ({ laptop }) => reply({ token: laptop ? secret : "" })],
-    [
-      "redeem",
-      ({ body }) => {
-        if (
-          !pairing.key ||
-          body.key !== pairing.key ||
-          Date.now() > pairing.until
-        )
-          return fail("Pairing link expired or already used.", 403);
-        pairing.key = "";
-        const token = randomUUID();
-        hosts.add(token);
-        return reply({ token });
-      },
-    ],
-    [
-      "task",
-      ({ id }) => {
-        const quiz = assignment(id);
-        if (!quiz) return fail("Assignment closed.", 404);
-        return large({
-          ...quiz,
-          questions: quiz.questions.map((q) => ({ ...q, correct: [] })),
-        });
-      },
-    ],
-    [
-      "submit",
-      ({ id, body }) => {
-        const quiz = assignment(id);
-        if (!quiz) return fail("Assignment closed.", 404);
-        const name =
-          typeof body.name === "string" ? body.name.trim().slice(0, 30) : "";
-        const { answers, attemptId } = body;
-        if (attemptId !== undefined && !validOperationId(attemptId))
-          return fail("Invalid assignment attempt ID.");
-        if (
-          !name ||
-          !Array.isArray(answers) ||
-          answers.length !== quiz.questions.length ||
-          quiz.questions.some((q, i) => !valid(q, answers[i]))
-        )
-          return fail("Check your name and answers.");
-        const score = submit(
-          id,
-          attemptId,
-          gradeAssignment(quiz, name, answers),
-        );
-        if (score === null)
-          return fail(
-            "This attempt was already submitted with different details.",
-            409,
-          );
-        return reply({ score });
-      },
-    ],
+    ["redeem", redeem],
+    ["task", task],
+    ["submit", submitAnswers],
   ]);
-
   const hostOnly = new Map<string, Action>([
-    [
-      "pair",
-      ({ laptop, token }) => {
-        if (!laptop || token !== secret)
-          return fail("Pair from the laptop.", 403);
-        pairing = { key: randomUUID(), until: Date.now() + 120000 };
-        return reply({ key: pairing.key });
-      },
-    ],
+    ["pair", pair],
     ["network", () => reply({ addresses: addresses(), port: port() })],
+    ["report", ({ id }) => report(db, store, id)],
+    ["library", ({ laptop }) => library(options, laptop)],
     [
-      "report",
-      ({ id }) => {
-        const row = db
-          .prepare("SELECT body FROM reports WHERE rowid=?")
-          .get(id);
-        if (!row) return fail("Report unavailable.", 404);
-        return large(store.decode<Report>(String(row.body)));
-      },
+      "save",
+      (call) => refusing(() => change(store, validate(call.body.quiz), call)),
     ],
-    [
-      "library",
-      ({ laptop }) => {
-        const warnings: string[] = [];
-        const quizzes = store.list(warnings);
-        return large({
-          quizzes,
-          warnings,
-          versions: Object.fromEntries(quizzes.map((q) => [q.id, version(q)])),
-          addresses: addresses(),
-          port: port(),
-          laptop,
-          reports: db
-            .prepare(
-              "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks FROM reports ORDER BY rowid DESC",
-            )
-            .all()
-            .map((r) => ({ ...r, ranks: JSON.parse(String(r.ranks)) })),
-          tasks: db
-            .prepare(
-              "SELECT id,json_extract(body,'$.title') AS title FROM tasks",
-            )
-            .all(),
-        });
-      },
-    ],
-    ["save", (call) => refusing(() => change(validate(call.body.quiz), call))],
-    ["delete", (call) => refusing(() => change(undefined, call))],
-    [
-      "assign",
-      ({ id }) => {
-        const quiz = store.get(id);
-        if (!quiz) return fail("Quiz missing");
-        if (quiz.questions.some((q) => q.type === "anonymous"))
-          return fail(
-            "Anonymous polls are live only. Remove them before assigning.",
-          );
-        const key = randomUUID();
-        db.prepare("INSERT INTO tasks VALUES (?,?)").run(
-          key,
-          store.encode(quiz),
-        );
-        return reply({ id: key });
-      },
-    ],
+    ["delete", (call) => refusing(() => change(store, undefined, call))],
+    ["assign", ({ id }) => assign(db, store, id)],
     [
       "stop",
       ({ id }) => {
@@ -253,19 +247,7 @@ export function createApi({
         return reply({});
       },
     ],
-    [
-      "generate",
-      async ({ body }) => {
-        try {
-          const text = await generate(String(body.topic).slice(0, 500));
-          return reply({ text });
-        } catch {
-          return fail(
-            "Could not generate. Run Ollama with a local model and try again.",
-          );
-        }
-      },
-    ],
+    ["generate", generateQuestions],
   ]);
 
   return async (name: string, call: Call): Promise<Reply> => {

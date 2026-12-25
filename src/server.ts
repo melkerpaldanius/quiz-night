@@ -24,7 +24,7 @@ export function storageId(dir: string) {
   return createHash("sha256").update(realpathSync(dir)).digest("hex");
 }
 
-export async function launch(dir: string, port: number) {
+function openStorage(dir: string) {
   const store = new Store(dir);
   const db = new DatabaseSync(dir + "/sessions.sqlite");
   db.exec(
@@ -38,9 +38,10 @@ export async function launch(dir: string, port: number) {
   const save = (r: Report) => {
     db.prepare("INSERT INTO reports(body) VALUES (?)").run(store.encode(r));
   };
-  const photos = new LivePhotos();
-  const secret = randomUUID() as string;
-  const hosts = new Set([secret]);
+  return { db, store, save };
+}
+
+function createApp() {
   const app = express();
   app.use((req, res, next) => {
     res.set({
@@ -57,6 +58,10 @@ export async function launch(dir: string, port: number) {
       return res.sendStatus(403);
     next();
   });
+  return app;
+}
+
+function createSender() {
   // Large simultaneous writes stalled on the Mac LAN interface. Share turns
   // across clients, with at most one pending chunk per response.
   let turn = Promise.resolve();
@@ -84,8 +89,12 @@ export async function launch(dir: string, port: number) {
     schedule();
     return res;
   }
-  const json = (res: express.Response, body: unknown) =>
-    send(res.type("json"), Buffer.from(JSON.stringify(body)));
+  return send;
+}
+
+type Send = ReturnType<typeof createSender>;
+
+function serveAssets(app: express.Express, send: Send, photos: LivePhotos) {
   const dist = fileURLToPath(new URL("../dist/", import.meta.url));
   // Phones can reuse a single HTTP connection instead of opening one each for
   // script and stylesheet at the same time as the rest of the room.
@@ -123,6 +132,16 @@ export async function launch(dir: string, port: number) {
       photo.bytes,
     );
   });
+}
+
+function serveApi(
+  app: express.Express,
+  send: Send,
+  dir: string,
+  options: Parameters<typeof createApi>[0],
+) {
+  const json = (res: express.Response, body: unknown) =>
+    send(res.type("json"), Buffer.from(JSON.stringify(body)));
   const dataId = storageId(dir);
   app.get("/api/check", (req, res) => {
     if (req.socket.remoteAddress === "127.0.0.1")
@@ -131,7 +150,7 @@ export async function launch(dir: string, port: number) {
       .set("X-Quiz-Night", "running")
       .send("Connected to Quiz Night. You can close this tab.");
   });
-  const api = createApi({ db, store, save, hosts, secret, port: () => port });
+  const api = createApi(options);
   app.post("/api/:action", express.json({ limit: "9mb" }), async (req, res) => {
     if (!req.is("application/json") || !req.body)
       return res.status(400).json({ error: "JSON required" });
@@ -141,7 +160,7 @@ export async function launch(dir: string, port: number) {
       token: req.headers.authorization?.slice(7) ?? "",
       laptop:
         req.socket.remoteAddress === "127.0.0.1" &&
-        req.headers.host === "127.0.0.1:" + port,
+        req.headers.host === "127.0.0.1:" + options.port(),
     });
     if (large) return json(res, body);
     return res.status(status).json(body);
@@ -160,6 +179,9 @@ export async function launch(dir: string, port: number) {
         "Unable to complete the request. Check available disk space and try again.",
     });
   }) as express.ErrorRequestHandler);
+}
+
+function createConnections(app: express.Express, hosts: Set<string>) {
   const server = createServer(app);
   // Let devices reuse their page connection when the first photo round starts.
   server.keepAliveTimeout = 90_000;
@@ -201,6 +223,26 @@ export async function launch(dir: string, port: number) {
         tcp.resetAndDestroy();
     });
   });
+  return { server, io, clients };
+}
+
+export async function launch(dir: string, port: number) {
+  const { db, store, save } = openStorage(dir);
+  const photos = new LivePhotos();
+  const secret = randomUUID() as string;
+  const hosts = new Set([secret]);
+  const app = createApp();
+  const send = createSender();
+  serveAssets(app, send, photos);
+  serveApi(app, send, dir, {
+    db,
+    store,
+    save,
+    hosts,
+    secret,
+    port: () => port,
+  });
+  const { server, io, clients } = createConnections(app, hosts);
   games(io, (id) => store.get(id), save, photos);
   try {
     await new Promise<void>((resolve, reject) =>
