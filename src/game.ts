@@ -2,9 +2,20 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
+import { withoutAnswer } from "./answers.ts";
 import { withoutMeme } from "./meme.ts";
-import { favorites, popularScore } from "./popular.ts";
-import { awardsPoints, valid, points, place, isScored } from "./scoring.ts";
+import { mixOrderings, mixQuiz } from "./mix.ts";
+import { isClosest, nearest } from "./closest.ts";
+import { favorites, popularPoints, popularScore } from "./popular.ts";
+import {
+  awardsPoints,
+  isScored,
+  place,
+  points,
+  valid,
+  worth,
+} from "./scoring.ts";
+import { forPlayer, namesOnly } from "./secrecy.ts";
 import { readAs } from "./text.ts";
 
 type Player = {
@@ -26,6 +37,9 @@ type Session = {
   viewers: Map<Socket, Player | null>;
   pendingHostId?: string;
   rounds: Report["rounds"];
+  closed?: boolean;
+  // Join keys of removed players, whose phones may still try to come back.
+  removed: Set<string>;
   timer?: NodeJS.Timeout;
   update?: NodeJS.Timeout;
   rosterChanged?: boolean;
@@ -41,6 +55,15 @@ function ranks(g: Session) {
   return [...g.players.values()]
     .map((p) => p.rank)
     .sort((a, b) => b.score - a.score);
+}
+
+const isSecret = (g: Session) => !!g.quiz.secret && g.phase !== "finished";
+
+// The ranks as every screen may see them now.
+function shownRanks(g: Session) {
+  return isSecret(g)
+    ? namesOnly([...g.players.values()].map((p) => p.rank))
+    : ranks(g);
 }
 
 function voteStatus(g: Session, player?: Player | null) {
@@ -65,28 +88,32 @@ function publish(g: Session, only?: Socket) {
     phase,
     index,
     deadline,
-    quiz: { title, theme, music, questions },
+    quiz: { title, theme, music, samePoints, questions },
   } = g;
   const state: State = {
     pin,
     title,
     theme,
     music,
+    samePoints,
     index,
     phase,
     deadline,
     serverTime: Date.now(),
     total: questions.length,
-    ranks: ranks(g),
+    ranks: shownRanks(g),
+    secret: isSecret(g) || undefined,
     count: [...g.players.values()].filter((p) => p.vote).length,
+    closed: g.closed,
   };
   if (g.loading) {
     state.pictures = g.loading.pictures;
     state.waiting = g.loading.waiting.size;
   }
   if ((phase === "question" || phase === "locked") && g.displayed)
-    state.question = { ...withoutMeme(g.displayed), correct: [] };
-  if (phase === "results") state.previousOrder = g.previousOrder;
+    state.question = withoutAnswer(g.displayed);
+  if (phase === "results" && !state.secret)
+    state.previousOrder = g.previousOrder;
   if (phase === "locked") state.participants = g.rounds[index].participants;
   if (phase === "results" || phase === "spotlight") {
     state.question = g.displayed;
@@ -99,7 +126,11 @@ function publish(g: Session, only?: Socket) {
     socket.emit(
       "state",
       player
-        ? { ...state, question, me: player.rank, ...voteStatus(g, player) }
+        ? {
+            ...forPlayer(state, player.rank, player.vote),
+            question,
+            ...voteStatus(g, player),
+          }
         : state,
     );
   }
@@ -113,7 +144,7 @@ function queueUpdate(g: Session, rosterChanged = false) {
   g.update ??= setTimeout(() => {
     if (g.phase === "lobby") return publish(g);
     const count = [...g.players.values()].filter((p) => p.vote).length;
-    const changed = g.rosterChanged ? { ranks: ranks(g) } : {};
+    const changed = g.rosterChanged ? { ranks: shownRanks(g) } : {};
     for (const [socket, player] of g.viewers)
       socket.emit("progress", {
         count,
@@ -147,11 +178,24 @@ function awardPoints(g: Session, players: Player[]) {
   }
 }
 
+// Only when voting has closed is it known which guess was nearest.
+function settleClosest(question: Question, results: Result[]) {
+  const { correct } = question;
+  const guesses = results.map(({ answer }) => String(answer));
+  const winners = nearest(String(correct), guesses);
+  for (const vote of results)
+    vote.points = winners.includes(String(vote.answer))
+      ? popularPoints * worth(question)
+      : 0;
+}
+
 // Only a closed vote has a winner. The winning answers become the round's key,
 // so the reveal and the report show them like any other correct answer.
 function settlePopularVote(g: Session, question: Question, results: Result[]) {
   const correct = favorites(results);
-  for (const vote of results) vote.points = popularScore(correct, vote.answer);
+  const reward = popularPoints * worth(question);
+  for (const vote of results)
+    vote.points = popularScore(correct, vote.answer, reward);
   g.displayed = { ...(g.displayed ?? question), correct };
   return { ...question, correct };
 }
@@ -169,6 +213,7 @@ function recordRound(g: Session, players: Player[]) {
   }
   if (question.type === "popular")
     question = settlePopularVote(g, question, results);
+  if (isClosest(question)) settleClosest(question, results);
   g.rounds.push({
     question: withoutMeme(question),
     results,
@@ -179,6 +224,7 @@ function recordRound(g: Session, players: Player[]) {
 // Why a new player cannot join, if there is a reason.
 function newcomerProblem(g: Session, socket: Socket, name: string) {
   if (g.phase === "finished") return "Game over";
+  if (g.closed) return "The host does not let in any new players";
   if (g.viewers.has(socket)) return "Already joined";
   if (!name || name.length > 24) return "Choose a name of 1 to 24 characters";
   for (const { rank } of g.players.values())
@@ -200,7 +246,7 @@ function picturesIn({ image, options }: Question) {
 }
 
 type Message = Record<string, unknown>;
-type Timings = { lockedMs: number; spotlightMs: number };
+type Timings = { goldenMs?: number; lockedMs: number; spotlightMs: number };
 type Photos = { present: (question: Question) => Question; clear: () => void };
 // Each server owns one room. Sockets can stay connected across sessions,
 // so resolve the active game when a message arrives.
@@ -214,7 +260,7 @@ type Room = {
 
 function timedPhase(
   g: Session,
-  phase: "question" | "locked" | "spotlight",
+  phase: "golden" | "question" | "locked" | "spotlight",
   duration: number,
   advance: () => void,
 ) {
@@ -227,9 +273,12 @@ function timedPhase(
 
 function beginVoting(g: Session, timings: Timings) {
   g.loading = undefined;
-  timedPhase(g, "question", g.quiz.questions[g.index].seconds * 1000, () =>
-    lock(g, timings),
-  );
+  const { golden, seconds } = g.quiz.questions[g.index];
+  const ask = () =>
+    timedPhase(g, "question", seconds * 1000, () => lock(g, timings));
+  // The announcement takes no time from the players.
+  if (golden) timedPhase(g, "golden", timings.goldenMs ?? 2600, ask);
+  else ask();
 }
 
 function lock(g: Session, timings: Timings) {
@@ -308,7 +357,7 @@ function close(room: Room) {
   room.current = undefined;
 }
 
-function start(room: Room, socket: Socket, { id }: Message): Reply {
+function start(room: Room, socket: Socket, { id, mix }: Message): Reply {
   const game = room.current;
   if (!socket.data.host) return { error: "Host only" };
   if (game && game.phase !== "finished")
@@ -328,7 +377,9 @@ function start(room: Room, socket: Socket, { id }: Message): Reply {
   close(room);
   const pin = String(randomInt(100000, 1000000));
   room.current = {
-    quiz,
+    // One mixed copy lasts the whole game, so that a phone that comes back, the
+    // reveal and the report all agree. The saved quiz is never changed.
+    quiz: mix === true ? mixQuiz(quiz) : mixOrderings(quiz),
     pin,
     index: 0,
     phase: "lobby",
@@ -339,6 +390,7 @@ function start(room: Room, socket: Socket, { id }: Message): Reply {
     // the live screen on resume or when that host advances the game.
     pendingHostId: socket.id,
     rounds: [],
+    removed: new Set(),
   };
   publish(room.current);
   return { pin };
@@ -378,6 +430,7 @@ function join(
       return p.rank.name === nickname
         ? rejoin(g, socket, key)
         : { error: "Join key already used" };
+  if (joinKey && g.removed.has(joinKey)) return { error: "Please join again" };
   const problem = newcomerProblem(g, socket, nickname);
   if (problem) return { error: problem };
   const key = randomBytes(24).toString("hex");
@@ -387,6 +440,24 @@ function join(
   if (g.phase !== "lobby") publish(g, socket);
   queueUpdate(g, true);
   return { pin, token: key };
+}
+
+// The host knows players by name. Names are unique, and tokens stay secret.
+function remove(g: Session, { name }: Message): Reply {
+  if (g.phase !== "lobby")
+    return { error: "You can only remove players in the lobby." };
+  const [token, player] =
+    [...g.players].find(([, { rank }]) => rank.name === name) ?? [];
+  if (!token || !player) return { error: "That player has already left." };
+  g.players.delete(token);
+  if (player.joinKey) g.removed.add(player.joinKey);
+  for (const [socket, seat] of g.viewers)
+    if (seat === player) {
+      g.viewers.delete(socket);
+      socket.emit("removed");
+    }
+  publish(g);
+  return {};
 }
 
 function castVote(
@@ -407,12 +478,12 @@ function castVote(
   if (player.vote) return { error: "Already voted" };
   const q = g.quiz.questions[index];
   if (!valid(q, answer)) return { error: "Invalid answer" };
-  const vote: Result = {
-    answer,
-    points: points(q, answer, (g.deadline - now) / (1000 * q.seconds)),
-  };
+  const { samePoints } = g.quiz;
+  const left = samePoints ? 1 : (g.deadline - now) / (1000 * q.seconds);
+  const vote: Result = { answer, points: points(q, answer, left) };
   if (q.type !== "anonymous") vote.name = player.rank.name;
-  if (isScored(q))
+  // Without a time there is nothing to compare, on screen or in the report.
+  if (isScored(q) && !samePoints)
     vote.elapsedMs = Math.max(0, now - (g.deadline - q.seconds * 1000));
   player.vote = vote;
   queueUpdate(g);
@@ -424,6 +495,7 @@ function advance(room: Room, g: Session, socket: Socket): Reply {
   if (g.phase === "finished") return { error: "Game over" };
   if (g.phase === "locked" || g.phase === "spotlight")
     return { error: "Wait for the results." };
+  if (g.phase === "golden") return { error: "Wait for the question." };
   if (g.phase === "loading") {
     beginVoting(g, room.timings);
     return {};
@@ -487,17 +559,42 @@ function connect(room: Room, socket: Socket) {
   listen(socket, "join", (body) => join(room.current, socket, body));
   listen(socket, "vote", (body) => castVote(room.current, socket, body));
 
-  function control(event: "next" | "end", apply: (g: Session) => Reply) {
-    listen(socket, event, ({ pin, index, phase }) => {
+  function control(
+    event: "next" | "end" | "podium" | "remove" | "door",
+    apply: (g: Session, body: Message) => Reply,
+    anytime = false,
+  ) {
+    listen(socket, event, (body) => {
+      const { pin, index, phase } = body;
       const g = room.current;
       if (!g || !socket.data.host || g.viewers.get(socket) !== null)
         return { error: "Host only" };
-      if (g.pin !== pin || g.index !== index || g.phase !== phase)
+      const current = g.index === index && g.phase === phase;
+      if (g.pin !== pin || !(anytime || current))
         return { error: "The game has already moved on." };
-      return apply(g);
+      return apply(g, body);
     });
   }
+  control("remove", remove);
+  control(
+    "door",
+    (g, { closed }) => {
+      if (typeof closed !== "boolean") return { error: "Invalid message" };
+      g.closed = closed;
+      // Phones do not need to know, so leave their screens alone.
+      for (const [viewer, player] of g.viewers)
+        if (!player) viewer.emit("progress", { closed });
+      return {};
+    },
+    true,
+  );
   control("next", (g) => advance(room, g, socket));
+  // Ends the evening early. Only results have been counted and recorded.
+  control("podium", (g) =>
+    g.phase === "results"
+      ? finish(g, room.save)
+      : { error: "Wait for the results." },
+  );
   control("end", () => {
     close(room);
     return {};
@@ -509,7 +606,7 @@ export function games(
   getQuiz: (id: string) => Quiz | undefined,
   save: (r: Report) => void,
   photos?: Photos,
-  timings = { lockedMs: 1450, spotlightMs: 2400 },
+  timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
 ) {
   const room: Room = { getQuiz, save, photos, timings };
   io.httpServer.once("close", () => close(room));

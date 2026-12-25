@@ -8,13 +8,17 @@ import {
   validate,
   hasChoiceKey,
 } from "./quiz.ts";
+import { maxSpellings } from "./answers.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
+import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
+import { awardsPoints } from "./scoring.ts";
 import { popularReward } from "./verdicts.ts";
 import {
   type DraftIssue,
   changeQuestionType,
   firstDraftIssue,
+  isUntouched,
   validTimer,
   copyQuestion,
   withTimer,
@@ -36,9 +40,13 @@ const hint: Record<Kind, string> = {
   cloud: "Players submit a word or short phrase. No points.",
 };
 
+const closestHint = `Enter the right number. Whoever is nearest earns ${popularReward}, and equally near guesses all win.`;
+
 type Props = {
   initialPaste?: boolean;
   quiz: Quiz;
+  // The saved quizzes, to pick questions from.
+  library?: Quiz[];
   onSave: (q: Quiz) => Promise<void>;
   onCancel: () => void;
   generate: (topic: string) => Promise<string>;
@@ -87,7 +95,7 @@ function useDraft(quiz: Quiz, initialPaste?: boolean) {
   const [index, setIndex] = useState(0);
   const status = useDraftFeedback();
   const { setError } = status;
-  const [panel, setPanel] = useState<"copy" | "paste" | "ai" | null>(
+  const [panel, setPanel] = useState<"copy" | "paste" | "pick" | "ai" | null>(
     initialPaste ? "paste" : null,
   );
   const { questions } = draft;
@@ -125,6 +133,7 @@ export function Editor({
   onSave,
   onCancel,
   initialPaste,
+  library = [],
   generate,
 }: Props) {
   const state = useDraft(quiz, initialPaste);
@@ -138,7 +147,7 @@ export function Editor({
           onSave={onSave}
           onCancel={onCancel}
         />
-        <QuizTools state={state} generate={generate} />
+        <QuizTools state={state} library={library} generate={generate} />
         {error && (
           <p id="draft-issue" role="alert">
             {typeof error === "string" ? error : error.message}
@@ -221,9 +230,11 @@ async function readQuiz(source: Blob) {
 
 function QuizTools({
   state,
+  library,
   generate,
 }: {
   state: Draft;
+  library: Quiz[];
   generate: Props["generate"];
 }) {
   const { panel, setPanel, draft, edit, questions, q, setIndex, run } = state;
@@ -232,22 +243,23 @@ function QuizTools({
   async function importQuiz(source: Blob) {
     const incoming = await readQuiz(source);
     if (
-      (questions.length > 1 ||
-        q.prompt ||
-        q.image ||
-        q.meme ||
-        q.options.some((o) => o.text || o.image)) &&
+      !isUntouched(questions) &&
       !confirm("Replace this draft with the imported quiz?")
     )
       return;
-    edit({ ...incoming, id: draft.id });
+    edit({ ...noSettings, ...incoming, id: draft.id });
     setPanel(null);
     setIndex(0);
     setPaste("");
   }
   return (
     <>
-      <QuizToolbar state={state} importQuiz={importQuiz} />
+      <QuizToolbar
+        state={state}
+        importQuiz={importQuiz}
+        canPick={otherQuizzes(library, draft).length > 0}
+      />
+      {panel === "pick" && <QuestionPicker library={library} state={state} />}
       {panel === "copy" && <CopyPanel draft={draft} />}
       {panel === "paste" && (
         <PastePanel
@@ -276,7 +288,9 @@ function QuizTools({
 function QuizToolbar({
   state,
   importQuiz,
+  canPick,
 }: {
+  canPick: boolean;
   state: Pick<
     Draft,
     "draft" | "edit" | "run" | "panel" | "setPanel" | "setError"
@@ -304,7 +318,8 @@ function QuizToolbar({
         />{" "}
         Music
       </label>
-      <ToolButtons state={state} />
+      <GameSettings state={state} />
+      <ToolButtons state={state} canPick={canPick} />
       <button className="secondary" onClick={() => file.current?.click()}>
         Import quiz
       </button>
@@ -324,9 +339,42 @@ function QuizToolbar({
   );
 }
 
+function GameSettings({ state }: { state: Pick<Draft, "draft" | "edit"> }) {
+  const { draft, edit } = state;
+  return (
+    <>
+      <select
+        aria-label="Points"
+        value={draft.samePoints ? "same" : "speed"}
+        onChange={(e) =>
+          edit({ samePoints: e.target.value === "same" || undefined })
+        }
+      >
+        <option value="speed">Faster answers earn more</option>
+        <option value="same">Same points for everyone</option>
+      </select>
+      <select
+        aria-label="Standings"
+        value={draft.secret ? "secret" : "open"}
+        onChange={(e) =>
+          edit({ secret: e.target.value === "secret" || undefined })
+        }
+      >
+        <option value="open">Standings after every question</option>
+        <option value="secret">Standings secret until the podium</option>
+      </select>
+    </>
+  );
+}
+
+// An imported quiz brings its own settings, also when it has none.
+const noSettings = { samePoints: undefined, secret: undefined };
+
 function ToolButtons({
   state,
+  canPick,
 }: {
+  canPick: boolean;
   state: Pick<Draft, "panel" | "setPanel" | "draft" | "setError">;
 }) {
   const { panel, setPanel, draft, setError } = state;
@@ -355,6 +403,14 @@ function ToolButtons({
       >
         Paste quiz
       </button>
+      {canPick && (
+        <button
+          className="secondary"
+          onClick={() => setPanel(panel === "pick" ? null : "pick")}
+        >
+          Add from another quiz
+        </button>
+      )}
       <button
         className="secondary"
         onClick={() => setPanel(panel === "ai" ? null : "ai")}
@@ -404,13 +460,7 @@ function PastePanel({
         return;
       }
       const incoming = parsePaste(paste);
-      const keep =
-        questions.length === 1 &&
-        !q.prompt &&
-        !q.image &&
-        q.options.every((o) => !o.text && !o.image)
-          ? []
-          : questions;
+      const keep = isUntouched(questions) ? [] : questions;
       if (keep.length + incoming.length > 100)
         throw Error("A quiz can have up to 100 questions.");
       edit({ questions: [...keep, ...incoming] });
@@ -425,7 +475,8 @@ function PastePanel({
     <div className="qe-panel">
       <p>
         One question per block. Add 2–4 answers, mark correct ones with * and
-        leave a blank line between questions. You can also paste an entire Quiz
+        leave a blank line between questions. You can also paste rows from a
+        spreadsheet, with the question in the first column, or an entire Quiz
         Night JSON export.
       </p>
       <textarea
@@ -512,8 +563,13 @@ function QuestionList({
 }
 
 function QuestionSettings({ state }: { state: Draft }) {
-  const { q, index, questions, update } = state;
+  const { q, index, questions, edit, update } = state;
   const { type } = q;
+  // Replace the question. An update would bring back what the change removed.
+  function changeType(next: Kind) {
+    const changed = changeQuestionType(q, next);
+    edit({ questions: questions.map((q, i) => (i === index ? changed : q)) });
+  }
   return (
     <div className="row">
       <strong>
@@ -522,7 +578,7 @@ function QuestionSettings({ state }: { state: Draft }) {
       <select
         aria-label="Question type"
         value={type}
-        onChange={(e) => update(changeQuestionType(q, e.target.value as Kind))}
+        onChange={(e) => changeType(e.target.value as Kind)}
       >
         {kinds.map((kind) => (
           <option key={kind} value={kind}>
@@ -531,6 +587,16 @@ function QuestionSettings({ state }: { state: Draft }) {
         ))}
       </select>
       <Timer state={state} />
+      {awardsPoints(q) && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!q.golden}
+            onChange={(e) => update({ golden: e.target.checked || undefined })}
+          />
+          Golden question
+        </label>
+      )}
     </div>
   );
 }
@@ -610,7 +676,7 @@ function QuestionPrompt({
         Add a picture beside the question or any answer. Click the photo button,
         drop an image on it or focus it and paste.
       </small>
-      <p>{hint[q.type]}</p>
+      <p>{q.closest ? closestHint : hint[q.type]}</p>
     </>
   );
 }
@@ -638,15 +704,53 @@ function Answers({ state }: { state: AnswerFields }) {
           Add answer
         </button>
       )}
-      {typeof q.correct === "string" && (
-        <input
-          aria-label="Correct answer"
-          {...feedback("correct")}
-          placeholder="Correct answer"
-          maxLength={180}
-          value={q.correct}
-          onChange={(e) => update({ correct: e.target.value })}
-        />
+      {typeof q.correct === "string" && <TypedKey state={state} />}
+    </>
+  );
+}
+
+// The answer to a question without choices.
+function TypedKey({ state }: { state: AnswerFields }) {
+  const { q, update, feedback } = state;
+  const { type } = q;
+  return (
+    <>
+      {type === "number" && (
+        <select
+          aria-label="Who earns points"
+          value={q.closest ? "closest" : "exact"}
+          onChange={(e) =>
+            update({ closest: e.target.value === "closest" || undefined })
+          }
+        >
+          <option value="exact">Exact number</option>
+          <option value="closest">Closest wins</option>
+        </select>
+      )}
+      <input
+        aria-label="Correct answer"
+        {...feedback("correct")}
+        placeholder="Correct answer"
+        maxLength={180}
+        value={String(q.correct)}
+        onChange={(e) => update({ correct: e.target.value })}
+      />
+      {type === "text" && (
+        <label className="qe-stack">
+          Also accept
+          <textarea
+            aria-describedby="accept-hint"
+            {...feedback("accept")}
+            rows={2}
+            placeholder="Optional"
+            value={q.accept?.join("\n") ?? ""}
+            onChange={(e) => update({ accept: e.target.value.split("\n") })}
+          />
+          <small id="accept-hint">
+            Other spellings that are just as right, one per line. Up to{" "}
+            {maxSpellings}.
+          </small>
+        </label>
       )}
     </>
   );

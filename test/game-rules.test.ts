@@ -1,57 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Server } from "socket.io";
-import { games } from "../src/game.ts";
-import type { Question, Report, State } from "../src/types.ts";
+import { answerText } from "../src/answers.ts";
+import { awardsPoints, isScored } from "../src/scoring.ts";
+import type { Question, Rank, Result, State } from "../src/types.ts";
 import { item } from "./question.ts";
-
-type Reply = { error?: string; pin?: string; token?: string };
-type Handler = (body: object, ack: (reply: Reply) => void) => void;
-
-// Plays against the game rules directly, without a server or a network.
-function room(
-  questions: Question[] = [item()],
-  photos?: Parameters<typeof games>[3],
-) {
-  const quiz = { id: "rules", title: "Rules", theme: "#005050", music: false };
-  const reports: Report[] = [];
-  let connect: (socket: object) => void = () => {};
-  const io = {
-    httpServer: { once() {} },
-    on: (_event: string, run: typeof connect) => (connect = run),
-  };
-  games(
-    io as unknown as Server,
-    () => ({ ...quiz, questions }),
-    (report) => reports.push(report),
-    photos,
-    { lockedMs: 0, spotlightMs: 0 },
-  );
-  function device(host = false) {
-    const handlers = new Map<string, Handler>();
-    const screen: { state?: State; log: State[] } = { log: [] };
-    connect({
-      id: String(Math.random()),
-      data: { host },
-      on: (event: string, run: Handler) => handlers.set(event, run),
-      emit: (event: string, state: State) => {
-        if (event !== "state") return;
-        screen.state = state;
-        screen.log.push(state);
-      },
-    });
-    function send(event: string, body: object) {
-      let reply: Reply = {};
-      handlers.get(event)!(body, (ack) => (reply = ack));
-      return reply;
-    }
-    return { screen, send };
-  }
-  return { device, reports };
-}
-
-const position = ({ index, phase }: State) => ({ index, phase });
+import { party, position, room, until } from "./room.ts";
 
 // One host and a phone per vote. A missing vote is a player who skips.
 function popularRoom(choices: (number | undefined)[], questions: Question[]) {
@@ -282,8 +236,7 @@ test("a meme reaches only the shared screen, and only once the answer is out", a
     motion: "pop" as const,
   };
   const { device, reports } = room([{ ...item(2), meme }], {
-    present: (question) => question,
-    clear() {},
+    photos: { present: (question) => question, clear() {} },
   });
   const host = device(true);
   const { pin } = host.send("start", { id: "rules" });
@@ -313,4 +266,478 @@ test("a meme reaches only the shared screen, and only once the answer is out", a
   assert.deepEqual(heard(host.screen), ["spotlight", "results"]);
   assert.deepEqual(heard(phone.screen), []);
   assert.deepEqual(reports[0].rounds[0].question, item(2));
+});
+
+test("no accepted spelling reaches a phone before the reveal, also after a reconnect", async () => {
+  const question: Question = {
+    type: "text",
+    prompt: "The capital of Sweden?",
+    options: [],
+    correct: "Stockholm",
+    accept: ["Sthlm", "Tukholma"],
+    seconds: 20,
+  };
+  const { device, reports } = room([question]);
+  const host = device(true);
+  const { pin } = host.send("start", { id: "rules" });
+  const phones = ["Ari", "Bo", "Cleo"].map((name) => {
+    const phone = device();
+    return { ...phone, ...phone.send("join", { pin, name }) };
+  });
+  const next = () =>
+    host.send("next", { pin, ...position(host.screen.state!) });
+  next();
+  const verdicts = ["sthlm", "Stockholm", "Oslo"].map(
+    (answer, i) => phones[i].send("vote", { index: 0, answer }).myCorrect,
+  );
+  assert.deepEqual(verdicts, [true, true, false]);
+  const again = device();
+  again.send("join", { pin, token: phones[2].token });
+  next();
+  while (host.screen.state!.phase !== "results") await delay(1);
+  for (const { screen } of [host, again, ...phones])
+    for (const state of screen.log)
+      if (!["spotlight", "results"].includes(state.phase))
+        assert.doesNotMatch(JSON.stringify(state), /Stockholm|sthlm|Tukholma/i);
+  assert.equal(host.screen.state!.question!.correct, "Stockholm");
+  next();
+  assert.deepEqual(
+    reports[0].rounds[0].results.map((r) => [r.answer, r.points > 0]),
+    [
+      ["sthlm", true],
+      ["Stockholm", true],
+      ["Oslo", false],
+    ],
+  );
+});
+
+const ordering = (): Question => ({
+  type: "order",
+  prompt: "Smallest to largest",
+  options: ["1", "5", "10", "20"].map((text) => ({ text })),
+  correct: [0, 1, 2, 3],
+  seconds: 20,
+});
+const shown = (q?: Question) => q!.options.map(({ text }) => text);
+
+test("an ordering question is mixed once for the room, and the right order still scores", async () => {
+  for (let game = 0; game < 10; game++) {
+    const { device, host, pin, phones, state, next, reports } = party(
+      room([ordering()]),
+      "Ari",
+      "Bo",
+    );
+    next();
+    const order = shown(state().question);
+    assert.notDeepEqual(order, ["1", "5", "10", "20"]);
+    const again = device();
+    again.send("join", { pin, token: phones[1].token });
+    for (const { screen } of [host, again, ...phones]) {
+      assert.deepEqual(shown(screen.state!.question), order);
+      assert.deepEqual(screen.state!.question!.correct, []);
+    }
+    const right = ["1", "5", "10", "20"].map((text) => order.indexOf(text));
+    const top = [0, 1, 2, 3];
+    const vote = { index: 0, answer: right };
+    assert.equal(phones[0].send("vote", vote).myCorrect, true);
+    const tapped = again.send("vote", { index: 0, answer: top });
+    assert.equal(tapped.myCorrect, false);
+    next();
+    while (state().phase !== "results") await delay(1);
+    next();
+    const [{ question, results }] = reports[0].rounds;
+    assert.equal(answerText(question, question.correct), "1 → 5 → 10 → 20");
+    assert.equal(answerText(question, results[0].answer), "1 → 5 → 10 → 20");
+    assert.ok(results[0].points > 0 && !results[1].points);
+  }
+});
+
+test("a mixed quiz plays to the end with every right answer still right", async () => {
+  const questions: Question[] = [
+    ordering(),
+    ...["single", "multi", "picture", "boolean"].map((type, i) => ({
+      ...item(
+        i === 3 ? 2 : 4,
+        type as Question["type"],
+        i === 1 ? [1, 3] : [1],
+      ),
+      prompt: type,
+    })),
+    { ...item(4, "popular", []), prompt: "popular" },
+    { ...item(4, "poll", []), prompt: "poll" },
+    { ...item(0, "text", "Blue"), prompt: "text" },
+  ];
+  const before = structuredClone(questions);
+  const orders = new Set<string>();
+  for (let game = 0; game < 12; game++) {
+    const { device, reports } = room(questions);
+    const host = device(true);
+    const { pin } = host.send("start", { id: "rules", mix: true });
+    const phone = device();
+    phone.send("join", { pin, name: "Ari" });
+    const next = () =>
+      host.send("next", { pin, ...position(host.screen.state!) });
+    for (let index = 0; index < questions.length; index++) {
+      next();
+      const asked = phone.screen.state!.question!;
+      const saved = questions.find(({ prompt }) => prompt === asked.prompt)!;
+      // Answers by their words, as a player who knows the quiz would.
+      const answer =
+        typeof saved.correct === "string"
+          ? saved.correct
+          : (saved.correct.length ? saved.correct : [2]).map((i) =>
+              shown(asked).indexOf(saved.options[i].text),
+            );
+      const { error } = phone.send("vote", { index, answer });
+      assert.equal(error, undefined);
+      next();
+      while (host.screen.state!.phase !== "results") await delay(1);
+    }
+    next();
+    const { rounds, ranks } = reports[0];
+    orders.add(rounds.map(({ question }) => question.prompt).join());
+    for (const { question, results } of rounds) {
+      const saved = questions.find(({ prompt }) => prompt === question.prompt)!;
+      if (awardsPoints(saved)) assert.ok(results[0].points, question.prompt);
+      if (isScored(saved))
+        assert.equal(
+          answerText(question, results[0].answer).split(" + ").sort().join(),
+          answerText(saved, saved.correct).split(" + ").sort().join(),
+        );
+      if (saved.type === "boolean")
+        assert.deepEqual(question.options, saved.options);
+    }
+    assert.ok(ranks[0].score > 0);
+  }
+  assert.ok(orders.size > 6, "the questions change places");
+  assert.deepEqual(questions, before, "the saved quiz is never changed");
+});
+
+test("a game keeps the order of the quiz unless the host asks to mix it", () => {
+  const prompts = Array.from({ length: 12 }, (_, i) => "Question " + i);
+  const questions = prompts.map((prompt) => ({ ...item(4), prompt }));
+  for (const mix of [undefined, false, "yes", 1]) {
+    const { device } = room(questions);
+    const host = device(true);
+    const { pin } = host.send("start", { id: "rules", mix });
+    device().send("join", { pin, name: "Ari" });
+    host.send("next", { pin, ...position(host.screen.state!) });
+    assert.deepEqual(host.screen.state!.question, {
+      ...questions[0],
+      correct: [],
+    });
+  }
+});
+
+const steps = (patch: Partial<Question> = {}): Question => ({
+  type: "number",
+  prompt: "How many steps?",
+  options: [],
+  correct: "1665",
+  closest: true,
+  seconds: 20,
+  ...patch,
+});
+
+test("the closest guesses win when voting closes, and tell nothing before", async () => {
+  const game = party(room([item(), steps()]), "Ari", "Bo", "Cleo", "Dani");
+  await game.play([0], [0], [1], [0]);
+  const before = game.phones.map(({ screen }) => screen.state!.me!.score);
+  game.next();
+  const vote = (i: number, answer: string) =>
+    game.phones[i].send("vote", { index: 1, answer });
+  assert.deepEqual(vote(0, "1700"), { myCorrect: undefined });
+  assert.deepEqual(vote(1, "1630"), { myCorrect: undefined });
+  assert.equal(vote(2, "1e999999").error, "Invalid answer");
+  assert.deepEqual(vote(2, "1"), { myCorrect: undefined });
+  const again = game.device();
+  again.send("join", { pin: game.pin, token: game.phones[0].token });
+  game.next();
+  for (const { screen } of [game.host, again, ...game.phones])
+    for (const state of screen.log.filter(({ index }) => index === 1)) {
+      if (["spotlight", "results"].includes(state.phase)) continue;
+      assert.deepEqual(state.question!.correct, []);
+      assert.equal(state.myCorrect, undefined);
+      assert.equal(state.results, undefined);
+      // The rule itself is no secret.
+      assert.equal(state.question!.closest, true);
+    }
+  while (game.state().phase !== "results") await delay(1);
+  const gained = game.phones.map(
+    ({ screen }, i) => screen.state!.me!.score - before[i],
+  );
+  assert.deepEqual(gained, [1000, 1000, 0, 0]);
+  // Being near is not being right, so streaks stay as they were.
+  assert.deepEqual(
+    game.phones.map(({ screen }) => screen.state!.me!.streak),
+    [1, 1, 0, 1],
+  );
+  game.next();
+  const round = game.reports[0].rounds[1];
+  assert.deepEqual(round.question, steps());
+  assert.deepEqual(round.results, [
+    { answer: "1700", points: 1000, name: "Ari" },
+    { answer: "1630", points: 1000, name: "Bo" },
+    { answer: "1", points: 0, name: "Cleo" },
+  ]);
+});
+
+test("one guess wins alone, and no guesses give nobody points", async () => {
+  const game = party(room([steps(), steps()]), "Ari", "Bo");
+  await game.play("999999", undefined);
+  await game.play(undefined, undefined);
+  assert.deepEqual(
+    game.phones.map(({ screen }) => screen.state!.me!.score),
+    [1000, 0],
+  );
+  assert.deepEqual(game.state().results, []);
+});
+
+test("with the same points for everyone, time decides nothing and is not kept", async (t) => {
+  const start = Date.now();
+  for (const [samePoints, early, late] of [
+    [true, 1000, 1000],
+    [undefined, 1000, 500],
+  ] as const) {
+    let now = start;
+    t.mock.method(Date, "now", () => now);
+    const game = party(room([item()], { quiz: { samePoints } }), "Ari", "Bo");
+    assert.equal(!!game.state().samePoints, !!samePoints);
+    game.next();
+    const vote = { index: 0, answer: [0] };
+    assert.equal(game.phones[0].send("vote", vote).myCorrect, true);
+    now += 20 * 1000 - 1;
+    assert.equal(game.phones[1].send("vote", vote).myCorrect, true);
+    game.next();
+    while (game.state().phase !== "results") await delay(1);
+    const results = game.state().results!;
+    assert.deepEqual(
+      results.map(({ points }) => points),
+      [early, late],
+    );
+    assert.deepEqual(
+      results.map(({ elapsedMs }) => elapsedMs),
+      samePoints ? [undefined, undefined] : [0, 19999],
+    );
+    // Streaks do not depend on speed.
+    assert.equal(game.phones[1].screen.state!.me!.streak, 1);
+    t.mock.restoreAll();
+  }
+});
+
+const golden = (q: Question): Question => ({ ...q, golden: true });
+
+test("golden rounds count twice in the reveal, the standings and the report", async () => {
+  const questions = [item(), item(), item(2, "popular", []), steps()].map(
+    (q, i) => (i ? golden(q) : q),
+  );
+  const game = party(
+    room(questions, { quiz: { samePoints: true } }),
+    "Ari",
+    "Bo",
+    "Cleo",
+  );
+  const gains: number[][] = [];
+  let before = [0, 0, 0];
+  for (const answers of [
+    [[0], [0], [1]],
+    [[0], [1], undefined],
+    [[1], [1], [0]],
+    ["1", "1700", "2"],
+  ]) {
+    await game.play(...answers);
+    const scores = game.phones.map((p) => p.screen.state!.me!.score);
+    gains.push(scores.map((score, i) => score - before[i]));
+    before = scores;
+    const results = game.state().results!;
+    for (const [i, { name }] of game.phones.entries())
+      assert.equal(
+        results.find((r) => r.name === name)?.points ?? 0,
+        gains.at(-1)![i],
+      );
+  }
+  assert.deepEqual(gains, [
+    [1000, 1000, 0],
+    [2000, 0, 0],
+    [2000, 2000, 0],
+    [0, 2000, 0],
+  ]);
+  game.next();
+  const [report] = game.reports;
+  assert.deepEqual(
+    report.ranks.map(({ score }) => score),
+    [5000, 5000, 0],
+  );
+});
+
+test("the owl announces a golden question before it can be read or answered", async (t) => {
+  // The clock stands still, so that every time can be compared exactly.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const timings = { goldenMs: 30, lockedMs: 0, spotlightMs: 0 };
+  const photos = { present: (q: Question) => q, clear() {} };
+  const pictures = { ...golden(item()), prompt: "The secret prompt" };
+  const game = party(room([pictures], { timings, photos }), "Ari");
+  const [ari] = game.phones;
+  game.next();
+  assert.equal(game.state().phase, "loading");
+  game.next();
+  // Pictures come first, so that the timer starts right after the announcement.
+  for (const { screen } of [game.host, ari]) {
+    assert.equal(screen.state!.phase, "golden");
+    assert.equal(screen.state!.question, undefined);
+  }
+  const heard = JSON.stringify([game.host.screen.log, ari.screen.log]);
+  assert.doesNotMatch(heard, /secret prompt/);
+  assert.match(game.control("next").error!, /Wait/);
+  assert.ok(ari.send("vote", { index: 0, answer: [0] }).error);
+  const again = game.device();
+  again.send("join", { pin: game.pin, token: ari.token });
+  assert.equal(again.screen.state!.phase, "golden");
+  while (game.state().phase === "golden") await delay(1);
+  const { phase, question, deadline } = game.state();
+  assert.equal(phase, "question");
+  assert.equal(question!.golden, true);
+  assert.equal(deadline - now, 20_000, "the announcement takes no time");
+  assert.equal(ari.send("vote", { index: 0, answer: [0] }).myCorrect, true);
+  assert.equal(game.control("end").error, undefined);
+});
+
+test("ending during the announcement stops the game for good", async () => {
+  const timings = { goldenMs: 5, lockedMs: 0, spotlightMs: 0 };
+  const same = room([golden(item())], { timings });
+  const game = party(same, "Ari");
+  game.next();
+  assert.equal(game.state().phase, "golden");
+  assert.equal(game.control("end").error, undefined);
+  const { length } = game.host.screen.events;
+  // The timer of a later game runs out after that of the first one.
+  const later = party(same, "Bo");
+  later.next();
+  await until(() => later.state().phase === "question");
+  assert.equal(game.host.screen.events.length, length);
+});
+
+// Everything that tells more than the player's own points of a round.
+function standingsHeard(screen: { events: [string, any][] }) {
+  const told: string[] = [];
+  for (const [event, message] of screen.events) {
+    if (!message || message.phase === "finished") continue;
+    const { ranks = [], me, previousOrder, results = [] } = message;
+    if (ranks.some((rank: Rank) => rank.score || "movement" in rank))
+      told.push(event + " scores");
+    if (previousOrder) told.push(event + " old order");
+    if (me && (me.score || "movement" in me)) told.push(event + " own total");
+    const others = results.filter((r: Result) => r.name !== me?.name);
+    if (me && others.some((r: Result) => r.name || r.points > 1))
+      told.push(event + " points of others");
+  }
+  return [...new Set(told)];
+}
+
+test("secret standings reach no screen before the podium, however it connects", async () => {
+  const names = ["Ari", "Bo", "Cleo"];
+  const questions = [item(), item(2, "popular", []), item(), steps()];
+  const quiz = { secret: true, samePoints: true };
+  const game = party(room(questions, { quiz }), ...names);
+  const cohost = game.device(true);
+  cohost.send("resume", { pin: game.pin });
+  const extra = [cohost];
+  const visit = (body: object) => {
+    const phone = game.device();
+    const reply = phone.send("join", { pin: game.pin, ...body });
+    assert.equal(reply.error, undefined);
+    extra.push(phone);
+    return phone;
+  };
+  const rounds = [
+    [[1], [0], [0]],
+    [[1], [0], [0]],
+    [[0], [1], [0]],
+    ["1", "1665", "2"],
+  ];
+  for (const [i, answers] of rounds.entries()) {
+    await game.play(...answers);
+    const again = visit({ token: game.phones[1].token });
+    visit({ name: "Late " + i });
+    const { screen } = game.phones[1];
+    await until(() => screen.state!.ranks.length === 4 + i);
+    for (const { state } of [screen, again.screen]) {
+      assert.equal(state!.secret, true);
+      assert.equal(state!.ranks.length, 4 + i);
+      // The player's own points for the round, and who answered how.
+      const mine = state!.results!.find(({ name }) => name === "Bo")!;
+      assert.equal(mine.points, [1000, 1000, 0, 1000][i]);
+      assert.equal(state!.results!.length, 3);
+      const right = state!.results!.filter(({ points }) => points > 0);
+      assert.equal(right.length, [2, 2, 2, 1][i]);
+    }
+    // The names come in the order in which people joined, not by score.
+    assert.deepEqual(
+      game
+        .state()
+        .ranks.slice(0, 3)
+        .map(({ name }) => name),
+      names,
+    );
+  }
+  for (const { screen } of [game.host, ...game.phones, ...extra])
+    assert.deepEqual(standingsHeard(screen), []);
+  revealsEverything(game, cohost);
+});
+
+function revealsEverything(
+  game: ReturnType<typeof party>,
+  cohost: ReturnType<typeof game.device>,
+) {
+  game.next();
+  for (const { screen } of [game.host, cohost, game.phones[0]]) {
+    const { ranks, secret } = screen.state!;
+    assert.ok(!secret);
+    assert.deepEqual(
+      ranks.slice(0, 3).map(({ name, score }) => [name, score]),
+      [
+        ["Bo", 3000],
+        ["Cleo", 3000],
+        ["Ari", 1000],
+      ],
+    );
+  }
+  assert.equal(game.phones[1].screen.state!.me!.score, 3000);
+  assert.equal(game.reports[0].ranks[0].score, 3000);
+}
+
+test("the order of the other votes gives no player away when the standings are secret", async () => {
+  const quiz = { secret: true };
+  const game = party(room([item()], { quiz }), "Ari", "Bo", "Cleo", "Dani");
+  await game.play([3], [2], [1], [0]);
+  const { results } = game.phones[2].screen.state!;
+  assert.deepEqual(results![0].name, "Cleo");
+  assert.deepEqual(results!.slice(1), [
+    { answer: [0], points: 1 },
+    { answer: [2], points: 0 },
+    { answer: [3], points: 0 },
+  ]);
+});
+
+test("open standings are sent as before", async () => {
+  const game = party(room([item(), item()]), "Ari", "Bo");
+  await game.play([1], [0]);
+  await game.play([1], [0]);
+  const state = game.phones[0].screen.state!;
+  assert.ok(!state.secret);
+  assert.deepEqual(
+    state.ranks.map(({ name }) => name),
+    ["Bo", "Ari"],
+  );
+  assert.deepEqual(state.previousOrder, ["Bo", "Ari"]);
+  assert.equal(state.results![1].name, "Bo");
+  assert.ok(state.ranks[0].score > 1000);
+});
+
+test("ending a secret evening early reveals the standings too", async () => {
+  const game = party(room([item(), item()], { quiz: { secret: true } }), "Ari");
+  await game.play([0]);
+  assert.equal(game.control("podium").error, undefined);
+  assert.ok(game.phones[0].screen.state!.ranks[0].score >= 500);
 });

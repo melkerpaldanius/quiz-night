@@ -1690,3 +1690,94 @@ test("a meme whose photo cannot load leaves the results alone", async (t) => {
   assert.doesNotMatch(await p.locator("body").innerText(), /Told you so/);
   assert.match(await p.locator("body").innerText(), /Leaderboard/);
 });
+
+test("closest wins tells its rule, keeps the verdict back and names the winner", async (t) => {
+  const p = await setup(t);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  const question = {
+    type: "number",
+    prompt: "How many steps are there in the Eiffel Tower?",
+    options: [],
+    correct: "1665",
+    closest: true,
+    seconds: 20,
+  };
+  const results = [
+    { name: "Ari", answer: "1700", points: 1000 },
+    { name: "Bo", answer: "1", points: 0 },
+  ];
+  const [ari, bo] = [
+    { name: "Ari", score: 1000 },
+    { name: "Bo", score: 0 },
+  ];
+  const show = async (phase: string, patch: object = {}) => {
+    const host = !("me" in patch);
+    await p.setViewportSize(
+      host ? { width: 1280, height: 720 } : { width: 320, height: 568 },
+    );
+    const data = { question, results, participants: 3, ranks: [ari, bo] };
+    await p.evaluate(
+      ([phase, data, host]) => (window as any).tv(phase, data, host),
+      [phase, { ...data, ...patch }, host] as const,
+    );
+    assert.ok(
+      await p.evaluate(() => document.body.scrollWidth <= innerWidth),
+      phase,
+    );
+    return p.locator("main").innerText();
+  };
+  const hidden = { question: { ...question, correct: [] }, results: undefined };
+  const rule = /Closest wins · The nearest guess wins 1,000 points/;
+  assert.match(await show("question", hidden), rule);
+  assert.match(await show("question", { ...hidden, me: ari }), rule);
+  await p.getByLabel("Your answer").fill("1e999999");
+  assert.ok(await p.getByRole("button", { name: "Submit" }).isDisabled());
+  const voted = await show("question", { ...hidden, me: ari, voted: true });
+  assert.match(voted, /Guess received/);
+  assert.doesNotMatch(voted, graded);
+  assert.match(await show("locked", hidden), /Guesses locked!/);
+  const tv = await show("spotlight");
+  assert.match(tv, /Correct answer\s+1665\s+Ari was closest · 35 off/i);
+  assert.match(await show("spotlight", { me: ari }), /35 off\s+Closest!/i);
+  const lost = await show("spotlight", { me: bo });
+  assert.match(lost, /1664 off\s+Not closest\s+1665/i);
+  assert.match(await show("spotlight", { results: [] }), /No guesses/);
+  assert.match(await show("results"), /Answer · 1665/);
+  const mine = await show("results", { me: ari });
+  assert.match(mine, /Closest · \+1000 points/);
+  assert.match(mine, /Your pick · 1700/);
+  assert.match(await show("results", { me: bo }), /Not closest · 0 points/);
+});
+
+test("the golden announcement fits both screens, holds no controls and respects reduced motion", async (t) => {
+  const p = await setup(t);
+  for (const [width, height] of [
+    [1280, 720],
+    [320, 568],
+    [640, 360],
+  ]) {
+    const host = width === 1280;
+    await p.setViewportSize({ width, height });
+    await p.emulateMedia({ reducedMotion: host ? "reduce" : "no-preference" });
+    const me = host ? undefined : { name: "Mimi", score: 100 };
+    await p.evaluate(
+      ({ me, host }) =>
+        (window as any).tv("golden", { me, question: undefined }, host),
+      { me, host },
+    );
+    const text = await p.locator("main").innerText();
+    assert.match(text, /Golden question/i);
+    assert.match(text, /Worth twice as much/);
+    assert.match(text, /Question 1 of 2/);
+    assert.equal(await p.locator("footer").count(), 0);
+    const moving = await p
+      .locator(".golden-stage")
+      .evaluate((el) => el.getAnimations({ subtree: true }).length);
+    assert.equal(moving > 0, !host);
+    const { scrollWidth, scrollHeight } = await p.evaluate(() => {
+      const { scrollWidth, scrollHeight } = document.body;
+      return { scrollWidth, scrollHeight };
+    });
+    assert.ok(scrollWidth <= width && scrollHeight <= height + 1, text);
+  }
+});

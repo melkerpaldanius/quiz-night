@@ -42,6 +42,12 @@
   background: white;
   transform-origin: bottom;
 }
+.meme img[data-cutout] {
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+  filter: drop-shadow(0 0.4cqh 0.9cqh #0006);
+}
 .meme figcaption {
   position: relative;
   max-width: 44cqw;

@@ -21,9 +21,13 @@ Free and open source, for macOS, Windows and Linux.
 ![First, second and third place on the host and phone podiums](docs/screens/podium.png)
 
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
-- **Points for speed.** Faster answers earn more. Streaks, speed awards and places gained are celebrated.
+- **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
+- **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
+- **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
+- **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
+- **Nothing but the quiz.** Go full screen with one button, from the lobby to the podium.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
 
 ### Memes, starring your friends
@@ -36,16 +40,26 @@ Add a photo and a quote to any question. When the results are up, it glides, pop
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.
 
+Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
+
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
+
+### Golden questions
+
+Say which question is worth twice as much, and let the owl do the rest.
+
+![The owl in front of a golden moon announces on the shared screen and a phone that the question is worth twice as much](docs/screens/golden.png)
 
 ### Quizzes that are all yours
 
 ![Quiz Night library with Around the world selected and controls to start, edit or duplicate the quiz.](docs/screens/library.png)
 
-- **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you.
+- **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you. Small GIFs keep moving, and cut-outs keep their see-through background.
 - **Your style.** Choose a color theme, music and timers for each quiz, with up to 100 questions.
 - **A head start.** Edit, duplicate or delete any quiz, including the ready-made ones. Duplicate, move or delete questions, and switch question type without starting over.
-- **Fast to fill.** Paste questions as text, or let an optional AI on your own computer draft them. Set one timer for all questions at once.
+- **Mix and match.** Pick questions from your other quizzes, photos and memes included.
+- **Fair to spellers.** Let `Sthlm` and `NYC` count too. Add up to ten other spellings to a typed answer.
+- **Fast to fill.** Paste questions as text or straight from a spreadsheet, or let an optional AI on your own computer draft them. Set one timer for all questions at once.
 - **Easy to share.** Copy, import and export a quiz with its pictures.
 - **Help along the way.** The editor points to the first field that needs fixing, and warns you when someone else has changed the same quiz.
 
@@ -59,9 +73,12 @@ In a **Popular vote** there is no right answer. Guess what most people will pick
 
 - **No lost players.** A phone that drops out can reload and carry on with its name, score and vote. If the host closes the tab, the game can be resumed.
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
+- **Home before midnight.** End early after any question, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
+- **No idea for a nickname?** Tap for a suggestion, such as Sleepy Badger.
+- **You decide who plays.** Remove a name from the lobby, or close the door when everyone is in.
 - **Two hosts.** Pair a second device as co-host with a private code that works once.
-- **Something to look back on.** Reports show every round, answer and response time, and the standings can be downloaded as a CSV file.
+- **Something to look back on.** Reports show every round, answer and response time. Download the standings or every answer as a CSV file.
 - **Easy on the eyes.** Screens respect the setting for reduced motion.
 - **Simple to pass on.** Make a ZIP with launchers for macOS and Windows, and give it to the next host.
 
@@ -75,16 +92,16 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Multiple select** | Pick every correct answer and nothing else | 500–1,000 |
 | **True or false** | Decide whether a statement is true | 500–1,000 |
 | **Picture choice** | Pick the correct photo | 500–1,000 |
-| **Text** | Type the answer. Capitals do not matter | 500–1,000 |
-| **Number** | Type the exact number | 500–1,000 |
-| **Ordering** | Put the answers in the right order | 500–1,000 |
+| **Text** | Type the answer. Capitals do not matter, and you decide which other spellings count | 500–1,000 |
+| **Number** | Type the exact number, or let the closest guess win | 500–1,000 |
+| **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
 | **Word cloud** | Send a word or short phrase | None |
 
-Faster correct answers earn more points in a live game. Practice and assignments give 1,000 points per correct answer. See [what players see](docs/guide.md#what-players-see) for the details.
+Faster correct answers earn more points in a live game, unless the quiz gives the same points to everyone. Practice and assignments give 1,000 points per correct answer. A **Golden question** counts twice everywhere. See [what players see](docs/guide.md#what-players-see) for the details.
 
 ## Run from source
 
@@ -132,9 +149,11 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | New quiz | Question editor |
 | --- | --- |
-| ![New quiz with the first question ready for editing](docs/screens/create.png) | ![Question editor with Apply to all beside the timer and Duplicate question below the answers](docs/screens/editor.png) |
+| ![New quiz with the first question ready for editing](docs/screens/create.png) | ![Question editor with the quiz settings at the top, Golden question beside the timer and Duplicate question below the answers](docs/screens/editor.png) |
 
 ![Saving an incomplete quiz opens question 2 and highlights the missing answer](docs/screens/save-error.png)
+
+![Ticking two questions from another quiz to add them to a new one](docs/screens/pick.png)
 
 | Import or paste | Local AI |
 | --- | --- |
@@ -147,7 +166,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields"> | ![Host lobby with four players and a phone waiting for the host to start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields and a button that suggests a name"> | ![Host lobby with four names that can be removed, a switch for new players and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
@@ -166,9 +185,9 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 ![Answer counts and leaderboard on the shared screen alongside a player's score and rank change](docs/screens/results.png)
 
-Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. Individual answers stay out of the file.
+Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. **Download answers (CSV)** has a row for each answer instead.
 
-![Reports page with tied places, the CSV download button and an expanded round](docs/screens/reports.png)
+![Reports page with places, buttons to download standings and answers, and an expanded round](docs/screens/reports.png)
 
 </details>
 

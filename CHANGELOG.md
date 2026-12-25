@@ -2,6 +2,30 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.md#versions-and-releases) explains what each number means for Quiz Night.
 
+## Unreleased
+
+### Added
+
+- Accept up to ten other spellings of a typed answer.
+- Let the closest guess win a number question.
+- Golden questions, which are worth twice as much and announced by the owl.
+- Keep the standings secret until the podium.
+- Choose the same points for everyone, instead of more for faster answers.
+- Paste questions straight from a spreadsheet.
+- Download every answer of a game or assignment as a CSV file.
+- Suggest a fun nickname when someone joins.
+- Show the quiz in full screen.
+- Pick questions from your other quizzes.
+- End the evening after any question with a podium and a saved report.
+- Remove a player from the lobby.
+- Stop new players from joining, before or during a game.
+- Play a quiz again with the questions and answers in a new order.
+
+### Changed
+
+- Small GIFs keep moving, and pictures with a see-through background keep it. Before, every photo became a still JPEG with a white background.
+- The answers of an ordering question are mixed for the players. Tapping from top to bottom no longer gives full points.
+
 ## 1.1.0 - 2026-12-25
 
 ### Added

@@ -311,13 +311,17 @@ test("a paired administrator cannot issue new pairing keys and unused keys expir
   t.mock.restoreAll();
 });
 
-for (const type of ["anonymous", "popular"])
-  test(`a quiz with a question of type ${type} cannot become an assignment`, async (t) => {
+for (const [type, patch] of [
+  ["anonymous", { correct: [] }],
+  ["popular", { correct: [] }],
+  ["number", { correct: "7", closest: true, options: [] }],
+] as const)
+  test(`a quiz with a question of type ${type} that needs a room cannot become an assignment`, async (t) => {
     const { post, data } = await fixture(t);
     await data("save", {
       quiz: {
         ...photoQuiz,
-        questions: [{ ...photoQuiz.questions[0], type, correct: [] }],
+        questions: [{ ...photoQuiz.questions[0], type, ...patch }],
       },
     });
     const response = await post("assign", { id: photoQuiz.id });
@@ -443,6 +447,22 @@ test("AI rejects malformed, ambiguous or multiline choices", async () => {
           });
     await assert.rejects(() => generate("test", request));
   }
+});
+
+test("a tab in a generated question does not turn it into a spreadsheet row", async () => {
+  const { generate } = await import("../src/server.ts");
+  const { parsePaste } = await import("../src/quiz.ts");
+  const questions = [{ prompt: "Which\tone?", options: ["This\tone", "That"] }];
+  const text = await generate("test", async (url) =>
+    Response.json(
+      url.endsWith("tags")
+        ? { models: [{ name: "local" }] }
+        : { response: JSON.stringify({ questions }) },
+    ),
+  );
+  const [question] = parsePaste(text);
+  assert.equal(question.prompt, "Which\tone?");
+  assert.deepEqual(question.options, [{ text: "This\tone" }, { text: "That" }]);
 });
 
 test("the player app is served precompressed with a working uncompressed fallback", async (t) => {
@@ -792,4 +812,95 @@ test("a meme is saved with the quiz but left out of assignments and their report
   const report = await data("report", { id: reports[0].id });
   assert.equal(report.rounds[0].question.prompt, question.prompt);
   assert.ok(!JSON.stringify(report).includes("Told you so"));
+});
+
+test("an open assignment holds no accepted spelling, and any of them earns full points", async (t) => {
+  const { data } = await fixture(t);
+  const question = {
+    type: "text",
+    prompt: "The capital of Sweden?",
+    options: [],
+    correct: "Stockholm",
+    accept: ["Sthlm", "Tukholma"],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, id: "spellings", questions: [question] };
+  await data("save", { quiz });
+  const saved = (await data("library")).quizzes.find(
+    (q: { id: string }) => q.id === quiz.id,
+  );
+  assert.deepEqual(saved.questions, [question]);
+  const { id } = await data("assign", { id: quiz.id });
+  const task = await data("task", { id });
+  assert.equal(task.questions[0].prompt, question.prompt);
+  assert.doesNotMatch(JSON.stringify(task), /Stockholm|Sthlm|Tukholma/);
+  assert.deepEqual(
+    await data("submit", { id, name: "Ari", answers: ["tukholma"] }),
+    { score: 1000 },
+  );
+  const { reports } = await data("library");
+  const [round] = (await data("report", { id: reports[0].id })).rounds;
+  assert.equal(round.question.correct, "Stockholm");
+  assert.equal(round.results[0].answer, "tukholma");
+});
+
+test("an assignment mixes an ordering question once, and the right order scores", async (t) => {
+  const { data } = await fixture(t);
+  const texts = ["1", "5", "10", "20"];
+  const question = {
+    type: "order",
+    prompt: "Smallest to largest",
+    options: texts.map((text) => ({ text })),
+    correct: [0, 1, 2, 3],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, id: "ordering", questions: [question] };
+  await data("save", { quiz });
+  for (let i = 0; i < 10; i++) {
+    const { id } = await data("assign", { id: quiz.id });
+    const task = async () => (await data("task", { id })).questions[0];
+    const { options, correct } = await task();
+    const shown = options.map(({ text }: { text: string }) => text);
+    assert.notDeepEqual(shown, texts);
+    assert.deepEqual(correct, []);
+    assert.deepEqual((await task()).options, options, "the same for everyone");
+    const right = texts.map((text) => shown.indexOf(text));
+    const submit = (name: string, answer: number[]) =>
+      data("submit", { id, name, answers: [answer] });
+    assert.equal((await submit("Ari", right)).score, 1000);
+    assert.equal((await submit("Bo", [0, 1, 2, 3])).score, 0);
+  }
+  const { quizzes, reports } = await data("library");
+  assert.deepEqual(
+    quizzes.find((q: { id: string }) => q.id === quiz.id).questions[0],
+    question,
+  );
+  const [round] = (await data("report", { id: reports.at(-1).id })).rounds;
+  const key = round.question.correct.map(
+    (i: number) => round.question.options[i].text,
+  );
+  assert.deepEqual(key, texts);
+});
+
+test("an assignment counts a golden question twice", async (t) => {
+  const { data } = await fixture(t);
+  const [question] = photoQuiz.questions;
+  const quiz = {
+    ...photoQuiz,
+    questions: [question, { ...question, golden: true }],
+  };
+  await data("save", { quiz });
+  const { id } = await data("assign", { id: quiz.id });
+  assert.equal((await data("task", { id })).questions[1].golden, true);
+  const answers = [question.correct, question.correct];
+  assert.equal(
+    (await data("submit", { id, name: "Ari", answers })).score,
+    3000,
+  );
+  const { reports } = await data("library");
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.deepEqual(
+    rounds.map((round: any) => round.results[0].points),
+    [1000, 2000],
+  );
 });

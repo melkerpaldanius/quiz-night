@@ -19,6 +19,7 @@ export function describeRound({
   const summary = [
     results.length + (results.length === 1 ? " vote" : " votes"),
   ];
+  if (question.golden) summary.unshift("Golden question");
   if (scored) summary.push(stats.correct + " correct", stats.wrong + " wrong");
   // Older reports have no attendance snapshot.
   if (participants !== undefined) summary.push(stats.skipped + " skipped");

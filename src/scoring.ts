@@ -1,18 +1,32 @@
+import { isClosest, isComparable } from "./closest.ts";
 import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
 
-// Graded against an answer key as soon as a player answers.
-export function isScored(q: Question) {
+// The host knows the answer. Opinions have none.
+export function hasKey(q: Question) {
   return !["poll", "anonymous", "popular", "cloud", "rating"].includes(q.type);
 }
 
-export function awardsPoints(q: Question) {
-  return isScored(q) || q.type === "popular";
+// Decided by comparing everyone's answers, once voting has closed.
+export function isContest(q: Question) {
+  return q.type === "popular" || isClosest(q);
 }
+
+// Graded against an answer key as soon as a player answers.
+export function isScored(q: Question) {
+  return hasKey(q) && !isContest(q);
+}
+
+export function awardsPoints(q: Question) {
+  return isScored(q) || isContest(q);
+}
+
+// How many times its points a question counts, in every way to play.
+export const worth = (q: Question) => (q.golden ? 2 : 1);
 
 // Needs a room of players, so it cannot be answered alone.
 export function isLiveOnly(q: Question) {
-  return q.type === "anonymous" || q.type === "popular";
+  return q.type === "anonymous" || isContest(q);
 }
 
 export function breakdown(
@@ -78,7 +92,8 @@ export function valid(q: Question, a: unknown): a is Answer {
       a.length > (q.type === "cloud" ? 40 : 180)
     )
       return false;
-    return q.type !== "number" || validNumber(a);
+    if (q.type !== "number") return true;
+    return validNumber(a) && (!isClosest(q) || isComparable(a));
   }
   if (!Array.isArray(a) || !a.length || !a.every(Number.isInteger))
     return false;
@@ -107,7 +122,7 @@ export function points(
     correct =
       q.type === "number"
         ? validNumber(key) && decimal(a) === decimal(key)
-        : readAs(a) === readAs(key);
+        : [key, ...(q.accept ?? [])].some((text) => readAs(a) === readAs(text));
   } else if (
     Array.isArray(a) &&
     Array.isArray(key) &&
@@ -118,7 +133,8 @@ export function points(
     );
   }
   return correct
-    ? Math.round(500 + 500 * Math.max(0, Math.min(1, remainingFraction)))
+    ? worth(q) *
+        Math.round(500 + 500 * Math.max(0, Math.min(1, remainingFraction)))
     : 0;
 }
 

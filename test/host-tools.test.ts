@@ -1,0 +1,311 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium, type Browser } from "playwright";
+import { click, draft, evening, question } from "./evening.ts";
+
+// A host's buttons on the shared screen, played with real phones' pages.
+let browser: Browser;
+before(async () => {
+  browser = await chromium.launch({ channel: "chrome" });
+});
+after(async () => browser?.close());
+
+test("after a question the host ends with a podium, or closes without saving", async (t) => {
+  const quiz = draft({ questions: [question(), question()] });
+  const { api, host, player } = await evening(t, browser, quiz);
+  for (const choice of ["Close without saving", "Show podium"]) {
+    const { page, pin } = await host("Draft");
+    const phone = await player(pin, "Ari");
+    await page.getByText("1 joined").waitFor();
+    await click(page, "Start quiz");
+    await phone.locator("button.vote-tile").first().click();
+    await click(page, "Reveal answers");
+    await page.locator(".live-results").waitFor();
+    await click(page, "End game");
+    const dialog = page.getByRole("dialog", { name: "End the game" });
+    await dialog.waitFor();
+    // Escape and the last button both leave the game as it was.
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await click(page, "End game");
+    await click(page, "Keep playing");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal((await api("library")).reports.length, 0);
+    await click(page, "End game");
+    await click(page, choice);
+    if (choice === "Show podium") {
+      for (const screen of [page, phone])
+        await screen.getByText("Final scores").waitFor();
+      await click(page, "Finish");
+    }
+    await page.getByRole("heading", { name: "My quizzes" }).waitFor();
+    await phone.getByText("The host closed this game.").waitFor();
+  }
+  const { reports } = await api("library");
+  assert.equal(reports.length, 1);
+  const { rounds } = await api("report", { id: reports[0].id });
+  assert.equal(rounds.length, 1);
+});
+
+test("a co-host on a phone removes a player, who joins again under a new name", async (t) => {
+  const { api, open, host, player } = await evening(t, browser, draft());
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Silly");
+  await player(pin, "Bo");
+  await page.getByText("2 joined").waitFor();
+  // A paired device opens the running game from its library.
+  const { key } = await api("pair");
+  const cohost = await open("/#pair=" + key);
+  await click(cohost, "Resume game " + pin);
+  await cohost.getByText("2 joined").waitFor();
+  const name = cohost.getByRole("button", { name: "Remove Silly" });
+  assert.equal(await cohost.evaluate(() => document.body.scrollWidth), 375);
+  cohost.once("dialog", (dialog) => dialog.dismiss());
+  await name.click();
+  await name.waitFor();
+  assert.equal(await page.getByText("2 joined").count(), 1);
+  cohost.once("dialog", (dialog) => dialog.accept());
+  await name.click();
+  await page.getByText("1 joined").waitFor();
+  await phone.getByText("The host removed you.").waitFor();
+  // Neither a new connection nor a reload brings the old name back.
+  await phone.reload();
+  await phone.getByLabel("Nickname").fill("Ari");
+  await click(phone, "Join game");
+  await phone.getByText("2 joined").waitFor();
+  await page.getByRole("button", { name: "Remove Ari" }).waitFor();
+  assert.equal(await phone.getByRole("button").count(), 0);
+});
+
+test("a host closes the door and opens it again without disturbing the phones", async (t) => {
+  const quiz = draft({ questions: [question(), question()] });
+  const { host, player } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const ari = await player(pin, "Ari");
+  await page.getByText("1 joined").waitFor();
+  const door = page.getByLabel("New players can join");
+  // The box shows what the server has decided.
+  await door.click();
+  await page.locator(".door input:not(:checked)").waitFor();
+  const bo = await player(pin, "Bo");
+  await bo.getByText("The host does not let in any new players").waitFor();
+  await click(page, "Start quiz");
+  await ari.locator("button.vote-tile").first().waitFor();
+  assert.equal(await door.isChecked(), false);
+  // Someone who has joined can still come back.
+  await ari.reload();
+  await ari.locator("button.vote-tile").first().waitFor();
+  assert.equal(await ari.getByLabel("New players can join").count(), 0);
+  await door.click();
+  await page.locator(".door input:checked").waitFor();
+  await click(bo, "Join game");
+  await bo.locator("button.vote-tile").first().waitFor();
+  await page.getByText("0 / 2 answered").waitFor();
+});
+
+test("a host starts a mixed game, and the choice is off for the next quiz", async (t) => {
+  const questions = Array.from({ length: 30 }, (_, i) =>
+    question({ prompt: "Question " + i }),
+  );
+  const { open } = await evening(
+    t,
+    browser,
+    draft({ questions }),
+    draft({ id: "b", title: "Other" }),
+  );
+  const page = await open("/", 1280);
+  const started: object[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      const [, sent] = String(payload).match(/\["start",(\{.*?\})\]/) ?? [];
+      if (sent) started.push(JSON.parse(sent));
+    }),
+  );
+  await page.reload();
+  const pick = (title: string) =>
+    page.locator(".pack").filter({ hasText: title }).click();
+  const mix = page.getByLabel("Mix the questions and answers");
+  await pick("Draft");
+  assert.equal(await mix.isChecked(), false);
+  await mix.check();
+  await pick("Other");
+  assert.equal(await mix.isChecked(), false);
+  page.on("dialog", (dialog) => dialog.accept());
+  for (const mixed of [true, false]) {
+    await pick("Draft");
+    await mix.setChecked(mixed);
+    await click(page, "Start game");
+    await page.getByText("0 joined").waitFor();
+    await click(page, "End game");
+    await page.getByRole("heading", { name: "My quizzes" }).waitFor();
+  }
+  assert.deepEqual(started, [
+    { id: "a", mix: true },
+    { id: "a", mix: false },
+  ]);
+});
+
+test("practice mixes an ordering question, and flashcards show the right order", async (t) => {
+  const texts = ["One", "Two", "Three", "Four"];
+  const options = texts.map((text) => ({ text }));
+  const ordering = question({ type: "order", options, correct: [0, 1, 2, 3] });
+  const { open } = await evening(t, browser, draft({ questions: [ordering] }));
+  const page = await open();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Practice");
+  const tiles = page.locator(".vote-tile span");
+  const shown = await tiles.allInnerTexts();
+  assert.notDeepEqual(shown, texts);
+  for (const text of texts)
+    await page.locator(".vote-tile").filter({ hasText: text }).click();
+  await click(page, "Submit");
+  await page.getByText("+1000 pts").waitFor();
+  await page.getByText("One → Two → Three → Four").waitFor();
+  await click(page, "Library");
+  await click(page, "Flashcards");
+  await click(page, "Show answer");
+  await page.getByText("One → Two → Three → Four").waitFor();
+});
+
+test("a golden question with a photo is announced, then asked with its pictures", async (t) => {
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const quiz = draft({ questions: [question({ golden: true, image })] });
+  const { host, player, open } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Ari");
+  await page.getByText("1 joined").waitFor();
+  await click(page, "Start quiz");
+  const screens = [page, phone];
+  await Promise.all(
+    screens.map((p) => p.getByText("Worth twice as much!").waitFor()),
+  );
+  await phone.locator("button.vote-tile").first().waitFor();
+  for (const p of screens) {
+    await p.getByText("Golden question").waitFor();
+    // The announcement must not lose the picture that was loaded before it.
+    const src = await p.getByAltText("Question").getAttribute("src");
+    assert.match(src!, /^data:image\//);
+  }
+  await phone.locator("button.vote-tile").first().click();
+  await click(page, "Reveal answers");
+  await phone.locator(".live-results").waitFor();
+  const outcome = await phone.locator(".live-summary strong").innerText();
+  const points = Number(outcome.match(/\+(\d+) points/)![1]);
+  assert.ok(points > 1500 && points <= 2000, outcome);
+  const alone = await open();
+  await alone.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(alone, "Practice");
+  await alone.getByText("Worth twice as much").waitFor();
+  await alone.locator(".vote-tile").first().click();
+  await alone.getByText("+2000 pts").waitFor();
+});
+
+test("secret standings show each round's points but no total or place until the podium", async (t) => {
+  const quiz = draft({
+    secret: true,
+    samePoints: true,
+    questions: [question(), question()],
+  });
+  const { host, player } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const ari = await player(pin, "Ari");
+  const bo = await player(pin, "Bo");
+  await page.getByText("2 joined").waitFor();
+  await page.getByText("The standings are secret until the podium.").waitFor();
+  const heard = /#\d|\d+ pts|Leaderboard|place|2,?000/;
+  await click(page, "Start quiz");
+  for (let round = 0; round < 2; round++) {
+    await ari.locator("button.vote-tile").nth(0).click();
+    await bo.locator("button.vote-tile").nth(1).click();
+    await page.getByText("2 / 2 answered").waitFor();
+    await click(page, "Reveal answers");
+    await ari.locator("[data-phase=spotlight]").waitFor();
+    assert.doesNotMatch(await ari.locator("main").innerText(), heard);
+    for (const screen of [page, ari, bo]) {
+      await screen.locator(".live-results").waitFor();
+      const text = await screen.locator("main").innerText();
+      assert.doesNotMatch(text, heard);
+      assert.match(text, /1 correct · 1 wrong · 0 skipped/);
+      assert.match(text, /secret until the podium/);
+      assert.equal(await screen.locator(".live-board").count(), 0);
+    }
+    await ari.getByText("Correct · +1000 points").waitFor();
+    await bo.getByText("Wrong · 0 points").waitFor();
+    await click(page, round ? "Show podium" : "Next question");
+  }
+  for (const screen of [page, ari, bo]) {
+    await screen.getByText("Final scores").waitFor();
+    const podium = await screen.locator(".live-podium").innerText();
+    assert.match(podium, /Ari\s+2,000/);
+  }
+  await ari.getByText("2,000 pts").waitFor();
+});
+
+test("a player who has no idea gets a name, and another one when it is taken", async (t) => {
+  const { host, player, open } = await evening(t, browser, draft());
+  const { page, pin } = await host("Draft");
+  const phone = await open("/?pin=" + pin);
+  const name = phone.getByLabel("Nickname");
+  await click(phone, "Suggest a name");
+  const first = await name.inputValue();
+  assert.match(first, /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  // Suggesting is not joining, and the taken name gives the usual message.
+  await player(pin, first);
+  await page.getByText("1 joined").waitFor();
+  await click(phone, "Join game");
+  await phone.getByText("That name is taken").waitFor();
+  await click(phone, "Suggest a name");
+  const second = await name.inputValue();
+  assert.notEqual(second, first);
+  assert.equal(await phone.getByText("That name is taken").count(), 0);
+  assert.equal(await phone.evaluate(() => document.body.scrollWidth), 375);
+  await click(phone, "Join game");
+  await page.getByText("2 joined").waitFor();
+  await page.getByRole("button", { name: "Remove " + second }).waitFor();
+});
+
+test("the shared screen goes full screen and back without losing its place", async (t) => {
+  const { host, player } = await evening(t, browser, draft());
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Ari");
+  await page.getByText("1 joined").waitFor();
+  const isFull = () => page.evaluate(() => !!document.fullscreenElement);
+  await click(page, "Full screen");
+  await page.getByRole("button", { name: "Leave full screen" }).waitFor();
+  assert.equal(await isFull(), true);
+  await click(page, "Start quiz");
+  await phone.locator("button.vote-tile").first().waitFor();
+  await page.getByText("0 / 1 answered").waitFor();
+  assert.equal(await isFull(), true);
+  await click(page, "Leave full screen");
+  await page.getByRole("button", { name: "Full screen" }).waitFor();
+  assert.equal(await isFull(), false);
+  await click(page, "Full screen");
+  await page.getByRole("button", { name: "Leave full screen" }).waitFor();
+  // Leaves without the button, as Esc does.
+  await page.evaluate(() => document.exitFullscreen());
+  await page
+    .getByRole("button", { name: "Full screen", exact: true })
+    .waitFor();
+  await page.getByText("0 / 1 answered").waitFor();
+  assert.equal(
+    await phone.getByRole("button", { name: /full screen/i }).count(),
+    0,
+  );
+});
+
+test("a browser without full screen shows no button for it", async (t) => {
+  const { open } = await evening(t, browser, draft());
+  const page = await open("/", 1280);
+  await page.addInitScript(() =>
+    Object.defineProperty(document, "fullscreenEnabled", { value: false }),
+  );
+  await page.reload();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Start game");
+  await page.getByText("0 joined").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /full screen/i }).count(),
+    0,
+  );
+});

@@ -23,6 +23,12 @@ export type Question = {
   image?: string;
   options: { text: string; image?: string }[];
   correct: Answer;
+  // Other spellings of a typed answer that are just as right.
+  accept?: string[];
+  // A number where the nearest guess wins, instead of only the exact one.
+  closest?: boolean;
+  // Worth twice as much, and announced as such.
+  golden?: boolean;
   seconds: number;
   meme?: Meme;
 };
@@ -31,6 +37,10 @@ export type Quiz = {
   title: string;
   theme: string;
   music: boolean;
+  // Every correct answer earns the same, however fast it was.
+  samePoints?: boolean;
+  // Nobody sees totals or places before the podium.
+  secret?: boolean;
   questions: Question[];
 };
 export type Rank = {
@@ -57,9 +67,12 @@ export type State = {
   title: string;
   theme: string;
   music: boolean;
+  samePoints?: boolean;
+  secret?: boolean;
   phase:
     | "lobby"
     | "loading"
+    | "golden"
     | "question"
     | "locked"
     | "spotlight"
@@ -73,6 +86,8 @@ export type State = {
   waiting?: number;
   ranks: Rank[];
   count: number;
+  // The host lets nobody new in.
+  closed?: boolean;
   results?: Result[];
   participants?: number;
   voted?: boolean;

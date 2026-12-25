@@ -8,6 +8,7 @@ import { join } from "node:path";
 import * as scoring from "../../src/scoring.ts";
 import * as quizzes from "../../src/quiz.ts";
 import * as drafts from "../../src/draft.ts";
+import { nearest } from "../../src/closest.ts";
 import { standingsCsv } from "../../src/standings.ts";
 import { games } from "../../src/game.ts";
 import { LivePhotos } from "../../src/photos.ts";
@@ -92,7 +93,7 @@ class Device {
     if (event === "state") this.view = sent;
     if (event === "progress" && this.view)
       this.view = { ...this.view, ...sent };
-    if (event === "closed") this.view = null;
+    if (event === "closed" || event === "removed") this.view = null;
   }
   call(event: string, body?: Json): Json {
     let reply: Json = null;
@@ -103,6 +104,17 @@ class Device {
   drop() {
     for (const run of this.handlers.get("disconnect") ?? []) run();
   }
+}
+
+// The tests name the answers of an ordering question by their place in the
+// saved quiz. Find the same words on the screen, where they are mixed.
+function onScreen(question: Question | undefined, answer: Json): Json {
+  if (question?.type !== "order" || !Array.isArray(answer)) return answer;
+  const shown = question.options.map(({ text }) => text);
+  return answer.map((i) => {
+    const place = shown.indexOf("Option " + i);
+    return place < 0 ? i : place;
+  });
 }
 
 class SessionDriver {
@@ -141,10 +153,38 @@ class SessionDriver {
     }
     return found;
   }
+  // What only a host's screen offers.
+  private control(step: Json, d: Device) {
+    const { pin, tokens } = this;
+    const screen = { pin, index: step.index, phase: step.phase };
+    let ack: Json = null;
+    switch (step.do) {
+      case "next":
+        this.failSave = !!step.failSave;
+        ack = d.call("next", screen);
+        this.failSave = false;
+        break;
+      case "podium":
+        this.failSave = !!step.failSave;
+        ack = d.call("podium", screen);
+        this.failSave = false;
+        break;
+      case "remove":
+        ack = d.call("remove", { ...screen, name: step.name });
+        if (!ack.error) tokens.splice(step.player, 1);
+        break;
+      case "door":
+        ack = d.call("door", { pin, closed: step.closed });
+        break;
+      case "end":
+        ack = d.call("end", screen);
+        break;
+    }
+    return ack;
+  }
   private dispatch(step: Json, d: Device) {
     const { pin, tokens } = this;
     let ack: Json = null;
-    const screen = { pin, index: step.index, phase: step.phase };
     switch (step.do) {
       case "drop":
         this.devices.delete(step.dev);
@@ -172,18 +212,13 @@ class SessionDriver {
         ack = d.call("join", { pin, token: tokens[step.player] });
         break;
       case "vote":
-        ack = d.call("vote", { index: step.index, answer: step.answer });
+        ack = d.call("vote", {
+          index: step.index,
+          answer: onScreen(d.view?.question, step.answer),
+        });
         break;
       case "ready":
         d.call("picturesReady", { pin, index: step.index });
-        break;
-      case "next":
-        this.failSave = !!step.failSave;
-        ack = d.call("next", screen);
-        this.failSave = false;
-        break;
-      case "end":
-        ack = d.call("end", screen);
         break;
       case "raw":
         // Anything a phone could send, valid or not. "$pin" is the real PIN.
@@ -193,6 +228,8 @@ class SessionDriver {
             () => {},
           );
         break;
+      default:
+        ack = this.control(step, d);
     }
 
     return ack;
@@ -275,12 +312,16 @@ async function quizAction(
       break;
     case "submit":
       if (!tasks.length) break;
+      const id = tasks[step.slot % tasks.length];
+      const { questions } = (await post("task", { id }, false)).body;
       reply = await post(
         "submit",
         {
-          id: tasks[step.slot % tasks.length],
+          id,
           name: step.name,
-          answers: step.answers,
+          answers: step.answers.map((answer: Json, i: number) =>
+            onScreen(questions[i], answer),
+          ),
           attemptId: step.attempt,
         },
         false,
@@ -378,8 +419,13 @@ function draft(quiz: Quiz, steps: Json[]) {
       ...quiz,
       questions: list.map((q, i) => (i === at ? { ...q, ...part } : q)),
     });
-    if (step.do === "kind")
-      quiz = patch(drafts.changeQuestionType(list[at], step.kind));
+    if (step.do === "kind") {
+      const changed = drafts.changeQuestionType(list[at], step.kind);
+      quiz = {
+        ...quiz,
+        questions: list.map((q, i) => (i === at ? changed : q)),
+      };
+    }
     if (step.do === "copy")
       quiz = { ...quiz, questions: drafts.copyQuestion(list, at) };
     if (step.do === "timer")
@@ -422,6 +468,8 @@ async function answer(r: Json): Promise<unknown> {
       return attempt(() => quizzes.validate(r.quiz, { fromFile: r.fromFile }));
     case "paste":
       return attempt(() => quizzes.parsePaste(r.text));
+    case "nearest":
+      return nearest(r.key, r.guesses);
     case "csv":
       return standingsCsv(r.ranks);
     case "draft":

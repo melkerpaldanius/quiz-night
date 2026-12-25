@@ -51,6 +51,7 @@
   width: 32px;
   height: 32px;
 }
+.live-phone[data-phase="golden"],
 .live-phone[data-phase="locked"],
 .live-phone[data-phase="spotlight"] {
   max-width: none;
@@ -58,6 +59,7 @@
   border-color: var(--yellow);
   color: white;
 }
+.live[data-phase="golden"],
 .live[data-phase="locked"],
 .live[data-phase="spotlight"] {
   isolation: isolate;
@@ -223,6 +225,28 @@
   font-size: 1.02em;
   margin-top: 0.28em;
   color: #d4f7ec;
+}
+/* A golden moon behind the owl, in a clear night sky. */
+.live[data-phase="golden"] {
+  background-image:
+    radial-gradient(circle at 12% 18%, #fff6d7 0 2px, transparent 3px),
+    radial-gradient(circle at 31% 8%, #ffe09a 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 58% 14%, #fff6d7 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 84% 9%, #ffe09a 0 2px, transparent 3px),
+    radial-gradient(circle at 92% 38%, #fff6d7 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 7% 71%, #ffe09a 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 76% 88%, #fff6d7 0 2px, transparent 3px),
+    radial-gradient(ellipse at center, #8a5a1c66, transparent 75%);
+}
+.golden-stage .stage-halo {
+  background: radial-gradient(circle, #ffd566 0 34%, #ffce7855 48%, #0000 62%);
+  mask-image: none;
+}
+.golden-stage .stage-copy h1 {
+  color: #ffdf8c;
+}
+.golden-stage .owl-sparks i {
+  background: var(--yellow);
 }
 .suspense b {
   position: absolute;

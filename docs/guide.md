@@ -37,21 +37,23 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 
 1. Connect the host computer and phones to the same trusted Wi-Fi or hotspot. Mirror the host screen to a TV if you like.
 2. Open **Connect** and scan the test QR code on one phone. Check for **Connected to Quiz Night**.
-3. In **Library**, pick a quiz and select **Start game**. Players scan the new lobby QR code and choose a nickname. They can also type the displayed network address and enter the six-digit PIN.
+3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. They can also type the displayed network address and enter the six-digit PIN.
 4. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
-**End game** closes the game for everyone at any time. If you choose it before **Show podium**, no report is saved. If the quiz has music, the speaker button on the host screen mutes it. In a large room, use the arrows beside the standings to change page.
+**Players** can join until the podium. In the lobby, select a name and confirm to remove a player who joined twice, left or picked a silly name. The phone says that the host removed it and can join again, and the name is free straight away. Clear **New players can join**, in the lobby or during the game, to let nobody new in. Those who have already joined can always come back.
 
-To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. It excludes question text, answers and anonymous responses. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names that could be interpreted as formulas are prefixed with an apostrophe.
+**End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The button beside it shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
+
+To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls say **Anonymous** and are sorted by answer, so neither file tells who voted for what. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
 
 One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. Saved quizzes, assignments and reports survive a restart.
 
 ### Good to know
 
 - One live game runs at a time, and everyone has to be on the same network.
-- A report is saved when you show the podium. Ending a game before that leaves no report.
+- A report is saved when you show the podium, after the last question or earlier with **End game**. Closing a game without the podium leaves no report.
 - The app is in English. Questions and answers can be in any language.
 - A quiz can hold up to 100 questions and 8 MB with its photos.
 - The connection is not encrypted, so keep the game on a network you trust and off the public internet.
@@ -61,11 +63,17 @@ One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the 
 
 A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Names that look the same count as the same nickname, whatever the capitals or the style of apostrophes and dashes. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
 
-The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
+The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. If the standings are secret, the screens show the results of the question and each phone its player's own points for the round. Totals and places are not sent to any screen before the podium. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
 
-- **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. Multiple select requires the exact set and ordering requires the exact sequence. Typed answers ignore capitals, outer spaces and the style of quotes, apostrophes and dashes. Accents count, so `Malmo` does not match `Malmö`. Streaks and speed badges add no bonus points.
+- **Scored questions** include single choice, multiple select, true/false, picture choice, text, number and ordering. A correct live answer earns 500–1,000 points based on time remaining when the host receives it. If the quiz gives the **Same points for everyone**, it earns 1,000 points at any time, and response times and speed awards are left out of the screens and the report. The lobby says which rule applies. Multiple select requires the exact set and ordering requires the exact sequence. The answers of an ordering question are mixed for each game, assignment and practice. Everyone in the room sees the same order, and it is never the right one. Typed answers ignore capitals, outer spaces and the style of quotes, apostrophes and dashes. Accents count, so `Malmo` does not match `Malmö` unless the host also accepts it. Streaks and speed badges add no bonus points.
 - **Popular votes** have no correct answer. Everyone who voted for the answer with the most votes earns 1,000 points. If answers tie for the most votes, all of them win. Speed does not count, and streaks stay as they are. The screens say that the most votes win, and the counts stay hidden until the reveal. With only two players, every vote wins.
+- **Closest wins** is a choice for number questions. When voting closes, whoever is nearest to the right number earns 1,000 points. Equally near guesses all win, whether they are above or below it. Speed does not count, and streaks stay as they are. The phones say that the guess is in, not whether it was right. The reveal shows the right number, the winner and how far off the guess was.
+- **Golden questions** are worth twice as much, whether the points come from speed, a popular vote or the closest guess. The owl announces one for a moment on the shared screen and the phones, before the question and its timer start. Practice and assignments count it twice too, and reports show the points that were given.
 - **Open questions** include polls, anonymous polls, ratings and word clouds. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
+
+### Mixing a quiz
+
+**Mix the questions and answers** is beside **Start game** and is off until you select it. That game then uses a new order for the questions, and for the answers of single choice, multiple select, picture choice, polls and popular votes. Right answers, photos and memes move along. True or false keeps its order. Leave it off if an answer depends on its place, such as “All of the above” or a list of years. The saved quiz never changes, and practice and assignments keep its order.
 
 ### Starter library
 
@@ -85,15 +93,25 @@ Seven quizzes include 110 questions. Each gives players 20 seconds to answer.
 
 Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
 
+- Choose **Faster answers earn more** or **Same points for everyone** beside the theme and the music. The second suits a room where children and grandparents play together. Choose **Standings secret until the podium** to keep everyone in the game to the end.
 - Select **Edit quiz** in the library to change any quiz, including the ready-made ones. The bin deletes the selected quiz for good after you confirm. A deleted ready-made quiz does not come back, so choose **Export** first if you may want it again.
 - Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
 - Switching between single choice, multiple select and picture choice keeps a compatible answer. If several correct answers become one, select the intended answer before saving. Poll choices and ordering positions never become a correct answer automatically.
+- Select **Golden question** beside the timer to make a question worth twice as much. It is there for every question that gives points.
+- For a **Number** question, choose **Exact number** or **Closest wins**. With **Closest wins**, exponents above 100 are refused, such as `1e999`.
+- For an **Ordering** question, type the answers in the right order. Players get them mixed.
 - For a **Popular vote**, choose that question type and enter two to four answers. There is no answer to mark, because the room decides.
+- For a **Text** question, write other spellings that are just as right under **Also accept**, one per line and up to ten. Each earns the same points as the main answer in live games, practice and assignments. The reveal, reports and flashcards show the main answer, and reports show what each player typed.
 - Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
+- Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
 - Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds.
 
-**Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and converts them to still JPEGs with a maximum edge of 1,200 pixels.
+**Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and scales them down to a maximum edge of 1,200 pixels. Most become JPEGs.
+
+- A moving GIF of up to 1 MB is kept as it is. A larger one stands still, and the editor says so under the photo.
+- A picture with a see-through background keeps it. On the dark shared screen, pictures in questions and answers get a white background so that a dark drawing stays visible. Memes do not.
+- On a device set to reduce motion, a GIF stands still.
 
 **Memes** are optional. A picture with a speech bubble moves across the shared screen once the results of a question are up. Select **Add meme**, choose a photo and write a quote of up to 120 characters, or leave the quote empty to show only the picture. Choose **Glide past**, **Pop up** or **Bounce around**, and select **Play preview** to see it.
 
@@ -102,9 +120,9 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Questions without a meme work as before. A meme that you leave empty is ignored when you save.
 - Practice, assignments and reports leave it out. Export and import include it.
 - On a computer set to reduce motion, the picture and the quote stand still.
-- Photos become JPEGs, so a transparent background turns white. Only use photos of people who are fine with it.
+- A cut-out with a see-through background moves without a frame around it. Only use photos of people who are fine with it.
 
-**Paste quiz** accepts exported JSON or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
+**Paste quiz** accepts exported JSON, rows from a spreadsheet or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
 
 ```text
 Which planet is closest to the Sun?
@@ -118,6 +136,15 @@ Which numbers are even?
 * 4
 ```
 
+You can also collect questions in a spreadsheet, select the rows and paste them. Put the question in the first column and two to four answers in the next ones, and mark each correct answer with a star. No heading row is needed.
+
+| A | B | C | D | E |
+| --- | --- | --- | --- | --- |
+| Which planet is closest to the Sun? | \* Mercury | Mars | Venus | |
+| Which numbers are even? | \* 2 | 3 | \* 4 | |
+
+Several stars make a multiple select question. Empty cells at the end of a row and empty rows are ignored, and a line break inside a cell becomes a space. If a row cannot be used, the editor gives its number and what is wrong, and adds nothing.
+
 **Copy quiz** in the editor shows the quiz with its photos as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
 
 **Local AI** optionally generates five draft questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one. Check the answers before inserting questions.
@@ -125,7 +152,7 @@ Which numbers are even?
 ### Other ways to play
 
 - **Practice** gives immediate feedback. **Flashcards** reveal answers on demand.
-- **Assign** shares a self-paced copy by QR code. Each attempt creates one report. If the connection drops during submission, retry from the same page. Reopening the assignment starts a separate attempt. Practice and assignments award 1,000 points per correct answer. Anonymous polls and popular votes are live only. Use **Connect** to reshare or close an assignment.
+- **Assign** shares a self-paced copy by QR code. Each attempt creates one report. If the connection drops during submission, retry from the same page. Reopening the assignment starts a separate attempt. Practice and assignments award 1,000 points per correct answer. Anonymous polls, popular votes and **Closest wins** need a room of players, so they are live only. Practice gives no points for them. Use **Connect** to reshare or close an assignment.
 - **Connect → Pair device** gives a co-host full administrative access. Share the invitation privately, off the TV. It works once within two minutes. If two editors change the same quiz, copy your draft before refreshing. Changes are not merged automatically.
 
 ### Settings
@@ -178,6 +205,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | `npm run test:mutation` | Runs StrykerJS on the modules listed under `mutate` in `stryker.config.json`, using the unit suite. Writes HTML and JSON to `reports/mutation/`. |
 | `npm run test:properties` | Searches for failing inputs with [Ephyra](https://github.com/datadog-labs/ephyra). Compares thousands of generated quiz evenings, drafts, imports and saves with a reference model. Needs Rust 1.88 or newer. See [test/ephyra](../test/ephyra/README.md). |
 | `npm run quality` | Runs the same [Fallow](https://github.com/fallow-rs/fallow) checks as CI on branch pushes and pull requests. A score below 90/100 or any measured function over 60 lines fails the check. The goal is above 95/100. Downloads a pinned version the first time. |
+| `npm run screens` | Captures the pictures in `docs/screens` again from the built app, with sample data. Run it after a visible change. |
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
@@ -186,7 +214,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/meme.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animation.test.ts test/answers.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/mutation-gaps.test.ts test/nicknames.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.

@@ -7,25 +7,35 @@ import {
   Timer,
   Send,
   ArrowRight,
+  Dices,
 } from "lucide-react";
 import type { Socket } from "socket.io-client";
-import type { Answer, Question, Rank, Result, State } from "./types.ts";
+import type { Answer, Question, Result, State } from "./types.ts";
 import {
   awardsPoints,
   breakdown,
   isScored,
-  validNumber,
+  valid,
   place,
   wordCounts,
 } from "./scoring.ts";
 import "./live.css";
+import { Picture } from "./Picture.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
+import { Door, EndGame, FullScreen, RemovableNames } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
-import { Reveal, Receipt, PersonalBadges } from "./Reveal.tsx";
+import {
+  GoldenAnnouncement,
+  Reveal,
+  Receipt,
+  PersonalBadges,
+} from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
-import { popularReward } from "./verdicts.ts";
+import { isClosest } from "./closest.ts";
+import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
+import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
 
 function tiles(q: Question) {
@@ -71,7 +81,7 @@ function TypedAnswer({
   const answer = numeric
     ? text.trim().replace(",", ".").replace("−", "-")
     : text.trim();
-  const ready = answer.length > 0 && (!numeric || validNumber(answer));
+  const ready = valid(q, answer);
   return (
     <form
       className="row"
@@ -127,7 +137,10 @@ function ChoiceGrid({
               <b>{order && chosen >= 0 ? chosen + 1 : label(index)}</b>
             )}
             {image && (
-              <img src={image} alt={text ? "" : "Picture " + label(index)} />
+              <Picture
+                src={image}
+                alt={text ? "" : "Picture " + label(index)}
+              />
             )}
             <span>{text}</span>
             {chosen >= 0 && <Check aria-hidden />}
@@ -210,10 +223,15 @@ export function Vote({
 }
 
 function outcomeOf(q: Question, mine: Result) {
-  const popular = q.type === "popular";
+  const [won, lost] =
+    q.type === "popular"
+      ? ["Most votes", "Outvoted"]
+      : isClosest(q)
+        ? ["Closest", "Not closest"]
+        : ["Correct", "Wrong"];
   return mine.points
-    ? (popular ? "Most votes" : "Correct") + " · +" + mine.points + " points"
-    : (popular ? "Outvoted" : "Wrong") + " · 0 points";
+    ? won + " · +" + mine.points + " points"
+    : lost + " · 0 points";
 }
 
 // The player's own outcome, then how many were right, wrong or missing.
@@ -280,7 +298,7 @@ function Bar({
         ) : (
           <Check aria-label={q.type === "popular" ? "Most votes" : "Correct"} />
         ))}
-      {image && <img src={image} alt={"Picture " + label(index)} />}
+      {image && <Picture src={image} alt={"Picture " + label(index)} />}
       <span>{text}</span>
       {!order && <b>{count}</b>}
     </div>
@@ -297,7 +315,10 @@ function Results({ s, q }: { s: State; q: Question }) {
   return (
     <>
       <Summary s={s} q={q} />
-      <div className={"live-results" + (wordy ? " wordy" : "")}>
+      <div
+        className={"live-results" + (wordy ? " wordy" : "")}
+        data-secret={s.secret}
+      >
         <div>
           {typeof correct === "string" && correct && (
             <h2>Answer · {correct}</h2>
@@ -321,15 +342,19 @@ function Results({ s, q }: { s: State; q: Question }) {
             ))}
           </div>
         </div>
-        <div>
-          <h2>Leaderboard</h2>
-          <Board
-            ranks={s.ranks}
-            finished={false}
-            me={s.me}
-            previousOrder={s.previousOrder}
-          />
-        </div>
+        {s.secret ? (
+          <p className="live-secret">{secretRule}</p>
+        ) : (
+          <div>
+            <h2>Leaderboard</h2>
+            <Board
+              ranks={s.ranks}
+              finished={false}
+              me={s.me}
+              previousOrder={s.previousOrder}
+            />
+          </div>
+        )}
       </div>
     </>
   );
@@ -612,29 +637,27 @@ function resume(session: Connection) {
   }
 }
 
-function closeSession({
-  host,
-  activeCode,
-  identity,
-  update,
-  exit,
-  setError,
-  setPin,
-}: Connection) {
-  if (!host) {
-    try {
-      sessionStorage.removeItem("current-game");
-      localStorage.removeItem("player-" + activeCode.current);
-    } catch {}
-    identity.current = undefined;
-    activeCode.current = "";
-  }
+// The place in this game is gone. Do not try to come back to it.
+function forgetPlayer({ activeCode, identity, update }: Connection) {
+  try {
+    sessionStorage.removeItem("current-game");
+    localStorage.removeItem("player-" + activeCode.current);
+  } catch {}
+  identity.current = undefined;
+  activeCode.current = "";
   update(undefined);
-  if (host) exit.current();
-  else {
-    setError("The host closed this game.");
-    setPin("");
+}
+
+function closeSession(session: Connection) {
+  const { host, update, exit, setError, setPin } = session;
+  if (host) {
+    update(undefined);
+    exit.current();
+    return;
   }
+  forgetPlayer(session);
+  setError("The host closed this game.");
+  setPin("");
 }
 
 async function prepare(
@@ -696,7 +719,7 @@ function roundReceiver(session: Connection) {
           })),
         },
       };
-    } else if (!s.question) photos.clear();
+    } else if (!s.question && s.phase !== "golden") photos.clear();
     update(s);
     setExpired(false);
     setError("");
@@ -722,11 +745,12 @@ function listen(session: Connection) {
     cancel();
     closeSession(session);
   }
-  function progress(
-    data: Pick<State, "count" | "voted" | "myCorrect" | "waiting"> & {
-      ranks?: Rank[];
-    },
-  ) {
+  function removed() {
+    cancel();
+    forgetPlayer(session);
+    session.setError("The host removed you. Join again with a new name.");
+  }
+  function progress(data: Partial<State>) {
     update((s) => (s ? { ...s, ...data } : s));
   }
   socket
@@ -734,6 +758,7 @@ function listen(session: Connection) {
     .on("disconnect", offline)
     .on("connect_error", offline)
     .on("closed", closed)
+    .on("removed", removed)
     .on("progress", progress)
     .on("state", receive);
   if (socket.connected) resumeGame();
@@ -744,6 +769,7 @@ function listen(session: Connection) {
       .off("disconnect", offline)
       .off("connect_error", offline)
       .off("closed", closed)
+      .off("removed", removed)
       .off("progress", progress)
       .off("state", receive);
   };
@@ -766,18 +792,31 @@ function JoinFields({ session }: { session: Session }) {
           }}
         />
       </label>
-      <label>
-        Nickname
-        <input
-          required
-          maxLength={24}
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
+      <div>
+        <label>
+          Nickname
+          <input
+            required
+            maxLength={24}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError("");
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="secondary suggest-name"
+          onClick={() => {
+            setName(suggestNickname(name));
             setError("");
           }}
-        />
-      </label>
+        >
+          <Dices size={18} aria-hidden />
+          Suggest a name
+        </button>
+      </div>
       <button disabled={!online || busy || !name.trim() || pin.length !== 6}>
         Join game <ArrowRight />
       </button>
@@ -821,12 +860,19 @@ function JoinGame({
 }
 type StageProps = { s: State; session: Session };
 
-function LiveHeader({ session, s, end }: StageProps & { end: () => void }) {
+// The owl has the stage, and the game goes on by itself.
+const isShow = ({ phase }: State) =>
+  ["golden", "locked", "spotlight"].includes(phase);
+
+// The server refuses a button that was pressed on an outdated screen.
+const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
+
+function LiveHeader({ session, s }: StageProps) {
   const { host, muted, mute, online, busy } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
     asking = s.phase === "question";
-  const revealing = s.phase === "locked" || s.phase === "spotlight";
+  const revealing = isShow(s);
   return (
     <header className="row">
       <strong>
@@ -843,7 +889,7 @@ function LiveHeader({ session, s, end }: StageProps & { end: () => void }) {
           {s.index + 1} / {s.total}
         </span>
       )}
-      {s.me && !revealing && (
+      {s.me && !revealing && !s.secret && (
         <strong>
           {s.me.score.toLocaleString()} pts
           {!lobby && !asking && (
@@ -862,12 +908,27 @@ function LiveHeader({ session, s, end }: StageProps & { end: () => void }) {
           {muted ? <VolumeX /> : <Volume2 />}
         </button>
       )}
+      {host && <FullScreen />}
       {host && !finished && (
-        <button className="secondary" onClick={end} disabled={busy || !online}>
-          End game
-        </button>
+        <EndGame
+          counted={s.phase === "results"}
+          disabled={busy || !online}
+          podium={() => session.request("podium", expected(s))}
+          close={() => session.request("end", expected(s))}
+        />
       )}
     </header>
+  );
+}
+
+function GameDoor({ session, s }: StageProps) {
+  const { busy, online } = session;
+  return (
+    <Door
+      closed={s.closed}
+      disabled={busy || !online}
+      change={(closed) => session.request("door", { ...expected(s), closed })}
+    />
   );
 }
 
@@ -895,18 +956,35 @@ function Lobby({
       <div>
         <h1>{s.title}</h1>
         {!host && <p>You're in! Waiting for the host to start.</p>}
+        {lobbyRules(s).map((rule) => (
+          <p key={rule}>{rule}</p>
+        ))}
         <h2 className="row">
           <Users /> {s.ranks.length} joined
         </h2>
         <div className="live-roster">
-          {s.ranks.map((p) => (
-            <span key={p.name}>{p.name}</span>
-          ))}
+          {host ? (
+            <RemovableNames
+              ranks={s.ranks}
+              disabled={busy || !online}
+              remove={(name) =>
+                session.request("remove", { ...expected(s), name })
+              }
+            />
+          ) : (
+            s.ranks.map((p) => <span key={p.name}>{p.name}</span>)
+          )}
         </div>
         {host && (
-          <button disabled={busy || !online || !s.ranks.length} onClick={next}>
-            Start quiz <ArrowRight />
-          </button>
+          <>
+            <GameDoor session={session} s={s} />
+            <button
+              disabled={busy || !online || !s.ranks.length}
+              onClick={next}
+            >
+              Start quiz <ArrowRight />
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -916,6 +994,7 @@ function Lobby({
 function Round({ session, s, q }: StageProps & { q: Question }) {
   const { host, update, setExpired, expired, busy, online } = session;
   const asking = s.phase === "question";
+  const rule = voteRule(q);
   function vote(answer: Answer) {
     session.request("vote", { index: s.index, answer }, (ack) =>
       update((prev) =>
@@ -942,13 +1021,13 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           className="live-prompt"
           data-long={q.prompt.length > 80 || undefined}
         >
-          {q.image && <img src={q.image} alt="Question" />}
+          {q.image && <Picture src={q.image} alt="Question" />}
           <h1>{q.prompt}</h1>
         </div>
       )}
-      {asking && q.type === "popular" && (
-        <p className="vote-rule">
-          Popular vote · <span>Most votes wins {popularReward}</span>
+      {asking && rule && (
+        <p className="vote-rule" data-golden={q.golden}>
+          {rule.name} · <span>{rule.rule}</span>
         </p>
       )}
       {asking ? (
@@ -968,22 +1047,21 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
   );
 }
 
-function HostControls({
-  s,
-  session,
-  next,
-  end,
-}: StageProps & { next: () => void; end: () => void }) {
+function HostControls({ s, session, next }: StageProps & { next: () => void }) {
   const { busy, online } = session;
   const finished = s.phase === "finished",
     asking = s.phase === "question";
   return (
     <footer className="row">
       <span>PIN {s.pin}</span>
+      {!finished && <GameDoor session={session} s={s} />}
       {s.phase === "results" && s.question?.meme && (
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}
-      <button disabled={busy || !online} onClick={finished ? end : next}>
+      <button
+        disabled={busy || !online}
+        onClick={finished ? () => session.request("end", expected(s)) : next}
+      >
         {finished
           ? "Finish"
           : s.phase === "loading"
@@ -1008,6 +1086,7 @@ function Stage({
   const q = s.question;
   if ((s.phase === "locked" || s.phase === "spotlight") && q)
     return <Reveal s={s} q={q} key={s.phase} />;
+  if (s.phase === "golden") return <GoldenAnnouncement s={s} />;
   if (s.phase === "lobby")
     return <Lobby s={s} session={session} network={network} next={next} />;
   if (s.phase === "loading")
@@ -1040,20 +1119,14 @@ export function Live(props: Props) {
   const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
-  const lobby = s.phase === "lobby",
-    finished = s.phase === "finished";
-  const revealing = s.phase === "locked" || s.phase === "spotlight";
-  const expected = { pin: s.pin, index: s.index, phase: s.phase };
-  function next() {
-    if (s?.music && window.AudioContext) {
+  const lobby = s.phase === "lobby";
+  const revealing = isShow(s);
+  function next(s: State) {
+    if (s.music && window.AudioContext) {
       audio.current ??= new AudioContext();
       void audio.current.resume();
     }
-    session.request("next", expected);
-  }
-  function end() {
-    if (finished || confirm("Close the game for everyone?"))
-      session.request("end", expected);
+    session.request("next", expected(s));
   }
   return (
     <main
@@ -1061,11 +1134,11 @@ export function Live(props: Props) {
       data-phase={s.phase}
       style={{ "--stage": s.theme } as React.CSSProperties}
     >
-      <LiveHeader session={session} s={s} end={end} />
+      <LiveHeader session={session} s={s} />
       {notice && <p role="alert">{notice}</p>}
-      <Stage s={s} session={session} network={network} next={next} />
+      <Stage s={s} session={session} network={network} next={() => next(s)} />
       {host && !lobby && !revealing && (
-        <HostControls session={session} s={s} next={next} end={end} />
+        <HostControls session={session} s={s} next={() => next(s)} />
       )}
     </main>
   );
