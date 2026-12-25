@@ -24,19 +24,21 @@ type Setup = {
 
 export const position = ({ index, phase }: State) => ({ index, phase });
 
+const quizOf = (questions: Question[], settings?: Partial<Quiz>): Quiz => ({
+  id: "rules",
+  title: "Rules",
+  theme: "#005050",
+  music: false,
+  ...settings,
+  questions,
+});
+
 // Plays against the game rules directly, without a server or a network.
 export function room(
   questions: Question[] = [item()],
   { photos, quiz: settings, save, timings, start }: Setup = {},
 ) {
-  const quiz: Quiz = {
-    id: "rules",
-    title: "Rules",
-    theme: "#005050",
-    music: false,
-    ...settings,
-    questions,
-  };
+  const quiz = quizOf(questions, settings);
   const reports: Report[] = [];
   let connect: (socket: object) => void = () => {};
   const io = {
