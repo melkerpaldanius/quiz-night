@@ -119,6 +119,19 @@ test("anonymous results count skips and never assign right or wrong answers", ()
   );
 });
 
+test("a popular vote counts who voted with the winner and who was outvoted", () => {
+  const results = [
+    { answer: [1], points: 1000 },
+    { answer: [1], points: 1000 },
+    { answer: [0], points: 0 },
+  ];
+  assert.deepEqual(breakdown(item(2, "popular", [1]), results, 5), {
+    correct: 2,
+    wrong: 1,
+    skipped: 2,
+  });
+});
+
 test("every group size from 1 to 100 gives tied players the same competition rank", () => {
   for (let size = 1; size <= 100; size++) {
     // Pair places 2/3, 4/5, etc. so ties straddle standings page boundaries.

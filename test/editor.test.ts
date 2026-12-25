@@ -56,7 +56,7 @@ test("validate scoring keys, count and images", () => {
     );
 });
 
-test("all eleven question types round-trip with appropriate answer keys", () => {
+test("all twelve question types round-trip with appropriate answer keys", () => {
   const questions = kinds.map((type) => {
     const q = blank(type);
     q.prompt = type;
@@ -74,7 +74,7 @@ test("all eleven question types round-trip with appropriate answer keys", () => 
     theme: "#141748",
     questions,
   };
-  assert.equal(questions.length, 11);
+  assert.equal(questions.length, 12);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(quiz))), quiz);
 });
 
@@ -159,4 +159,25 @@ test("photo validation checks signatures for GIF and WebP files", () => {
     question.image = "data:image/" + mime + ";base64,AAAA";
     assert.throws(() => validate(quiz));
   }
+});
+
+test("a popular vote needs two to four answers and never stores a correct one", () => {
+  const quiz = (count: number, correct: number[] = []) => ({
+    id: "p",
+    title: "Votes",
+    music: false,
+    theme: "#141748",
+    questions: [
+      {
+        ...blank("popular"),
+        prompt: "Best snack?",
+        options: Array.from({ length: count }, (_, i) => ({ text: "S" + i })),
+        correct,
+      },
+    ],
+  });
+  for (const count of [2, 3, 4])
+    assert.deepEqual(validate(quiz(count)), quiz(count));
+  for (const count of [0, 1, 5]) assert.throws(() => validate(quiz(count)));
+  assert.throws(() => validate(quiz(3, [1])), /correct answers/);
 });

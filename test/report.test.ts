@@ -62,3 +62,34 @@ test("unscored rounds retain named responses and count skips even with no votes"
     { text: "Rae · Option 0", fastest: false },
   ]);
 });
+
+test("a popular vote lists its winners and points without times or a right answer", () => {
+  const view = describeRound({
+    question: item(3, "popular", [0, 2]),
+    results: [
+      { name: "Rae", answer: [0], points: 1000 },
+      { name: "Jo", answer: [1], points: 0 },
+      { name: "Ali", answer: [2], points: 1000 },
+    ],
+    participants: 4,
+  });
+  assert.equal(view.summary, "3 votes · 1 skipped");
+  assert.equal(view.label, "Most votes");
+  assert.equal(view.answer, "Option 0 + Option 2");
+  assert.deepEqual(view.responses, [
+    { text: "Rae · Option 0 · 1000 pts", fastest: false },
+    { text: "Jo · Option 1 · 0 pts", fastest: false },
+    { text: "Ali · Option 2 · 1000 pts", fastest: false },
+  ]);
+  const empty = describeRound({
+    question: item(3, "popular", []),
+    results: [],
+    participants: 2,
+  });
+  assert.equal(empty.summary, "0 votes · 2 skipped");
+  assert.equal(empty.answer, undefined);
+  assert.equal(
+    describeRound({ question: item(2), results: [] }).label,
+    "Answer",
+  );
+});

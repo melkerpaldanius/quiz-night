@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.md#versions-and-releases) explains what each number means for Quiz Night.
 
+## Unreleased
+
+### Added
+
+- Popular vote, a question type without a correct answer. Everyone who picks the answer with the most votes earns 1,000 points, and tied answers all win.
+
 ## 1.1.0 - 2026-12-25
 
 ### Added

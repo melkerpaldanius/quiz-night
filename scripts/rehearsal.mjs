@@ -87,13 +87,14 @@ export const rounds = [
     "- - - - - - - -",
     0,
   ],
+  // The first five columns vote for the winner.
   [
-    "single",
-    "Which is the largest?",
-    ["1", "2", "3"],
-    [2],
-    "C C C C C C C C",
-    8,
+    "popular",
+    "Which is the best snack?",
+    ["Popcorn", "Crisps", "Sweets"],
+    [],
+    "A A A A A B B C",
+    5,
   ],
   [
     "text",
@@ -125,6 +126,11 @@ export const rounds = [
   steps: steps.split(" "),
   right,
 }));
+
+// Whether players hear that an answer was right or wrong. The winners of a
+// popular vote earn points, but its summary counts votes like a poll.
+export const isGraded = (question, right) =>
+  right !== null && question.type !== "popular";
 
 // The first 'right' columns are fully correct. Each set of eight repeats those steps.
 export function rehearsal(count) {
@@ -165,7 +171,7 @@ export function writeRehearsal(out) {
       const cells = steps.map((a) => "<td>" + a + "</td>").join("");
       return (
         '<tr data-right="' +
-        (right ?? "poll") +
+        (isGraded(q, right) ? right : "poll") +
         '"><td>' +
         (i + 1) +
         '</td><th scope="row">' +
