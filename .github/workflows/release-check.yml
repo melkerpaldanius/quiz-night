@@ -78,5 +78,5 @@ jobs:
           path: release
       - run: npm run verify:release
         env:
-          PLAYERS: "8"
+          PLAYERS: "20"
           LARGE_PHOTOS: editor

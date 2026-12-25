@@ -150,11 +150,11 @@ node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --te
 
 On a runner without a usable local network address, set `QUIZ_TEST_LOOPBACK=1` for `npm test` or `npm run verify:release`. Pairing and simulated phones use localhost, and the worksheet loads from the packaged HTML in memory. The default release rehearsal still opens the file directly and uses the advertised network address. Run `node test/lan.mjs` separately on the intended network to check the advertised address.
 
-Run a release rehearsal with eight mobile-sized Chrome sessions and a large question photo uploaded in the editor.
+Run a release rehearsal with 20 mobile-sized Chrome sessions and a large question photo uploaded in the editor.
 
 ```sh
 npm run package
-PLAYERS=8 LARGE_PHOTOS=editor npm run verify:release
+PLAYERS=20 LARGE_PHOTOS=editor npm run verify:release
 ```
 
 Set `PLAYERS` from 1 to 100. At 100 players the rehearsal uses 20 browser sessions and 80 independent Socket.IO clients. Simulations cannot check physical cameras, hotspot limits or the venue's network.
@@ -165,7 +165,7 @@ For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit 
 
 - **Quiz checks** runs the unit suite on branch pushes and pull requests. Pull requests and pushes to `main` also run the build and integration tests.
 - **Weekly mutation tests** runs on Mondays at 05:17 UTC from the default branch, or manually from Actions. Download the `mutation-report` artifact within 30 days and open the HTML report. The 85% target is advisory. Prioritize survivors that could change an answer, score or saved quiz.
-- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows and macOS jobs extract the same ZIP, run their native launchers without opening a browser and check the server and web assets. The Linux job runs the full suite and plays 15 rounds with eight simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. Publishing a release remains a separate step.
+- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows and macOS jobs extract the same ZIP, run their native launchers without opening a browser and check the server and web assets. The Linux job runs the full suite and plays 15 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. Publishing a release remains a separate step.
 
 ## License
 
