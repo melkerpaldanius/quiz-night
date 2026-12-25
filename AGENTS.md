@@ -99,6 +99,16 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 - It runs every week with a new seed.
 - A clean run means that no generated input broke a known rule, not that the code is correct. A new rule finds more than a longer search.
 
+### Which fixture to use
+
+- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`.
+- `test/access.test.ts` asks the real server what a phone may do. Add every new API action and host message to its lists.
+- `test/stage.ts` shows the real screens with states that the test makes up. Use it for layout, wording and what a button sends. A made-up state can be one that the server never sends, so never test a rule with it.
+- `test/evening.ts` gives a real server and a page per person. Use it for a flow, and add a step to an existing one before starting another.
+- `test/phones.browser.ts` plays one evening with the phones in the engine of Safari and Firefox. Add every new kind of question to it.
+
+A test that was written after the code has never failed. Before you trust it, break the code in the way a developer could and see it fail.
+
 When closing a gap, verify that the test detects the missing or incorrect behavior, then run the relevant suite. Report remaining gaps by scenario and distinguish simulated devices from native platform runs.
 
 ## Low coupling and testability
@@ -180,6 +190,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Quiz validation and imports | `node --test test/editor.test.ts` |
 | Library and editing flows after building | `node --test test/library.test.ts test/collaboration.test.ts` |
 | Mobile editor, pictures and export | `node test/editor.browser.mjs` |
+| Phones with the engine of Safari or Firefox, after `npx playwright install webkit firefox` | `npm run test:phones -- webkit` |
 | Full suite | `npm test` |
 | Native launcher on the current OS | `npm run package` on Linux, then `node test/launcher.mjs` with that ZIP in `release/` on the target OS |
 | Packaged release and multiplayer rehearsal | `npm run package` then `npm run verify:release` |
