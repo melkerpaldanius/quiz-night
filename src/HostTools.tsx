@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Maximize, Minimize, X } from "lucide-react";
 import type { Rank } from "./types.ts";
 
 // What a host can do beside asking the next question. Phones get none of it.
@@ -91,5 +91,35 @@ export function Door({
       />
       New players can join
     </label>
+  );
+}
+
+// Hides the browser around the quiz. Not every browser can, such as Safari on
+// an iPhone, and then there is no button.
+export function FullScreen() {
+  const [full, set] = useState(() => !!document.fullscreenElement);
+  // Someone can also leave with Esc.
+  useEffect(() => {
+    const follow = () => set(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", follow);
+    return () => document.removeEventListener("fullscreenchange", follow);
+  }, []);
+  if (!document.fullscreenEnabled) return null;
+  function toggle() {
+    const change = full
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen();
+    // The browser may refuse, and then nothing changes on the screen either.
+    change.catch(() => {});
+  }
+  return (
+    <button
+      className="secondary"
+      aria-label={full ? "Leave full screen" : "Full screen"}
+      title={full ? "Leave full screen" : "Full screen"}
+      onClick={toggle}
+    >
+      {full ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+    </button>
   );
 }

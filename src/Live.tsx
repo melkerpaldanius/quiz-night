@@ -7,6 +7,7 @@ import {
   Timer,
   Send,
   ArrowRight,
+  Dices,
 } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import type { Answer, Question, Result, State } from "./types.ts";
@@ -21,7 +22,7 @@ import {
 import "./live.css";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
-import { Door, EndGame, RemovableNames } from "./HostTools.tsx";
+import { Door, EndGame, FullScreen, RemovableNames } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import {
   GoldenAnnouncement,
@@ -33,6 +34,7 @@ import { loadPhoto } from "./pictureLoad.ts";
 import { answerText } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
+import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
 
 function tiles(q: Question) {
@@ -786,18 +788,31 @@ function JoinFields({ session }: { session: Session }) {
           }}
         />
       </label>
-      <label>
-        Nickname
-        <input
-          required
-          maxLength={24}
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
+      <div>
+        <label>
+          Nickname
+          <input
+            required
+            maxLength={24}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError("");
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="secondary suggest-name"
+          onClick={() => {
+            setName(suggestNickname(name));
             setError("");
           }}
-        />
-      </label>
+        >
+          <Dices size={18} aria-hidden />
+          Suggest a name
+        </button>
+      </div>
       <button disabled={!online || busy || !name.trim() || pin.length !== 6}>
         Join game <ArrowRight />
       </button>
@@ -889,6 +904,7 @@ function LiveHeader({ session, s }: StageProps) {
           {muted ? <VolumeX /> : <Volume2 />}
         </button>
       )}
+      {host && <FullScreen />}
       {host && !finished && (
         <EndGame
           counted={s.phase === "results"}

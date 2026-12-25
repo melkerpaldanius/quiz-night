@@ -240,3 +240,72 @@ test("secret standings show each round's points but no total or place until the 
   }
   await ari.getByText("2,000 pts").waitFor();
 });
+
+test("a player who has no idea gets a name, and another one when it is taken", async (t) => {
+  const { host, player, open } = await evening(t, browser, draft());
+  const { page, pin } = await host("Draft");
+  const phone = await open("/?pin=" + pin);
+  const name = phone.getByLabel("Nickname");
+  await click(phone, "Suggest a name");
+  const first = await name.inputValue();
+  assert.match(first, /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  // Suggesting is not joining, and the taken name gives the usual message.
+  await player(pin, first);
+  await page.getByText("1 joined").waitFor();
+  await click(phone, "Join game");
+  await phone.getByText("That name is taken").waitFor();
+  await click(phone, "Suggest a name");
+  const second = await name.inputValue();
+  assert.notEqual(second, first);
+  assert.equal(await phone.getByText("That name is taken").count(), 0);
+  assert.equal(await phone.evaluate(() => document.body.scrollWidth), 375);
+  await click(phone, "Join game");
+  await page.getByText("2 joined").waitFor();
+  await page.getByRole("button", { name: "Remove " + second }).waitFor();
+});
+
+test("the shared screen goes full screen and back without losing its place", async (t) => {
+  const { host, player } = await evening(t, browser, draft());
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Ari");
+  await page.getByText("1 joined").waitFor();
+  const isFull = () => page.evaluate(() => !!document.fullscreenElement);
+  await click(page, "Full screen");
+  await page.getByRole("button", { name: "Leave full screen" }).waitFor();
+  assert.equal(await isFull(), true);
+  await click(page, "Start quiz");
+  await phone.locator("button.vote-tile").first().waitFor();
+  await page.getByText("0 / 1 answered").waitFor();
+  assert.equal(await isFull(), true);
+  await click(page, "Leave full screen");
+  await page.getByRole("button", { name: "Full screen" }).waitFor();
+  assert.equal(await isFull(), false);
+  await click(page, "Full screen");
+  await page.getByRole("button", { name: "Leave full screen" }).waitFor();
+  // Leaves without the button, as Esc does.
+  await page.evaluate(() => document.exitFullscreen());
+  await page
+    .getByRole("button", { name: "Full screen", exact: true })
+    .waitFor();
+  await page.getByText("0 / 1 answered").waitFor();
+  assert.equal(
+    await phone.getByRole("button", { name: /full screen/i }).count(),
+    0,
+  );
+});
+
+test("a browser without full screen shows no button for it", async (t) => {
+  const { open } = await evening(t, browser, draft());
+  const page = await open("/", 1280);
+  await page.addInitScript(() =>
+    Object.defineProperty(document, "fullscreenEnabled", { value: false }),
+  );
+  await page.reload();
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await click(page, "Start game");
+  await page.getByText("0 joined").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /full screen/i }).count(),
+    0,
+  );
+});

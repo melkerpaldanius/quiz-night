@@ -147,7 +147,12 @@ button:disabled {
   width: 100%;
   margin-top: 6px;
 }
-.live-join button,
+.live-join .suggest-name {
+  min-height: 44px;
+  margin-top: 8px;
+  font-size: 1rem;
+}
+.live-join button:not(.secondary),
 .live-lobby button:not(.secondary) {
   min-height: 58px;
   font-size: 1.2rem;
