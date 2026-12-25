@@ -29,6 +29,7 @@ Free and open source, for macOS, Windows and Linux.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
 - **Nothing but the quiz.** Go full screen with one button, from the lobby to the podium.
+- **Bright room?** Turn on high contrast for solid answer colors and thicker borders. Each phone follows its own contrast setting.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
 
 ### Memes, starring your friends
