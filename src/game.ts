@@ -3,7 +3,7 @@ import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { withoutAnswer } from "./answers.ts";
-import { withoutMeme } from "./meme.ts";
+import { memeTime, withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
@@ -38,6 +38,10 @@ type Session = {
   pendingHostId?: string;
   rounds: Report["rounds"];
   closed?: boolean;
+  // Seconds between the questions of a game that moves on by itself.
+  auto?: number;
+  paused?: boolean;
+  problem?: string;
   // Join keys of removed players, whose phones may still try to come back.
   removed: Set<string>;
   timer?: NodeJS.Timeout;
@@ -77,12 +81,8 @@ function voteStatus(g: Session, player?: Player | null) {
   };
 }
 
-function publish(g: Session, only?: Socket) {
-  if (!only) {
-    clearTimeout(g.update);
-    g.update = undefined;
-    g.rosterChanged = false;
-  }
+// What the shared screen shows now. Phones get a part of it.
+function describe(g: Session): State {
   const {
     pin,
     phase,
@@ -105,6 +105,8 @@ function publish(g: Session, only?: Socket) {
     secret: isSecret(g) || undefined,
     count: [...g.players.values()].filter((p) => p.vote).length,
     closed: g.closed,
+    auto: g.auto,
+    paused: g.paused,
   };
   if (g.loading) {
     state.pictures = g.loading.pictures;
@@ -120,6 +122,16 @@ function publish(g: Session, only?: Socket) {
     state.results = g.rounds[index].results;
     state.participants = g.rounds[index].participants;
   }
+  return state;
+}
+
+function publish(g: Session, only?: Socket) {
+  if (!only) {
+    clearTimeout(g.update);
+    g.update = undefined;
+    g.rosterChanged = false;
+  }
+  const state = describe(g);
   // Only the shared screen plays the meme, and only once the answer is out.
   const question = state.question && withoutMeme(state.question);
   function send(socket: Socket, player?: Player | null) {
@@ -131,7 +143,7 @@ function publish(g: Session, only?: Socket) {
             question,
             ...voteStatus(g, player),
           }
-        : state,
+        : { ...state, problem: g.problem },
     );
   }
   if (only) send(only, g.viewers.get(only));
@@ -246,7 +258,13 @@ function picturesIn({ image, options }: Question) {
 }
 
 type Message = Record<string, unknown>;
-type Timings = { goldenMs?: number; lockedMs: number; spotlightMs: number };
+type Timings = {
+  goldenMs?: number;
+  lockedMs: number;
+  spotlightMs: number;
+  // How long a game that moves on by itself waits for pictures.
+  loadingMs?: number;
+};
 type Photos = { present: (question: Question) => Question; clear: () => void };
 // Each server owns one room. Sockets can stay connected across sessions,
 // so resolve the active game when a message arrives.
@@ -271,17 +289,50 @@ function timedPhase(
   publish(g);
 }
 
-function beginVoting(g: Session, timings: Timings) {
+const hasScreen = (g: Session) => [...g.viewers.values()].includes(null);
+
+// How long a game that moves on by itself stays where a host would press a
+// button. Nothing when it has to wait for one.
+function stay(g: Session, { loadingMs = 20_000 }: Timings) {
+  if (!g.auto || g.paused || !hasScreen(g)) return;
+  if (g.phase === "loading") return loadingMs;
+  const { meme } = g.quiz.questions[g.index];
+  return Math.round(1000 * Math.max(g.auto, meme ? memeTime(meme.text) : 0));
+}
+
+// Starts the countdown over, or clears it. Every other phase has its own timer.
+function schedule(room: Room, g: Session) {
+  if (g.phase !== "loading" && g.phase !== "results") return;
+  clearTimeout(g.timer);
+  const ms = stay(g, room.timings);
+  g.deadline = ms ? Date.now() + ms : 0;
+  if (ms) g.timer = setTimeout(() => goOn(room, g), ms).unref();
+}
+
+// The next step failed. A game that moves on by itself stops here, because a
+// host may have to make room on the disk first.
+function stop(room: Room, g: Session, error: string): Reply {
+  if (!g.auto) return { error };
+  g.paused = true;
+  g.problem = error;
+  schedule(room, g);
+  tellHosts(g, { paused: true, problem: error, deadline: g.deadline });
+  return { error };
+}
+
+function beginVoting(room: Room, g: Session) {
   g.loading = undefined;
+  const { timings } = room;
   const { golden, seconds } = g.quiz.questions[g.index];
   const ask = () =>
-    timedPhase(g, "question", seconds * 1000, () => lock(g, timings));
+    timedPhase(g, "question", seconds * 1000, () => lock(room, g));
   // The announcement takes no time from the players.
   if (golden) timedPhase(g, "golden", timings.goldenMs ?? 2600, ask);
   else ask();
 }
 
-function lock(g: Session, timings: Timings) {
+function lock(room: Room, g: Session) {
+  const { timings } = room;
   // Freeze eligibility when voting closes. Late joins can watch the reveal.
   const players = [...g.players.values()];
   recordRound(g, players);
@@ -289,23 +340,21 @@ function lock(g: Session, timings: Timings) {
     if (awardsPoints(g.quiz.questions[g.index])) awardPoints(g, players);
     timedPhase(g, "spotlight", timings.spotlightMs, () => {
       g.phase = "results";
-      g.deadline = 0;
+      schedule(room, g);
       publish(g);
     });
   });
 }
 
-function startRound(
-  g: Session,
-  index: number,
-  { photos, timings }: Room,
-): Reply {
+function startRound(room: Room, g: Session, index: number): Reply {
+  const { photos } = room;
   const question = g.quiz.questions[index];
   try {
     g.displayed = photos ? photos.present(question) : question;
   } catch {
-    return { error: "Cannot load question photos." };
+    return stop(room, g, "Cannot load question photos.");
   }
+  g.paused = g.problem = undefined;
   g.index = index;
   g.previousOrder = undefined;
   for (const p of g.players.values()) {
@@ -314,34 +363,38 @@ function startRound(
   }
   const pictures = photos ? picturesIn(g.displayed) : [];
   if (!pictures.length) {
-    beginVoting(g, timings);
+    beginVoting(room, g);
     return {};
   }
   // Wait only for screens connected at the start of the round. A host can
   // continue explicitly if a phone is locked or a download has failed.
   g.phase = "loading";
-  g.deadline = 0;
   g.loading = {
     pictures,
     waiting: new Set(
       [...g.viewers.keys()].filter((s) => s.id !== g.pendingHostId),
     ),
   };
+  schedule(room, g);
   publish(g);
   return {};
 }
 
-function finish(g: Session, save: Room["save"]): Reply {
+function finish(room: Room, g: Session): Reply {
   try {
-    save({
+    room.save({
       title: g.quiz.title,
       date: new Date().toISOString(),
       ranks: ranks(g),
       rounds: g.rounds,
     });
   } catch {
-    return { error: "Could not save report. Check disk space and retry." };
+    const problem = "Could not save report. Check disk space and retry.";
+    return stop(room, g, problem);
   }
+  clearTimeout(g.timer);
+  g.paused = g.problem = undefined;
+  g.deadline = 0;
   g.phase = "finished";
   publish(g);
   return {};
@@ -396,15 +449,15 @@ function start(room: Room, socket: Socket, { id, mix }: Message): Reply {
   return { pin };
 }
 
-function resume(
-  game: Session | undefined,
-  socket: Socket,
-  { pin }: Message,
-): Reply {
+function resume(room: Room, socket: Socket, { pin }: Message): Reply {
+  const game = room.current;
   if (!socket.data.host || !game || game.pin !== pin)
     return { error: "Game unavailable" };
   if (game.pendingHostId === socket.id) delete game.pendingHostId;
+  const waiting = !hasScreen(game);
   game.viewers.set(socket, null);
+  // Someone can see the game again, so it may move on.
+  if (waiting) schedule(room, game);
   publish(game, socket);
   return { pin };
 }
@@ -460,6 +513,36 @@ function remove(g: Session, { name }: Message): Reply {
   return {};
 }
 
+// The host chooses in the lobby. Zero leaves every step to a button.
+function setPace(g: Session, { seconds }: Message): Reply {
+  if (g.phase !== "lobby") return { error: "Choose this in the lobby." };
+  if (
+    typeof seconds !== "number" ||
+    !Number.isInteger(seconds) ||
+    (seconds !== 0 && (seconds < 5 || seconds > 60))
+  )
+    return { error: "Choose 5 to 60 seconds." };
+  g.auto = seconds || undefined;
+  tellHosts(g, { auto: g.auto ?? 0 });
+  return {};
+}
+
+function pause(room: Room, g: Session, { paused }: Message): Reply {
+  if (typeof paused !== "boolean") return { error: "Invalid message" };
+  if (!g.auto) return { error: "This game does not move on by itself." };
+  g.paused = paused || undefined;
+  g.problem = undefined;
+  schedule(room, g);
+  tellHosts(g, { paused, problem: "", deadline: g.deadline });
+  return {};
+}
+
+// Phones do not need to know, so leave their screens alone.
+function tellHosts(g: Session, change: Partial<State>) {
+  for (const [viewer, player] of g.viewers)
+    if (!player) viewer.emit("progress", { serverTime: Date.now(), ...change });
+}
+
 function castVote(
   g: Session | undefined,
   socket: Socket,
@@ -492,34 +575,41 @@ function castVote(
 
 function advance(room: Room, g: Session, socket: Socket): Reply {
   if (g.pendingHostId === socket.id) delete g.pendingHostId;
+  return goOn(room, g);
+}
+
+// What comes next, for a host's button and for the timer alike.
+function goOn(room: Room, g: Session): Reply {
   if (g.phase === "finished") return { error: "Game over" };
   if (g.phase === "locked" || g.phase === "spotlight")
     return { error: "Wait for the results." };
   if (g.phase === "golden") return { error: "Wait for the question." };
   if (g.phase === "loading") {
-    beginVoting(g, room.timings);
+    beginVoting(room, g);
     return {};
   }
   if (g.phase === "question") {
-    lock(g, room.timings);
+    lock(room, g);
     return {};
   }
-  if (g.phase === "lobby") return startRound(g, 0, room);
+  if (g.phase === "lobby") return startRound(room, g, 0);
   if (g.index + 1 < g.quiz.questions.length)
-    return startRound(g, g.index + 1, room);
-  return finish(g, room.save);
+    return startRound(room, g, g.index + 1);
+  return finish(room, g);
 }
 
 function watchReadiness(room: Room, socket: Socket) {
   function ready() {
     const game = room.current;
     if (!game?.loading?.waiting.delete(socket)) return;
-    if (!game.loading.waiting.size) beginVoting(game, room.timings);
+    if (!game.loading.waiting.size) beginVoting(room, game);
     else queueUpdate(game);
   }
   socket.on("disconnect", () => {
-    room.current?.viewers.delete(socket);
+    const game = room.current;
+    game?.viewers.delete(socket);
     ready();
+    if (game?.auto && !hasScreen(game)) schedule(room, game);
   });
   socket.on("picturesReady", (message, ack) => {
     const game = room.current;
@@ -549,18 +639,9 @@ function listen(
   });
 }
 
-function connect(room: Room, socket: Socket) {
-  watchReadiness(room, socket);
-  listen(socket, "active", () =>
-    socket.data.host ? { pin: room.current?.pin } : { error: "Host only" },
-  );
-  listen(socket, "start", (body) => start(room, socket, body));
-  listen(socket, "resume", (body) => resume(room.current, socket, body));
-  listen(socket, "join", (body) => join(room.current, socket, body));
-  listen(socket, "vote", (body) => castVote(room.current, socket, body));
-
+function hostControls(room: Room, socket: Socket) {
   function control(
-    event: "next" | "end" | "podium" | "remove" | "door",
+    event: "next" | "end" | "podium" | "remove" | "door" | "pace" | "pause",
     apply: (g: Session, body: Message) => Reply,
     anytime = false,
   ) {
@@ -576,14 +657,15 @@ function connect(room: Room, socket: Socket) {
     });
   }
   control("remove", remove);
+  control("pace", setPace);
+  // The timer can win a race against the button. Then hold the next results.
+  control("pause", (g, body) => pause(room, g, body), true);
   control(
     "door",
     (g, { closed }) => {
       if (typeof closed !== "boolean") return { error: "Invalid message" };
       g.closed = closed;
-      // Phones do not need to know, so leave their screens alone.
-      for (const [viewer, player] of g.viewers)
-        if (!player) viewer.emit("progress", { closed });
+      tellHosts(g, { closed });
       return {};
     },
     true,
@@ -592,13 +674,26 @@ function connect(room: Room, socket: Socket) {
   // Ends the evening early. Only results have been counted and recorded.
   control("podium", (g) =>
     g.phase === "results"
-      ? finish(g, room.save)
+      ? finish(room, g)
       : { error: "Wait for the results." },
   );
   control("end", () => {
     close(room);
     return {};
   });
+}
+
+function connect(room: Room, socket: Socket) {
+  watchReadiness(room, socket);
+  listen(socket, "active", () =>
+    socket.data.host ? { pin: room.current?.pin } : { error: "Host only" },
+  );
+  listen(socket, "start", (body) => start(room, socket, body));
+  listen(socket, "resume", (body) => resume(room, socket, body));
+  listen(socket, "join", (body) => join(room.current, socket, body));
+  listen(socket, "vote", (body) => castVote(room.current, socket, body));
+
+  hostControls(room, socket);
 }
 
 export function games(

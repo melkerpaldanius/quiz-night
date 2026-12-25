@@ -309,3 +309,26 @@ test("a browser without full screen shows no button for it", async (t) => {
     0,
   );
 });
+
+test("a host who plays along on a phone gets from the lobby to the podium in two clicks", async (t) => {
+  const { api, host, player } = await evening(t, browser, draft());
+  const { page, pin } = await host("Draft");
+  const phone = await player(pin, "Host");
+  await page.getByText("1 joined").waitFor();
+  const pace = page.getByLabel("Next question");
+  assert.equal(await pace.inputValue(), "0");
+  await pace.selectOption("By itself after 5 seconds");
+  await page.locator(".pace select:enabled").waitFor();
+  assert.equal(await pace.inputValue(), "5");
+  await click(page, "Start quiz");
+  await phone.locator("button.vote-tile").first().click();
+  await click(page, "Reveal answers");
+  await page.getByText(/Podium in \d s/).waitFor();
+  await click(page, "Pause");
+  await page.getByText("Paused").waitFor();
+  await click(page, "Continue");
+  await page.getByText(/Podium in \d s/).waitFor();
+  for (const screen of [page, phone])
+    await screen.getByText("Final scores").waitFor();
+  assert.equal((await api("library")).reports.length, 1);
+});
