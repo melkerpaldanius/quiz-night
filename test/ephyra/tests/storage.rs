@@ -292,6 +292,7 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
             let mut open = json_of(draft, &shot["tasks"][n]["id"]);
             for q in open["questions"].as_array_mut().unwrap() {
                 q["correct"] = json!([]);
+                q.as_object_mut().unwrap().remove("meme");
             }
             assert_eq!(
                 shot["tasks"][n], open,
@@ -345,6 +346,7 @@ fn an_accepted_picture_can_be_saved_twice(data: String) {
             key: 0,
             seconds: 20,
             image: None,
+            meme: None,
         }],
     );
     quiz["questions"][0]["image"] = json!(format!("data:image/gif;base64,R0lGODlh{data}"));
@@ -374,6 +376,7 @@ fn a_save_can_be_retried_after_a_full_disk(picture: usize, bytes: usize) {
         key: 0,
         seconds: 20,
         image: Some(picture as u8),
+        meme: None,
     };
     let quiz = quiz_json("", "Photo", &[item]);
     let log = ask(&json!({"do": "storage", "steps": [
@@ -420,6 +423,7 @@ fn no_request_breaks_the_server(requests: Vec<(usize, Junk, bool)>) {
         key: 0,
         seconds: 20,
         image: Some(0),
+        meme: None,
     };
     let mut steps = vec![json!({"do": "create", "quiz": quiz_json("", "Safe", &[item])})];
     for (action, body, auth) in &requests {

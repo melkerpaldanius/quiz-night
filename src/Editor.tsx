@@ -8,6 +8,7 @@ import {
   validate,
   hasChoiceKey,
 } from "./quiz.ts";
+import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { popularReward } from "./verdicts.ts";
 import {
@@ -150,6 +151,7 @@ export function Editor({
             <QuestionSettings state={state} />
             <QuestionPrompt state={state} />
             <Answers state={state} />
+            <MemeFields state={state} />
             <QuestionActions state={state} />
           </div>
         </div>
@@ -233,6 +235,7 @@ function QuizTools({
       (questions.length > 1 ||
         q.prompt ||
         q.image ||
+        q.meme ||
         q.options.some((o) => o.text || o.image)) &&
       !confirm("Replace this draft with the imported quiz?")
     )

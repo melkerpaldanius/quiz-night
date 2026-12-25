@@ -196,6 +196,19 @@ fn picture() -> impl Gen<Value = Option<u8>> {
     ])
 }
 
+/// A picture, a quote and a movement for the shared screen.
+fn meme_parts() -> impl Gen<Value = Option<(u8, usize, u8)>> {
+    let meme = (
+        gens::int(0u8..=2),
+        gens::int(0usize..=9),
+        gens::int(0u8..=2),
+    );
+    gens::frequency(vec![
+        (3, gens::constant(None).boxed()),
+        (1, meme.map(Some).boxed()),
+    ])
+}
+
 /// A question that the editor accepts. `key` picks the correct answer.
 #[derive(Clone, Debug, PartialEq, Arbitrary)]
 pub struct Item {
@@ -210,6 +223,8 @@ pub struct Item {
     pub seconds: u64,
     #[ephyra(gen = picture())]
     pub image: Option<u8>,
+    #[ephyra(gen = meme_parts())]
+    pub meme: Option<(u8, usize, u8)>,
 }
 
 /// The `n`th way to order the numbers below `len`.
@@ -263,7 +278,26 @@ impl Item {
             _ => json!([(self.key + 1) % n]),
         }
     }
+    /// The quote and the movement of the meme, without its photo.
+    pub fn meme_words(&self) -> Value {
+        self.meme.map_or(Value::Null, |(_, text, motion)| {
+            json!([WORDS[text], (["glide", "pop", "bounce"][motion as usize])])
+        })
+    }
+    /// The question as the editor saves it.
     pub fn json(&self) -> Value {
+        let mut q = self.plain();
+        if let Some((photo, text, motion)) = self.meme {
+            q["meme"] = json!({
+                "image": PICTURES[photo as usize],
+                "text": WORDS[text],
+                "motion": (["glide", "pop", "bounce"][motion as usize]),
+            });
+        }
+        q
+    }
+    /// guide.md: "Practice, assignments and reports leave it out."
+    pub fn plain(&self) -> Value {
         let mut q = json!({"type": self.kind.name(), "prompt": format!("Question about {}?", WORDS[self.prompt])});
         if let Some(i) = self.image {
             q["image"] = json!(PICTURES[i as usize]);

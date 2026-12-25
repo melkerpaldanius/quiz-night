@@ -29,6 +29,7 @@ Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) inste
 - **Your own quizzes.** Add photos, timers, a color theme and music. Duplicate, paste, import and export quizzes, or draft questions with an optional local AI.
 - **Play alone.** Use practice, flashcards or a self-paced assignment that you share with a QR code.
 - **Reports.** Review every round afterwards and download the standings as a CSV file.
+- **Memes.** If you like, a photo with a speech bubble moves across the shared screen when the results are up.
 - **Co-host.** Pair a second device to help run the evening.
 
 ## Question types
@@ -96,6 +97,8 @@ Expand a section to see each screen. QR codes are examples and game PINs are hid
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
+
+![An owl with a speech bubble moves across the results on the shared screen while the phone shows only the results](docs/screens/meme.png)
 
 | Loading pictures | Picture question |
 | --- | --- |

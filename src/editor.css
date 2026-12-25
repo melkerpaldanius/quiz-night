@@ -139,6 +139,30 @@
   height: 48px;
   object-fit: contain;
 }
+.qe-meme {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  border-top: 1px solid #bfd2cf;
+  margin-top: 22px;
+  padding-top: 12px;
+}
+.qe-meme .qe-line {
+  flex-wrap: wrap;
+  width: 100%;
+  margin: 0;
+}
+.qe-meme-preview {
+  width: min(100%, 440px);
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: var(--ink);
+  background: color-mix(in srgb, var(--stage) 8%, var(--ink));
+}
+.qe-meme-preview .meme-stage {
+  height: 100%;
+  position: relative;
+}
 .qe footer {
   border-top: 1px solid #bfd2cf;
   padding-top: 18px;

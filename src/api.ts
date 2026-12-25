@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate } from "./generate.ts";
+import { withoutMeme } from "./meme.ts";
 import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
 import { UnreadableSnapshot, type Store } from "./store.ts";
@@ -176,7 +177,8 @@ function assign(db: DatabaseSync, store: Store, id: string) {
       "Anonymous polls and popular votes are live only. Remove them before assigning.",
     );
   const key = randomUUID();
-  db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(quiz));
+  const copy = { ...quiz, questions: quiz.questions.map(withoutMeme) };
+  db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(copy));
   return reply({ id: key });
 }
 
