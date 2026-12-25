@@ -1,4 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
-  "entry": ["scripts/screens.mjs", "test/lan.mjs", "test/ephyra/worker.ts"]
+  "entry": [
+    "scripts/screens.mjs",
+    "test/lan.mjs",
+    "test/phones.browser.ts",
+    "test/ephyra/worker.ts"
+  ]
 }
