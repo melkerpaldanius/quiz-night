@@ -187,6 +187,22 @@ test(
   },
 );
 
+async function joinPhones(
+  connect: () => Promise<Socket>,
+  pin: string,
+  count: number,
+) {
+  return Promise.all(
+    Array.from({ length: count }, async (_, i) => {
+      const socket = await connect();
+      const name = "Phone " + i;
+      const { token } = await send(socket, "join", { name, pin });
+      assert.ok(token);
+      return { socket, token, name };
+    }),
+  );
+}
+
 test(
   "100 Socket.IO voters, one simultaneous round on loopback",
   { timeout: 20000 },
@@ -194,19 +210,8 @@ test(
     const { host, a, b, pin, connect } = await setup(t);
     assert.ok((await send(a, "active")).error);
     assert.equal((await send(host, "active")).pin, pin);
-    const voters = [
-      a,
-      b,
-      ...(await Promise.all(
-        Array.from({ length: 98 }, async (_, n) => {
-          const socket = await connect();
-          assert.ok(
-            (await send(socket, "join", { name: "Voter " + n, pin })).token,
-          );
-          return socket;
-        }),
-      )),
-    ];
+    const joiners = await joinPhones(connect, pin, 98);
+    const voters = [a, b, ...joiners.map((p) => p.socket)];
     const ready = Promise.all(voters.map((s) => state(s, "question")));
     await send(host, "next");
     await ready;
@@ -278,6 +283,18 @@ test(
   },
 );
 
+async function joinDuring(
+  socket: Socket,
+  phase: State["phase"],
+  credentials: { pin: string } & ({ name: string } | { token: string }),
+) {
+  const snapshot = state(socket, phase);
+  const reply = await send(socket, "join", credentials);
+  assert.equal(reply.error, undefined);
+  assert.ok(reply.token);
+  return snapshot;
+}
+
 test(
   "reconnect and resume target only one socket, new arrivals get photos while the room gets ranks",
   { timeout: 5000 },
@@ -291,9 +308,7 @@ test(
     await send(a, "vote", { index: 0, answer: [0] });
     a.disconnect();
     const restored = await connect();
-    const again = state(restored, "question");
-    await send(restored, "join", { pin, token });
-    const snapshot = await again;
+    const snapshot = await joinDuring(restored, "question", { pin, token });
     assert.equal(snapshot.voted, true);
     assert.equal(snapshot.myCorrect, true);
     assert.ok(!("myAnswer" in snapshot));
@@ -534,6 +549,42 @@ test(
   },
 );
 
+async function growFromSolo(
+  host: Socket,
+  solo: Socket,
+  connect: () => Promise<Socket>,
+  opening: State,
+  size: number,
+) {
+  const users = await Promise.all(
+    Array.from({ length: size - 1 }, () => connect()),
+  );
+  let extraStates = 0;
+  solo.on("state", () => extraStates++);
+  const progress = new Promise<void>((resolve) => {
+    function receive(s: Pick<State, "ranks">) {
+      if (s.ranks?.length !== size) return;
+      host.off("progress", receive);
+      resolve();
+    }
+    host.on("progress", receive);
+  });
+  const snapshots = await Promise.all(
+    users.map((socket, i) =>
+      joinDuring(socket, "question", { pin: opening.pin, name: "New " + i }),
+    ),
+  );
+  await progress;
+  assert.equal(extraStates, 0);
+  for (const snapshot of snapshots) assert.equal(snapshot.index, opening.index);
+  const observed = [opening, ...snapshots].map((s) => s.ranks.length);
+  assert.deepEqual(
+    observed.toSorted((a, b) => a - b),
+    Array.from({ length: size }, (_, i) => i + 1),
+  );
+  return [solo, ...users];
+}
+
 test(
   "zero votes, then a room growing through 1–100 participants, exact multi-select and tied places",
   { timeout: 20000 },
@@ -550,10 +601,7 @@ test(
     assert.equal(empty.ranks.length, 0);
     const solo = await connect();
     await send(solo, "join", { pin, name: "Solo" });
-    await send(host, "next");
-    const blank = state(host, "results");
-    await send(host, "next");
-    const skipped = await blank;
+    const skipped = await playRound(host, 0, []);
     assert.deepEqual(breakdown(q, skipped.results!, skipped.participants!), {
       correct: 0,
       wrong: 0,
@@ -564,32 +612,7 @@ test(
     const second = await opening;
     assert.equal(second.index, 1);
     assert.equal(second.ranks.length, 1);
-    const users = await Promise.all(
-      Array.from({ length: 99 }, () => connect()),
-    );
-    const observed = new Set<number>([empty.ranks.length, second.ranks.length]);
-    const progress = new Promise((resolve) =>
-      host.on("progress", (s) => {
-        if (s.ranks?.length === 100) resolve(true);
-      }),
-    );
-    let extraStates = 0;
-    solo.on("state", () => extraStates++);
-    await Promise.all(
-      users.map(async (socket, i) => {
-        const appeared = state(socket, "question");
-        assert.ok(
-          (await send(socket, "join", { pin, name: "New " + i })).token,
-        );
-        const snapshot = await appeared;
-        observed.add(snapshot.ranks.length);
-        assert.equal(snapshot.index, 1);
-      }),
-    );
-    await progress;
-    assert.equal(extraStates, 0);
-    assert.equal(observed.size, 101);
-    const voters = [solo, ...users];
+    const voters = await growFromSolo(host, solo, connect, second, 100);
     const answers = [[3, 1], [1], [0, 1, 3], [0, 2]];
     const responses = await Promise.all(
       voters.map((client, i) =>
@@ -669,6 +692,35 @@ test(
   },
 );
 
+function assertLockedViews(tv: State, own: State, other: State) {
+  assert.equal(own.myCorrect, true);
+  assert.ok(!("myAnswer" in own));
+  assert.equal(other.myCorrect, undefined);
+  assert.equal(tv.myCorrect, undefined);
+  assert.equal(tv.participants, 2);
+  for (const s of [tv, own, other]) {
+    assert.deepEqual(s.question?.correct, []);
+    assert.equal(s.results, undefined);
+    assert.deepEqual(s.ranks, [
+      { name: "Al", score: 0 },
+      { name: "Bea", score: 0 },
+    ]);
+  }
+}
+
+function assertSpotlight(show: State) {
+  assert.deepEqual(show.question?.correct, [0]);
+  assert.equal(show.participants, 2);
+  assert.equal(show.results!.length, 1);
+  assert.ok(show.results![0].elapsedMs! >= 0);
+  assert.ok(show.results![0].elapsedMs! < 20000);
+  assert.equal(show.ranks[0].score, show.results![0].points);
+  assert.equal(show.ranks[0].streak, 1);
+  assert.equal(show.ranks[0].movement, undefined);
+  assert.equal(show.ranks[1].streak, 0);
+  assert.equal(show.ranks[2].streak, undefined);
+}
+
 test(
   "a manual lock keeps answers private, freezes attendance and reveals exactly once across reconnects",
   { timeout: 5000 },
@@ -692,48 +744,26 @@ test(
     await send(host, "next");
     assert.equal(seen.get(host)?.phase, "locked");
     const [tv, own, other] = await Promise.all(locking);
-    assert.equal(own.myCorrect, true);
-    assert.ok(!("myAnswer" in own));
-    assert.equal(other.myCorrect, undefined);
-    assert.equal(tv.myCorrect, undefined);
-    assert.equal(tv.participants, 2);
-    for (const s of [tv, own, other]) {
-      assert.deepEqual(s.question?.correct, []);
-      assert.equal(s.results, undefined);
-      assert.deepEqual(s.ranks, [
-        { name: "Al", score: 0 },
-        { name: "Bea", score: 0 },
-      ]);
-    }
+    assertLockedViews(tv, own, other);
     assert.ok((await send(host, "next")).error);
     assert.ok((await send(b, "vote", vote)).error);
-    const recovered = state(waiting, "locked");
-    await send(waiting, "join", { pin, token });
-    assert.equal((await recovered).myCorrect, true);
-    const late = state(spectator, "locked");
-    await send(spectator, "join", { pin, name: "Late" });
-    assert.equal((await late).myCorrect, undefined);
-    assert.equal((await late).participants, 2);
+    const recovered = await joinDuring(waiting, "locked", { pin, token });
+    assert.equal(recovered.myCorrect, true);
+    const late = await joinDuring(spectator, "locked", { pin, name: "Late" });
+    assert.equal(late.myCorrect, undefined);
+    assert.equal(late.participants, 2);
     const show = await spotlight;
-    assert.deepEqual(show.question?.correct, [0]);
-    assert.equal(show.participants, 2);
-    assert.equal(show.results!.length, 1);
-    assert.ok(show.results![0].elapsedMs! >= 0);
-    assert.ok(show.results![0].elapsedMs! < 20000);
-    assert.equal(show.ranks[0].score, show.results![0].points);
-    assert.equal(show.ranks[0].streak, 1);
-    assert.equal(show.ranks[0].movement, undefined);
-    assert.equal(show.ranks[1].streak, 0);
-    assert.equal(show.ranks[2].streak, undefined);
+    assertSpotlight(show);
     assert.ok((await send(host, "next")).error);
     assert.ok((await send(b, "vote", vote)).error);
     const screen = state(cohost, "spotlight");
     await send(cohost, "resume", { pin });
     assert.deepEqual((await screen).results, show.results);
     const visitor = await connect();
-    const during = state(visitor, "spotlight");
-    await send(visitor, "join", { pin, name: "Visitor" });
-    const view = await during;
+    const view = await joinDuring(visitor, "spotlight", {
+      pin,
+      name: "Visitor",
+    });
     assert.equal(view.participants, 2);
     assert.equal(view.myCorrect, undefined);
     assert.deepEqual(view.me, { name: "Visitor", score: 0 });
@@ -748,6 +778,37 @@ test(
   },
 );
 
+async function playRound(
+  host: Socket,
+  index: number,
+  votes: [Socket, number][],
+) {
+  const opening = state(host, "question");
+  await send(host, "next");
+  assert.equal((await opening).previousOrder, undefined);
+  for (const [s, choice] of votes)
+    await send(s, "vote", { index, answer: [choice] });
+  const locked = state(host, "locked"),
+    spotlight = state(host, "spotlight");
+  const ready = state(host, "results");
+  await send(host, "next");
+  assert.equal((await locked).previousOrder, undefined);
+  assert.equal((await spotlight).previousOrder, undefined);
+  return ready;
+}
+
+function assertNoMovement(snapshot: State) {
+  assert.equal(snapshot.previousOrder, undefined);
+  assert.ok(snapshot.ranks.every((p) => p.movement === undefined));
+}
+
+function assertPreviousOrder(current: State, previous: State) {
+  assert.deepEqual(
+    current.previousOrder,
+    previous.ranks.map((r) => r.name),
+  );
+}
+
 test(
   "streaks and place changes survive polls, respect ties, and skip movement for newcomers",
   { timeout: 5000 },
@@ -756,34 +817,16 @@ test(
       ...quiz,
       questions: [item(), item(), item(2, "poll", []), item(), item()],
     });
-    async function round(index: number, votes: [Socket, number][]) {
-      const opening = state(host, "question");
-      await send(host, "next");
-      assert.equal((await opening).previousOrder, undefined);
-      for (const [s, choice] of votes)
-        await send(s, "vote", { index, answer: [choice] });
-      const locked = state(host, "locked"),
-        spotlight = state(host, "spotlight");
-      const ready = state(host, "results");
-      await send(host, "next");
-      assert.equal((await locked).previousOrder, undefined);
-      assert.equal((await spotlight).previousOrder, undefined);
-      return ready;
-    }
-    const first = await round(0, [
+    const first = await playRound(host, 0, [
       [a, 0],
       [b, 1],
     ]);
-    assert.equal(first.previousOrder, undefined);
-    assert.ok(first.ranks.every((p) => p.movement === undefined));
-    const second = await round(1, [
+    assertNoMovement(first);
+    const second = await playRound(host, 1, [
       [a, 1],
       [b, 0],
     ]);
-    assert.deepEqual(
-      second.previousOrder,
-      first.ranks.map((r) => r.name),
-    );
+    assertPreviousOrder(second, first);
     for (const rank of second.ranks) {
       const previous = first.ranks.find((p) => p.name === rank.name)!;
       assert.equal(
@@ -792,21 +835,17 @@ test(
       );
       assert.equal(rank.streak, rank.name === "Bea" ? 1 : 0);
     }
-    const poll = await round(2, [[b, 0]]);
-    assert.equal(poll.previousOrder, undefined);
-    assert.ok(poll.ranks.every((p) => p.movement === undefined));
+    const poll = await playRound(host, 2, [[b, 0]]);
+    assertNoMovement(poll);
     assert.equal(poll.ranks.find((p) => p.name === "Bea")!.streak, 1);
     assert.equal(poll.results![0].elapsedMs, undefined);
     const newcomer = await connect();
     await send(newcomer, "join", { pin, name: "Cat" });
-    const fourth = await round(3, [
+    const fourth = await playRound(host, 3, [
       [b, 0],
       [newcomer, 0],
     ]);
-    assert.deepEqual(
-      fourth.previousOrder,
-      second.ranks.map((r) => r.name),
-    );
+    assertPreviousOrder(fourth, second);
     assert.equal(fourth.ranks[0].name, "Bea");
     assert.equal(fourth.ranks[0].streak, 2);
     // Bea has overtaken Al by now regardless of a possible tie in round two.
@@ -821,12 +860,9 @@ test(
       fourth.ranks.find((p) => p.name === "Cat")!.movement,
       undefined,
     );
-    const last = await round(4, []);
+    const last = await playRound(host, 4, []);
     assert.ok(last.ranks.every((p) => p.streak === 0));
-    assert.deepEqual(
-      last.previousOrder,
-      fourth.ranks.map((r) => r.name),
-    );
+    assertPreviousOrder(last, fourth);
     const finished = state(host, "finished");
     await send(host, "next");
     assert.equal((await finished).previousOrder, undefined);
@@ -944,15 +980,7 @@ async function openRoom(t: test.TestContext, size: number) {
     ...quiz,
     questions: [item(2)],
   });
-  const joiners = await Promise.all(
-    Array.from({ length: size - 2 }, async (_, i) => {
-      const socket = await connect();
-      const name = "Phone " + i;
-      const { token } = await send(socket, "join", { name, pin });
-      assert.ok(token);
-      return { socket, token, name };
-    }),
-  );
+  const joiners = await joinPhones(connect, pin, size - 2);
   const ready = Promise.all(
     [a, b, ...joiners.map((p) => p.socket)].map((s) => state(s, "question")),
   );
@@ -982,12 +1010,7 @@ for (const [size, transport] of [
         dropped.map(async ({ token, name }, i) => {
           const socket = await connect(false, transport);
           assert.equal(socket.io.engine.transport.name, transport);
-          const restored = state(socket, "question");
-          assert.equal(
-            (await send(socket, "join", { pin, token })).error,
-            undefined,
-          );
-          const snapshot = await restored;
+          const snapshot = await joinDuring(socket, "question", { pin, token });
           assert.equal(snapshot.me?.name, name);
           assert.equal(snapshot.ranks.length, size);
           assert.equal(snapshot.deadline, opening.deadline);
