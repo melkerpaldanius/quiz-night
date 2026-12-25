@@ -23,6 +23,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Changed
 
+- Small GIFs keep moving, and pictures with a see-through background keep it. Before, every photo became a still JPEG with a white background.
 - The answers of an ordering question are mixed for the players. Tapping from top to bottom no longer gives full points.
 
 ## 1.1.0 - 2026-12-25

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isGif } from "./animation.ts";
 import type { Question } from "./types.ts";
 
 // Only publish images already revealed in this game. Never serve the storage folder.
@@ -9,7 +10,8 @@ export class LivePhotos {
     if (!image) return;
     const cached = this.urls.get(image);
     if (cached) return cached;
-    const id = randomUUID();
+    // The address tells a GIF apart, so that a screen can keep it still.
+    const id = randomUUID() + (isGif(image) ? ".gif" : "");
     const [prefix, data] = image.split(",");
     const url = "/photos/" + id;
     this.assets.set(id, {

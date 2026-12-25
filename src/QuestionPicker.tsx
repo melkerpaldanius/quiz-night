@@ -1,3 +1,4 @@
+import { Picture } from "./Picture.tsx";
 import { useState } from "react";
 import { insertQuestions } from "./draft.ts";
 import { kindNames } from "./quiz.ts";
@@ -17,6 +18,37 @@ type Props = {
 
 export const otherQuizzes = (library: Quiz[], draft: Quiz) =>
   library.filter(({ id }) => id !== draft.id);
+
+function Picks({
+  quiz,
+  ticked,
+  tick,
+}: {
+  quiz: Quiz;
+  ticked: number[];
+  tick: (ticked: number[]) => void;
+}) {
+  const others = (i: number) => ticked.filter((n) => n !== i);
+  return (
+    <div className="qe-picks">
+      {quiz.questions.map((q, i) => (
+        <label key={i}>
+          <input
+            type="checkbox"
+            checked={ticked.includes(i)}
+            onChange={(e) =>
+              tick(e.target.checked ? [...ticked, i] : others(i))
+            }
+          />
+          {q.image && <Picture src={q.image} alt="" />}
+          <span>
+            {q.prompt} <small>{kindNames[q.type]}</small>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 // Copies questions from another quiz into the draft, after the current one.
 export function QuestionPicker({ library, state }: Props) {
@@ -53,27 +85,7 @@ export function QuestionPicker({ library, state }: Props) {
           </option>
         ))}
       </select>
-      <div className="qe-picks">
-        {quiz.questions.map((q, i) => (
-          <label key={i}>
-            <input
-              type="checkbox"
-              checked={ticked.includes(i)}
-              onChange={(e) =>
-                tick(
-                  e.target.checked
-                    ? [...ticked, i]
-                    : ticked.filter((n) => n !== i),
-                )
-              }
-            />
-            {q.image && <img src={q.image} alt="" />}
-            <span>
-              {q.prompt} <small>{kindNames[q.type]}</small>
-            </span>
-          </label>
-        ))}
-      </div>
+      <Picks quiz={quiz} ticked={ticked} tick={tick} />
       <button disabled={!ticked.length} onClick={add}>
         {ticked.length > 1
           ? `Add ${ticked.length} questions`

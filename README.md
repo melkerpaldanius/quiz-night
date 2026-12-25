@@ -48,7 +48,7 @@ Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins
 
 ![Quiz Night library with Around the world selected and controls to start, edit or duplicate the quiz.](docs/screens/library.png)
 
-- **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you.
+- **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you. Small GIFs keep moving, and cut-outs keep their see-through background.
 - **Your style.** Choose a color theme, music and timers for each quiz, with up to 100 questions.
 - **A head start.** Edit, duplicate or delete any quiz, including the ready-made ones. Duplicate, move or delete questions, and switch question type without starting over.
 - **Mix and match.** Pick questions from your other quizzes, photos and memes included.

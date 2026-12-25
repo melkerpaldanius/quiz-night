@@ -19,6 +19,7 @@ import {
 import type { Question, Rank, Result, State } from "./types.ts";
 import "./reveal.css";
 
+import { Picture } from "./Picture.tsx";
 import { answerText } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import {
@@ -240,7 +241,7 @@ function RoomResult({ s, q, right }: { s: State; q: Question; right: number }) {
     <>
       <p className="show-kicker">{kicker}</p>
       <h1 className={title.length > 24 ? "long-answer" : ""}>
-        {snapshot && <img src={snapshot} alt="" />}
+        {snapshot && <Picture src={snapshot} alt="" />}
         {title}
       </h1>
       <p>
