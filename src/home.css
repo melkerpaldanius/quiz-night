@@ -185,7 +185,7 @@
   font-size: 20px;
   border-radius: 100px;
 }
-.mix {
+.start-choice {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -193,7 +193,10 @@
   font-size: 16px;
   cursor: pointer;
 }
-.mix input {
+.start-choice + .start-choice {
+  margin-top: 8px;
+}
+.start-choice input {
   flex: none;
   width: 20px;
   height: 20px;

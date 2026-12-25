@@ -1837,6 +1837,28 @@ test("a game that moves on by itself counts down, pauses and says why it stopped
   );
 });
 
+test("without a time limit nobody is told that time is up", async (t) => {
+  const p = await setup(t);
+  for (const host of [true, false]) {
+    // A game with a clock came first, and its time ran out.
+    await p.evaluate(
+      (host) =>
+        (window as any).tv("question", { deadline: Date.now() - 1 }, host),
+      host,
+    );
+    await p.getByText("Time’s up").waitFor();
+    await p.evaluate(
+      (host) =>
+        (window as any).tv("question", { untimed: true, deadline: 0 }, host),
+      host,
+    );
+    await p.locator(".vote-tile").first().waitFor();
+    assert.equal(await p.getByText("Time’s up").count(), 0);
+    assert.equal(await p.locator(".live-clock").count(), 0);
+    assert.match(await p.locator(".live-progress").innerText(), /answered/);
+  }
+});
+
 test("a host chooses in the lobby how long the results stay up", async (t) => {
   const p = await setup(t);
   await p.setViewportSize({ width: 1280, height: 720 });

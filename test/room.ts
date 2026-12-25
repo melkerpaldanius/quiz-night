@@ -18,6 +18,8 @@ type Setup = {
   // Throws while the report cannot be saved.
   save?: (report: Report) => void;
   timings?: Parameters<typeof games>[4];
+  // What a host chooses beside Start game.
+  start?: { mix?: unknown; untimed?: unknown };
 };
 
 export const position = ({ index, phase }: State) => ({ index, phase });
@@ -25,7 +27,7 @@ export const position = ({ index, phase }: State) => ({ index, phase });
 // Plays against the game rules directly, without a server or a network.
 export function room(
   questions: Question[] = [item()],
-  { photos, quiz: settings, save, timings }: Setup = {},
+  { photos, quiz: settings, save, timings, start }: Setup = {},
 ) {
   const quiz: Quiz = {
     id: "rules",
@@ -79,15 +81,15 @@ export function room(
     const drop = () => handlers.get("disconnect")!({}, () => {});
     return { screen, send, drop };
   }
-  return { device, reports };
+  return { device, reports, start };
 }
 
 type Room = ReturnType<typeof room>;
 
 // A host and a phone per name, with what a host does most.
-export function party({ device, reports }: Room, ...names: string[]) {
+export function party({ device, reports, start }: Room, ...names: string[]) {
   const host = device(true);
-  const pin = host.send("start", { id: "rules" }).pin!;
+  const pin = host.send("start", { id: "rules", ...start }).pin!;
   const phones = names.map((name) => {
     const phone = device();
     const { token } = phone.send("join", { pin, name });

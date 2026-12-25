@@ -197,7 +197,7 @@ class SessionDriver {
         d.drop();
         break;
       case "start":
-        ack = d.call("start", { id: step.id });
+        ack = d.call("start", { id: step.id, untimed: step.untimed });
         if (ack.pin && !ack.error) {
           this.pin = ack.pin;
           tokens.length = 0;
