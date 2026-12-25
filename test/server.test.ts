@@ -298,6 +298,27 @@ for (const [type, patch] of [
     assert.match((await response.json()).error, /live only/);
   });
 
+// The system hands out a port again now and then. fetch keeps connections open,
+// and used to post over one that the server before had just closed.
+test("a server on the port of the one before it gets the first request", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "same-port-"));
+  let app = await launch(dir, 0);
+  t.after(() => app.close());
+  const bootstrap = async () => {
+    const response = await fetch(app.url + "/api/bootstrap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    return (await response.json()).token;
+  };
+  // fetch only posts at once over a connection that it has used before.
+  for (let i = 0; i < 2; i++) assert.equal(await bootstrap(), app.secret);
+  await app.close();
+  app = await launch(dir, Number(new URL(app.url).port));
+  assert.equal(await bootstrap(), app.secret);
+});
+
 async function photoRoom(
   t: test.TestContext,
   transport: "websocket" | "default",

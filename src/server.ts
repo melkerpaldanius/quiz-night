@@ -6,7 +6,10 @@ import { randomUUID, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, realpathSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { setTimeout as delay } from "node:timers/promises";
+import {
+  setImmediate as nextTurn,
+  setTimeout as delay,
+} from "node:timers/promises";
 import { join } from "node:path";
 
 import { createApi } from "./api.ts";
@@ -267,6 +270,11 @@ export async function launch(dir: string, port: number) {
       await closing;
       store.close();
       db.close();
+      // A client in this process, such as a test, reads that its connection is
+      // gone in the first turn and lets go of it in the second. Without them, it
+      // could use the old connection for the next server on the same port.
+      await nextTurn();
+      await nextTurn();
     },
   };
 }
