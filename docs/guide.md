@@ -166,7 +166,7 @@ npm run package
 PLAYERS=20 LARGE_PHOTOS=editor npm run verify:release
 ```
 
-Set `PLAYERS` from 1 to 100. At 100 players the rehearsal uses 20 browser sessions and 80 independent Socket.IO clients. Simulations cannot check physical cameras, hotspot limits or the venue's network.
+Set `PLAYERS` from 1 to 100. With 20 browser sessions the rehearsal reloads four phones together during voting and interrupts one photo download. It checks that player identities and vote states survive, the photo retries and the final report matches the game after restart. At 100 players the rehearsal uses 20 browser sessions and 80 independent Socket.IO clients. Simulations cannot check physical cameras, hotspot limits or the venue's network.
 
 For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit PLAYERS=8 npm run verify:release`. The host stays in Chrome. Set `QUIZ_EVIDENCE` to save screenshots. Use `HOST_FIRST=1` to stop the server before closing players, `BLOCK_WS=0` to disable the forced polling fallback, or `LARGE_PHOTOS=1` for a larger import. With Playwright's FFmpeg component available, set `QUIZ_VIDEO` when running the party test to save silent recordings of the TV and phone.
 

@@ -17,6 +17,24 @@ const quiz: Quiz = {
   questions: Array.from({ length: 15 }, (_, i) => item((i % 3) + 2)),
 };
 
+function clientFactory(port: number, clients: Socket[]) {
+  return async function connect(
+    host = false,
+    transport: "websocket" | "polling" = "websocket",
+  ) {
+    const client = io("http://127.0.0.1:" + port, {
+      auth: { host },
+      transports: [transport],
+    });
+    clients.push(client);
+    client.on("state", ({ pin, phase, index }: State) =>
+      seen.set(client, { pin, phase, index }),
+    );
+    await new Promise<void>((resolve) => client.once("connect", resolve));
+    return client;
+  };
+}
+
 async function setup(
   t: test.TestContext,
   current: Quiz = quiz,
@@ -56,18 +74,7 @@ async function setup(
     clients.forEach((c) => c.disconnect());
     if (http.listening) await server.close();
   });
-  async function connect(host = false) {
-    const client = io(
-      "http://127.0.0.1:" + (address as { port: number }).port,
-      { auth: { host }, transports: ["websocket"] },
-    );
-    clients.push(client);
-    client.on("state", ({ pin, phase, index }: State) =>
-      seen.set(client, { pin, phase, index }),
-    );
-    await new Promise<void>((resolve) => client.once("connect", resolve));
-    return client;
-  }
+  const connect = clientFactory(address.port, clients);
   const host = await connect(true),
     a = await connect(),
     b = await connect();
@@ -932,80 +939,100 @@ test(
   },
 );
 
+async function openRoom(t: test.TestContext, size: number) {
+  const { host, a, b, connect, pin, reports } = await setup(t, {
+    ...quiz,
+    questions: [item(2)],
+  });
+  const joiners = await Promise.all(
+    Array.from({ length: size - 2 }, async (_, i) => {
+      const socket = await connect();
+      const name = "Phone " + i;
+      const { token } = await send(socket, "join", { name, pin });
+      assert.ok(token);
+      return { socket, token, name };
+    }),
+  );
+  const ready = Promise.all(
+    [a, b, ...joiners.map((p) => p.socket)].map((s) => state(s, "question")),
+  );
+  await send(host, "next");
+  const [opening] = await ready;
+  return { host, a, b, connect, pin, reports, joiners, opening };
+}
+
+for (const [size, transport] of [
+  [16, "websocket"],
+  [20, "polling"],
+] as const)
+  test(
+    `${size} players keep one vote each when eight reconnect by ${transport} before and after voting`,
+    { timeout: 10000 },
+    async (t) => {
+      const { host, a, b, connect, pin, reports, joiners, opening } =
+        await openRoom(t, size);
+      const vote = (s: Socket) => send(s, "vote", { index: 0, answer: [0] });
+      const voteOnce = async ({ socket }: { socket: Socket }) =>
+        assert.equal((await vote(socket)).error, undefined);
+      const dropped = joiners.slice(0, 8);
+      await Promise.all(dropped.slice(0, 4).map(voteOnce));
+      for (const p of dropped) p.socket.disconnect();
+      await Promise.all(joiners.slice(8).map(voteOnce));
+      await Promise.all(
+        dropped.map(async ({ token, name }, i) => {
+          const socket = await connect(false, transport);
+          assert.equal(socket.io.engine.transport.name, transport);
+          const restored = state(socket, "question");
+          assert.equal(
+            (await send(socket, "join", { pin, token })).error,
+            undefined,
+          );
+          const snapshot = await restored;
+          assert.equal(snapshot.me?.name, name);
+          assert.equal(snapshot.ranks.length, size);
+          assert.equal(snapshot.deadline, opening.deadline);
+          assert.deepEqual(snapshot.question?.correct, []);
+          assert.equal(Boolean(snapshot.voted), i < 4);
+          const ack = await vote(socket);
+          if (i < 4) assert.equal(ack.error, "Already voted");
+          else assert.equal(ack.error, undefined);
+        }),
+      );
+      for (const socket of [a, b])
+        assert.equal((await vote(socket)).error, undefined);
+      const reveal = state(host, "results");
+      await send(host, "next");
+      assert.equal((await reveal).count, size);
+      const finished = state(host, "finished");
+      await send(host, "next");
+      await finished;
+      const round = reports[0].rounds[0];
+      assert.equal(round.participants, size);
+      assert.equal(round.results.length, size);
+      assert.deepEqual(
+        new Set(round.results.map((r) => r.name)),
+        new Set(["Al", "Bea", ...joiners.map((p) => p.name)]),
+      );
+      assert.deepEqual(breakdown(round.question, round.results, size), {
+        correct: size,
+        wrong: 0,
+        skipped: 0,
+      });
+    },
+  );
+
 test(
-  "16 players keep one vote each when several phones reconnect before and after voting",
-  { timeout: 10000 },
+  "the deadline rejects a vote even before the lock timer runs",
+  { timeout: 5000 },
   async (t) => {
-    const { host, a, b, connect, pin, reports } = await setup(t, {
-      ...quiz,
-      questions: [item(2)],
-    });
-    const joiners = await Promise.all(
-      Array.from({ length: 14 }, async (_, i) => {
-        const socket = await connect();
-        const name = "Phone " + i;
-        const { token } = await send(socket, "join", { name, pin });
-        assert.ok(token);
-        return { socket, token, name };
-      }),
-    );
-    const ready = Promise.all(
-      [a, b, ...joiners.map((p) => p.socket)].map((s) => state(s, "question")),
-    );
+    const { host, a, b } = await setup(t);
+    const opening = state(a, "question");
     await send(host, "next");
-    await ready;
-    const vote = (s: Socket) => send(s, "vote", { index: 0, answer: [0] });
-    const dropped = joiners.slice(0, 8);
-    await Promise.all(
-      dropped
-        .slice(0, 4)
-        .map(async (p) =>
-          assert.equal((await vote(p.socket)).error, undefined),
-        ),
-    );
-    for (const p of dropped) p.socket.disconnect();
-    await Promise.all(
-      joiners
-        .slice(8)
-        .map(async (p) =>
-          assert.equal((await vote(p.socket)).error, undefined),
-        ),
-    );
-    await Promise.all(
-      dropped.map(async ({ token, name }, i) => {
-        const socket = await connect();
-        const restored = state(socket, "question");
-        assert.equal(
-          (await send(socket, "join", { pin, token })).error,
-          undefined,
-        );
-        const snapshot = await restored;
-        assert.equal(snapshot.me?.name, name);
-        assert.equal(Boolean(snapshot.voted), i < 4);
-        const ack = await vote(socket);
-        if (i < 4) assert.ok(ack.error);
-        else assert.equal(ack.error, undefined);
-      }),
-    );
-    for (const socket of [a, b])
-      assert.equal((await vote(socket)).error, undefined);
-    const reveal = state(host, "results");
-    await send(host, "next");
-    assert.equal((await reveal).count, 16);
-    const finished = state(host, "finished");
-    await send(host, "next");
-    await finished;
-    const round = reports[0].rounds[0];
-    assert.equal(round.participants, 16);
-    assert.equal(round.results.length, 16);
-    assert.deepEqual(
-      new Set(round.results.map((r) => r.name)),
-      new Set(["Al", "Bea", ...joiners.map((p) => p.name)]),
-    );
-    assert.deepEqual(breakdown(round.question, round.results, 16), {
-      correct: 16,
-      wrong: 0,
-      skipped: 0,
-    });
+    const { deadline } = await opening;
+    const clock = t.mock.method(Date, "now", () => deadline - 1);
+    const vote = { index: 0, answer: [0] };
+    assert.equal((await send(a, "vote", vote)).error, undefined);
+    clock.mock.mockImplementation(() => deadline);
+    assert.equal((await send(b, "vote", vote)).error, "Voting is closed");
   },
 );
