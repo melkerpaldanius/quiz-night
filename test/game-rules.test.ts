@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { answerText } from "../src/answers.ts";
 import { awardsPoints, isScored } from "../src/scoring.ts";
-import type { Question, State } from "../src/types.ts";
+import type { Question, Rank, Result, State } from "../src/types.ts";
 import { item } from "./question.ts";
-import { party, position, room } from "./room.ts";
+import { party, position, room, settled } from "./room.ts";
 
 // One host and a phone per vote. A missing vote is a player who skips.
 function popularRoom(choices: (number | undefined)[], questions: Question[]) {
@@ -609,4 +609,121 @@ test("ending during the announcement stops the game for good", async () => {
   const { length } = game.host.screen.events;
   await delay(20);
   assert.equal(game.host.screen.events.length, length);
+});
+
+// Everything that tells more than the player's own points of a round.
+function standingsHeard(screen: { events: [string, any][] }) {
+  const told: string[] = [];
+  for (const [event, message] of screen.events) {
+    if (!message || message.phase === "finished") continue;
+    const { ranks = [], me, previousOrder, results = [] } = message;
+    if (ranks.some((rank: Rank) => rank.score || "movement" in rank))
+      told.push(event + " scores");
+    if (previousOrder) told.push(event + " old order");
+    if (me && (me.score || "movement" in me)) told.push(event + " own total");
+    const others = results.filter((r: Result) => r.name !== me?.name);
+    if (me && others.some((r: Result) => r.name || r.points > 1))
+      told.push(event + " points of others");
+  }
+  return [...new Set(told)];
+}
+
+test("secret standings reach no screen before the podium, however it connects", async () => {
+  const names = ["Ari", "Bo", "Cleo"];
+  const questions = [item(), item(2, "popular", []), item(), steps()];
+  const quiz = { secret: true, samePoints: true };
+  const game = party(room(questions, { quiz }), ...names);
+  const cohost = game.device(true);
+  cohost.send("resume", { pin: game.pin });
+  const extra = [cohost];
+  const visit = (body: object) => {
+    const phone = game.device();
+    const reply = phone.send("join", { pin: game.pin, ...body });
+    assert.equal(reply.error, undefined);
+    extra.push(phone);
+    return phone;
+  };
+  const rounds = [
+    [[1], [0], [0]],
+    [[1], [0], [0]],
+    [[0], [1], [0]],
+    ["1", "1665", "2"],
+  ];
+  for (const [i, answers] of rounds.entries()) {
+    await game.play(...answers);
+    const again = visit({ token: game.phones[1].token });
+    visit({ name: "Late " + i });
+    await settled();
+    const { screen } = game.phones[1];
+    for (const { state } of [screen, again.screen]) {
+      assert.equal(state!.secret, true);
+      assert.equal(state!.ranks.length, 4 + i);
+      // The player's own points for the round, and who answered how.
+      const mine = state!.results!.find(({ name }) => name === "Bo")!;
+      assert.equal(mine.points, [1000, 1000, 0, 1000][i]);
+      assert.equal(state!.results!.length, 3);
+      const right = state!.results!.filter(({ points }) => points > 0);
+      assert.equal(right.length, [2, 2, 2, 1][i]);
+    }
+    // The names come in the order in which people joined, not by score.
+    assert.deepEqual(
+      game
+        .state()
+        .ranks.slice(0, 3)
+        .map(({ name }) => name),
+      names,
+    );
+  }
+  for (const { screen } of [game.host, ...game.phones, ...extra])
+    assert.deepEqual(standingsHeard(screen), []);
+  game.next();
+  for (const { screen } of [game.host, cohost, game.phones[0]]) {
+    const { ranks, secret } = screen.state!;
+    assert.ok(!secret);
+    assert.deepEqual(
+      ranks.slice(0, 3).map(({ name, score }) => [name, score]),
+      [
+        ["Bo", 3000],
+        ["Cleo", 3000],
+        ["Ari", 1000],
+      ],
+    );
+  }
+  assert.equal(game.phones[1].screen.state!.me!.score, 3000);
+  assert.equal(game.reports[0].ranks[0].score, 3000);
+});
+
+test("the order of the other votes gives no player away when the standings are secret", async () => {
+  const quiz = { secret: true };
+  const game = party(room([item()], { quiz }), "Ari", "Bo", "Cleo", "Dani");
+  await game.play([3], [2], [1], [0]);
+  const { results } = game.phones[2].screen.state!;
+  assert.deepEqual(results![0].name, "Cleo");
+  assert.deepEqual(results!.slice(1), [
+    { answer: [0], points: 1 },
+    { answer: [2], points: 0 },
+    { answer: [3], points: 0 },
+  ]);
+});
+
+test("open standings are sent as before", async () => {
+  const game = party(room([item(), item()]), "Ari", "Bo");
+  await game.play([1], [0]);
+  await game.play([1], [0]);
+  const state = game.phones[0].screen.state!;
+  assert.ok(!state.secret);
+  assert.deepEqual(
+    state.ranks.map(({ name }) => name),
+    ["Bo", "Ari"],
+  );
+  assert.deepEqual(state.previousOrder, ["Bo", "Ari"]);
+  assert.equal(state.results![1].name, "Bo");
+  assert.ok(state.ranks[0].score > 1000);
+});
+
+test("ending a secret evening early reveals the standings too", async () => {
+  const game = party(room([item(), item()], { quiz: { secret: true } }), "Ari");
+  await game.play([0]);
+  assert.equal(game.control("podium").error, undefined);
+  assert.ok(game.phones[0].screen.state!.ranks[0].score >= 500);
 });

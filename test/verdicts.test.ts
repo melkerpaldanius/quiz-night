@@ -170,9 +170,10 @@ test("a phone still hears whether an answer to a scored question was right", () 
   });
 });
 
-test("the lobby says whether speed counts", () => {
-  const lobby = (samePoints?: boolean) =>
-    lobbyRules({ samePoints } as State).join();
-  assert.match(lobby(), /Faster answers earn more/);
-  assert.match(lobby(true), /Same points for everyone/);
+test("the lobby says whether speed counts and whether the standings are secret", () => {
+  const lobby = (rules: Partial<State> = {}) => lobbyRules(rules as State);
+  assert.deepEqual(lobby(), ["Faster answers earn more points."]);
+  assert.match(lobby({ samePoints: true }).join(), /Same points for everyone/);
+  assert.equal(lobby({ secret: true }).length, 2);
+  assert.match(lobby({ secret: true })[1], /secret until the podium/);
 });

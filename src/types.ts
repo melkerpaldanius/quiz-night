@@ -39,6 +39,8 @@ export type Quiz = {
   music: boolean;
   // Every correct answer earns the same, however fast it was.
   samePoints?: boolean;
+  // Nobody sees totals or places before the podium.
+  secret?: boolean;
   questions: Question[];
 };
 export type Rank = {
@@ -66,6 +68,7 @@ export type State = {
   theme: string;
   music: boolean;
   samePoints?: boolean;
+  secret?: boolean;
   phase:
     | "lobby"
     | "loading"

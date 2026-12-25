@@ -117,3 +117,6 @@ export function party({ device, reports }: Room, ...names: string[]) {
   }
   return { device, reports, host, pin, phones, state, control, next, play };
 }
+
+// Votes and arrivals are gathered for 50 ms before they are sent.
+export const settled = () => delay(60);

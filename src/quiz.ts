@@ -134,6 +134,7 @@ const schema = z.object({
   theme: z.string().regex(/^#[0-9a-f]{6}$/i),
   music: z.boolean(),
   samePoints: z.boolean().optional(),
+  secret: z.boolean().optional(),
   questions: z
     .array(
       z.object({
@@ -179,6 +180,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
   }
   const quiz = result.data;
   if (!quiz.samePoints) delete quiz.samePoints;
+  if (!quiz.secret) delete quiz.secret;
   if (new TextEncoder().encode(JSON.stringify(quiz)).length > 8_000_000)
     throw Error("Quiz too large. Use fewer photos (8 MB per quiz).");
   quiz.questions.forEach((q, i) => {

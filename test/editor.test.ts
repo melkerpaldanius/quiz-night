@@ -262,8 +262,10 @@ test("the settings of a quiz survive an export, and an old quiz has none", () =>
     ],
   };
   assert.equal(JSON.stringify(validate(old)), JSON.stringify(old));
-  const chosen = { ...old, samePoints: true };
+  const { questions, ...settings } = old;
+  const chosen = { ...settings, samePoints: true, secret: true, questions };
   assert.deepEqual(validate(JSON.parse(JSON.stringify(chosen))), chosen);
-  assert.deepEqual(validate({ ...old, samePoints: false }), old);
+  const off = { ...old, samePoints: false, secret: false };
+  assert.deepEqual(validate(off), old);
   assert.throws(() => validate({ ...old, samePoints: "yes" }));
 });
