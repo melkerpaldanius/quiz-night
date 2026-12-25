@@ -437,3 +437,18 @@ test("ending the evening early keeps what was approved", (t) => {
   assert.equal(game.reports[0].ranks[0].score, 875);
   assert.equal(game.reports[0].rounds.length, 1);
 });
+
+test("a meme stays on the shared screen and out of the report after an approval", (t) => {
+  const meme = {
+    image: "/images/friend",
+    text: "Da da da dum",
+    motion: "pop" as const,
+  };
+  const game = evening(t, [text({ meme })], ["Ari"]);
+  game.round("Bethoven");
+  game.ok("Bethoven");
+  assert.deepEqual(game.state().question!.meme, meme);
+  assert.equal(game.phones[0].screen.state!.question!.meme, undefined);
+  game.next();
+  assert.equal("meme" in game.reports[0].rounds[0].question, false);
+});

@@ -238,6 +238,9 @@ struct Evening {
     pace: u64,
     #[ephyra(gen = gens::bool_with(0.4))]
     untimed: bool,
+    /// Only typed answers, which a host can approve afterwards.
+    #[ephyra(gen = gens::bool_with(0.3))]
+    typed: bool,
     #[ephyra(gen = step_lists())]
     steps: Vec<Step>,
 }
@@ -1410,8 +1413,16 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         early,
         pace,
         untimed,
+        typed,
         steps,
     } = evening;
+    let quiz: Vec<Item> = quiz
+        .into_iter()
+        .map(|item| Item {
+            kind: if typed { Kind::Text } else { item.kind },
+            ..item
+        })
+        .collect();
     // Every evening starts with a host and two players, whatever comes next.
     let opening = [
         Step::Start(0, 0, untimed),
