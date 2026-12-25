@@ -149,3 +149,19 @@ For UI changes, check phone and desktop layouts. For edits to saved data, verify
 ## Documentation and releases
 
 Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture screenshots from the built app with sample data. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
+
+### Versions and releases
+
+Versions follow [Semantic Versioning](https://semver.org/), written `MAJOR.MINOR.PATCH`. A release changes one number by one step and resets the numbers after it. Choose by what a host notices, not by the size of the change.
+
+| Raise | When | Example |
+| --- | --- | --- |
+| MAJOR | A host has to act, or something that worked stops working | Saved quizzes, exports or reports need a manual step, or a newer Node.js is required |
+| MINOR | Something new, and everything from before still works | A question type, an export or a setting |
+| PATCH | Only fixes | A wrong score or a lost photo |
+
+- Do not raise the version in every pull request. Add a line to `CHANGELOG.md` under `## Unreleased` when a host would notice the change. Tests, refactoring and CI need no line.
+- To release, open a pull request that renames `## Unreleased` to the new version and date, and run `npm version <major|minor|patch> --no-git-tag-version`.
+- After it is merged, tag that commit on `main` as `v` and the version. The tag starts the release rehearsal, including the Mac launcher. Share its ZIP only when every job is green.
+- Never move or reuse a tag. Release a new patch instead.
+- `test/version.test.ts` checks that the files, the changelog and the tag agree.
