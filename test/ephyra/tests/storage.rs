@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use ephyra::{gens, Arbitrary, Gen};
-use quiz_night_properties::{ask, quiz_json, Item, Junk, Kind, PICTURES, WORDS};
+use quiz_night_properties::{
+    ask, quiz_json, quiz_with, shown_order, Item, Junk, Kind, Rules, PICTURES, WORDS,
+};
 use serde_json::{json, Value};
 
 const NAMES: [&str; 4] = ["Al", " Åsa ", "", "🎲"];
@@ -19,6 +21,7 @@ struct Draft {
     title: usize,
     #[ephyra(gen = quiz_night_properties::items())]
     items: Vec<Item>,
+    rules: Rules,
 }
 
 #[derive(Clone, Debug, PartialEq, Arbitrary)]
@@ -86,7 +89,7 @@ struct Task {
 }
 
 fn json_of(draft: &Draft, id: &Value) -> Value {
-    let mut quiz = quiz_json("", WORDS[draft.title], &draft.items);
+    let mut quiz = quiz_with(draft.rules, "", WORDS[draft.title], &draft.items);
     quiz["id"] = id.clone();
     quiz
 }
@@ -165,7 +168,7 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
             Step::Assign(slot) => {
                 if !saved.is_empty() {
                     let draft = saved[slot % saved.len()].now.clone();
-                    if draft.items.iter().any(|i| i.kind.live_only()) {
+                    if draft.items.iter().any(Item::live_only) {
                         answer = Some((400, None));
                     } else {
                         tasks.push(Task {
@@ -203,13 +206,14 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
                         answers.pop();
                     }
                     request["answers"] = json!(answers);
-                    // guide.md: "assignments award 1,000 points per correct answer".
-                    let score = 1000
-                        * items
-                            .iter()
-                            .enumerate()
-                            .filter(|(i, q)| hit(*i) && q.kind.scored())
-                            .count() as i64;
+                    // guide.md: "assignments award 1,000 points per correct
+                    // answer", and "count [a golden question] twice too".
+                    let score: i64 = items
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, q)| hit(*i) && q.scored())
+                        .map(|(_, q)| 1000 * q.worth())
+                        .sum();
                     let name = NAMES[*name].trim().to_string();
                     let details = (name.clone(), answers, score);
                     answer = Some(if name.is_empty() || *incomplete {
@@ -245,6 +249,7 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
     }
 
     let log = ask(&json!({"do": "storage", "steps": requests}));
+    let mut opened: BTreeMap<usize, Value> = BTreeMap::new();
     for (i, (answer, saved, tasks, reports)) in expected.iter().enumerate() {
         let shot = &log[i];
         if let Some((status, score)) = answer {
@@ -290,9 +295,26 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
         }
         for (n, draft) in tasks.iter().enumerate() {
             let mut open = json_of(draft, &shot["tasks"][n]["id"]);
-            for q in open["questions"].as_array_mut().unwrap() {
+            let shown = shot["tasks"][n]["questions"].as_array().unwrap();
+            for (q, shown) in open["questions"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .zip(shown)
+            {
+                // guide.md: "Everyone ... sees the same order, and it is never
+                // the right one."
+                if let Some(order) = shown_order(shown) {
+                    assert_ne!(json!(order), q["correct"], "the right order is on screen");
+                    let first = opened.entry(n).or_insert_with(|| shot["tasks"][n].clone());
+                    assert_eq!(*first, shot["tasks"][n], "assignment {n} changed its order");
+                    let saved = q["options"].clone();
+                    q["options"] = order.iter().map(|&i| saved[i].clone()).collect();
+                }
                 q["correct"] = json!([]);
-                q.as_object_mut().unwrap().remove("meme");
+                for hidden in ["meme", "accept"] {
+                    q.as_object_mut().unwrap().remove(hidden);
+                }
             }
             assert_eq!(
                 shot["tasks"][n], open,
@@ -336,19 +358,7 @@ fn an_accepted_picture_can_be_saved_twice(data: String) {
         3 => format!("{data}="),
         _ => data,
     };
-    let mut quiz = quiz_json(
-        "",
-        "Photo",
-        &[Item {
-            kind: Kind::Rating,
-            prompt: 0,
-            options: 2,
-            key: 0,
-            seconds: 20,
-            image: None,
-            meme: None,
-        }],
-    );
+    let mut quiz = quiz_json("", "Photo", &[Item::of(Kind::Rating)]);
     quiz["questions"][0]["image"] = json!(format!("data:image/gif;base64,R0lGODlh{data}"));
     let checked = ask(&json!({"do": "validate", "quiz": quiz, "fromFile": true}));
     assert!(checked["error"].is_null(), "{}", checked["error"]);
@@ -370,13 +380,8 @@ fn an_accepted_picture_can_be_saved_twice(data: String) {
 #[ephyra::test(gen = (gens::int(0usize..=2), gens::int(0usize..=60)), tests = 200)]
 fn a_save_can_be_retried_after_a_full_disk(picture: usize, bytes: usize) {
     let item = Item {
-        kind: Kind::Rating,
-        prompt: 0,
-        options: 2,
-        key: 0,
-        seconds: 20,
         image: Some(picture as u8),
-        meme: None,
+        ..Item::of(Kind::Rating)
     };
     let quiz = quiz_json("", "Photo", &[item]);
     let log = ask(&json!({"do": "storage", "steps": [
@@ -417,13 +422,8 @@ const ACTIONS: [&str; 14] = [
 )]
 fn no_request_breaks_the_server(requests: Vec<(usize, Junk, bool)>) {
     let item = Item {
-        kind: Kind::Text,
-        prompt: 0,
-        options: 2,
-        key: 0,
-        seconds: 20,
         image: Some(0),
-        meme: None,
+        ..Item::of(Kind::Text)
     };
     let mut steps = vec![json!({"do": "create", "quiz": quiz_json("", "Safe", &[item])})];
     for (action, body, auth) in &requests {
