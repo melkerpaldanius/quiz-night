@@ -143,7 +143,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | `npm run test:integration` | Builds the app and checks game sessions, HTTP and Socket.IO behavior, and saved data using temporary local servers. |
 | `npm run test:mutation` | Runs StrykerJS on the answer, draft, quiz and scoring modules using the unit suite. Writes HTML and JSON to `reports/mutation/`. |
 | `npm run test:properties` | Searches for failing inputs with [Ephyra](https://github.com/datadog-labs/ephyra). Compares thousands of generated quiz evenings, drafts, imports and saves with a reference model. Needs Rust 1.88 or newer. See [test/ephyra](../test/ephyra/README.md). |
-| `npm run quality` | Shows the [fallow](https://github.com/fallow-rs/fallow) health score and fails at 85 or lower. Downloads a pinned version the first time. Recommended for larger changes. |
+| `npm run quality` | Runs the same [Fallow](https://github.com/fallow-rs/fallow) checks as CI on branch pushes and pull requests. A score below 90/100 or any measured function over 60 lines fails the check. Downloads a pinned version the first time. |
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |

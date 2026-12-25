@@ -20,6 +20,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run quality
       - run: npm run test:unit
       - run: npm run test:integration
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
