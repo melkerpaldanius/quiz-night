@@ -42,6 +42,8 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
+To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. It excludes question text, answers and anonymous responses. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names that could be interpreted as formulas are prefixed with an apostrophe.
+
 One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. Saved quizzes, assignments and reports survive a restart.
 
 ### What players see
@@ -137,7 +139,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 
 | Command | What it checks |
 | --- | --- |
-| `npm run test:unit` | Draft editing, validation, imports, scoring and answer formatting. Requires no browser, database or listening port. |
+| `npm run test:unit` | Draft editing, validation, imports, scoring, answer formatting and standings CSV export. Requires no browser, database or listening port. |
 | `npm run test:integration` | Builds the app and checks game sessions, HTTP and Socket.IO behavior, and saved data using temporary local servers. |
 | `npm run test:mutation` | Runs StrykerJS on the answer, draft, quiz and scoring modules using the unit suite. Writes HTML and JSON to `reports/mutation/`. |
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
@@ -148,7 +150,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/reveal.test.ts test/scoring.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts
 ```
 
 On a runner without a usable local network address, set `QUIZ_TEST_LOOPBACK=1` for `npm test` or `npm run verify:release`. Pairing and simulated phones use localhost, and the worksheet loads from the packaged HTML in memory. The default release rehearsal still opens the file directly and uses the advertised network address. Run `node test/lan.mjs` separately on the intended network to check the advertised address.
