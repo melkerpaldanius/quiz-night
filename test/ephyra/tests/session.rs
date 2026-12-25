@@ -710,7 +710,7 @@ fn report(g: &Game) -> Value {
         "rounds": g.rounds.iter().map(|(index, votes, attended)| {
             let item = &g.quiz[*index];
             let results = votes.iter().map(|(p, v)| result(g, item, *p, v)).collect::<Value>();
-            let mut question = item.json();
+            let mut question = item.plain();
             question["correct"] = revealed_key(item, votes);
             json!({"question": question, "results": normal(item, &results), "participants": attended})
         }).collect::<Vec<_>>(),
@@ -749,7 +749,7 @@ fn words(q: &Value) -> Value {
 }
 
 /// Every message, at any time: nothing reaches a screen before its moment.
-fn nothing_leaks(message: &Value) {
+fn nothing_leaks(message: &Value, phone: bool) {
     let phase = message["phase"].as_str().unwrap_or("");
     let revealed = matches!(phase, "spotlight" | "results");
     if !revealed {
@@ -758,6 +758,14 @@ fn nothing_leaks(message: &Value) {
         assert!(
             key.is_null() || *key == json!([]),
             "answer key visible in {phase}: {key}"
+        );
+    }
+    // guide.md: "Phones never receive it. The shared screen receives it at the
+    // reveal, so it cannot give the answer away."
+    if phone || !revealed {
+        assert!(
+            message["question"]["meme"].is_null(),
+            "a meme in {phase}, phone: {phone}"
         );
     }
     if message["question"]["type"] == "anonymous" {
@@ -847,6 +855,15 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
             revealed_key(item, votes),
             "answer key on device {dev}"
         );
+        if seat.is_none() {
+            let meme = &view["question"]["meme"];
+            let shown = if meme.is_null() {
+                Value::Null
+            } else {
+                json!([meme["text"], meme["motion"]])
+            };
+            assert_eq!(shown, item.meme_words(), "meme on device {dev}");
+        }
     }
     if g.phase == Phase::Results {
         let before = view["previousOrder"].as_array().map(|l| {
@@ -939,11 +956,11 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
                 "step {i} {step:?} was answered with {ack}"
             );
         }
-        for (_, inbox) in
+        for (dev, inbox) in
             serde_json::from_value::<Vec<(u8, Vec<(String, Value)>)>>(shot["sent"].clone()).unwrap()
         {
             for (event, message) in inbox {
-                nothing_leaks(&message);
+                nothing_leaks(&message, dev >= 2);
                 assert!(["state", "progress", "closed"].contains(&event.as_str()));
             }
         }
@@ -1081,6 +1098,7 @@ fn the_order_of_anonymous_votes_gives_nobody_away(choices: Vec<usize>) {
         key: 0,
         seconds: 20,
         image: None,
+        meme: None,
     };
     let rounds = 20;
     let mut steps = vec![json!({"do": "start", "dev": 0, "id": "a"})];
@@ -1136,6 +1154,7 @@ fn names_that_look_the_same_are_taken(name: String) {
         key: 0,
         seconds: 20,
         image: None,
+        meme: None,
     };
     let out = ask(
         &json!({"do": "session", "quizzes": [quiz_json("a", "Friday", &[item])], "steps": steps}),

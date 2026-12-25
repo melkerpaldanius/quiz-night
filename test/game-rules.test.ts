@@ -10,7 +10,10 @@ type Reply = { error?: string; pin?: string; token?: string };
 type Handler = (body: object, ack: (reply: Reply) => void) => void;
 
 // Plays against the game rules directly, without a server or a network.
-function room(questions: Question[] = [item()]) {
+function room(
+  questions: Question[] = [item()],
+  photos?: Parameters<typeof games>[3],
+) {
   const quiz = { id: "rules", title: "Rules", theme: "#005050", music: false };
   const reports: Report[] = [];
   let connect: (socket: object) => void = () => {};
@@ -22,18 +25,20 @@ function room(questions: Question[] = [item()]) {
     io as unknown as Server,
     () => ({ ...quiz, questions }),
     (report) => reports.push(report),
-    undefined,
+    photos,
     { lockedMs: 0, spotlightMs: 0 },
   );
   function device(host = false) {
     const handlers = new Map<string, Handler>();
-    const screen: { state?: State } = {};
+    const screen: { state?: State; log: State[] } = { log: [] };
     connect({
       id: String(Math.random()),
       data: { host },
       on: (event: string, run: Handler) => handlers.set(event, run),
       emit: (event: string, state: State) => {
-        if (event === "state") screen.state = state;
+        if (event !== "state") return;
+        screen.state = state;
+        screen.log.push(state);
       },
     });
     function send(event: string, body: object) {
@@ -260,4 +265,52 @@ test("points from popular votes move players on the leaderboard", async () => {
     [-1, 0, 1],
   );
   assert.equal(host.screen.state!.ranks[0].name, "Player 1");
+});
+
+// Phases in which a screen has heard anything about the meme.
+function heard(screen: { log: State[] }) {
+  const told = screen.log.filter((state) =>
+    /Told you so|images\/meme/.test(JSON.stringify(state)),
+  );
+  return [...new Set(told.map(({ phase }) => phase))];
+}
+
+test("a meme reaches only the shared screen, and only once the answer is out", async () => {
+  const meme = {
+    image: "/images/meme",
+    text: "Told you so",
+    motion: "pop" as const,
+  };
+  const { device, reports } = room([{ ...item(2), meme }], {
+    present: (question) => question,
+    clear() {},
+  });
+  const host = device(true);
+  const { pin } = host.send("start", { id: "rules" });
+  const phone = device();
+  const { token } = phone.send("join", { pin, name: "Ari" });
+  const next = () =>
+    host.send("next", { pin, ...position(host.screen.state!) });
+  const visit = (asHost: boolean) => {
+    const visitor = device(asHost);
+    if (asHost) visitor.send("resume", { pin });
+    else visitor.send("join", { pin, token });
+    return heard(visitor.screen);
+  };
+  next();
+  assert.equal(host.screen.state!.phase, "loading");
+  assert.ok(!host.screen.state!.pictures!.includes(meme.image));
+  next();
+  phone.send("vote", { index: 0, answer: [0] });
+  assert.deepEqual([visit(true), visit(false)], [[], []]);
+  next();
+  assert.equal(host.screen.state!.phase, "locked");
+  assert.deepEqual([visit(true), visit(false)], [[], []]);
+  while (host.screen.state!.phase !== "results") await delay(1);
+  assert.deepEqual(host.screen.state!.question!.meme, meme);
+  assert.deepEqual([visit(true), visit(false)], [["results"], []]);
+  next();
+  assert.deepEqual(heard(host.screen), ["spotlight", "results"]);
+  assert.deepEqual(heard(phone.screen), []);
+  assert.deepEqual(reports[0].rounds[0].question, item(2));
 });

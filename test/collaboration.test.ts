@@ -245,6 +245,51 @@ test("save highlights the title, timer, answer key and missing picture without l
   await check("Correct answer");
 });
 
+test("a host adds a meme on a phone, is told what is missing, previews, saves and removes it", async (t) => {
+  const { host } = await fixture(t);
+  await host.setViewportSize({ width: 375, height: 800 });
+  const photo = await host.screenshot();
+  const field = (label: string) => host.getByLabel(label, { exact: true });
+  await click(host, "Edit quiz");
+  assert.equal(await field("Meme quote").count(), 0);
+  await click(host, "Add meme");
+  await field("Meme quote").fill("Told you so");
+  await click(host, "Save quiz");
+  await host.getByText("Question 1 · Add a photo to the meme.").waitFor();
+  assert.equal(
+    await host.locator(":focus").getAttribute("aria-label"),
+    "Choose Meme photo",
+  );
+  await field("Meme photo").setInputFiles({
+    name: "photo.png",
+    mimeType: "image/png",
+    buffer: photo,
+  });
+  await field("Meme movement").selectOption("Bounce around");
+  const preview = host.locator(".qe-meme .meme[data-playing]");
+  await preview.waitFor({ state: "attached" });
+  assert.match(await preview.innerText(), /Told you so/);
+  await preview.evaluate((el) => el.getAnimations()[0].finish());
+  await host.waitForFunction(() => !document.querySelector(".meme"));
+  await click(host, "Play preview");
+  await preview.waitFor({ state: "attached" });
+  assert.equal(await host.evaluate(() => document.body.scrollWidth), 375);
+  await click(host, "Save quiz");
+  await host.getByText("My quizzes").waitFor();
+  await host.reload();
+  const { meme, ...question } = (await savedQuiz(host)).questions[0];
+  assert.deepEqual(question, starters[0].questions[0]);
+  assert.match(meme!.image!, /^data:image\/jpeg;base64,/);
+  assert.deepEqual([meme!.text, meme!.motion], ["Told you so", "bounce"]);
+  await click(host, "Edit quiz");
+  assert.equal(await field("Meme quote").inputValue(), "Told you so");
+  await click(host, "Remove meme");
+  await click(host, "Save quiz");
+  await host.getByText("My quizzes").waitFor();
+  await host.reload();
+  assert.deepEqual(await savedQuiz(host), starters[0]);
+});
+
 test("a private pairing QR works once and limits access to the paired tab", async (t) => {
   const { host, pair, open } = await fixture(t);
   const { cohost, url } = await pair();

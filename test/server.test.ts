@@ -771,3 +771,25 @@ test("failed report writes leave no receipt and closing the assignment clears re
   assert.equal(count(), 0);
   assert.equal((await data("library")).reports.length, 1);
 });
+
+test("a meme is saved with the quiz but left out of assignments and their reports", async (t) => {
+  const { data } = await fixture(t);
+  const meme = { image: photo, text: "Told you so", motion: "bounce" };
+  const [question] = photoQuiz.questions;
+  await data("save", {
+    quiz: { ...photoQuiz, questions: [{ ...question, meme }] },
+  });
+  const saved = (await data("library")).quizzes.find(
+    (q: { id: string }) => q.id === photoQuiz.id,
+  );
+  assert.deepEqual(saved.questions[0].meme, meme);
+  const { id } = await data("assign", { id: photoQuiz.id });
+  const task = await data("task", { id });
+  assert.equal(task.questions[0].prompt, question.prompt);
+  assert.ok(!JSON.stringify(task).includes("Told you so"));
+  await data("submit", { id, name: "Ari", answers: [question.correct] });
+  const { reports } = await data("library");
+  const report = await data("report", { id: reports[0].id });
+  assert.equal(report.rounds[0].question.prompt, question.prompt);
+  assert.ok(!JSON.stringify(report).includes("Told you so"));
+});

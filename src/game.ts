@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
+import { withoutMeme } from "./meme.ts";
 import { favorites, popularScore } from "./popular.ts";
 import { awardsPoints, valid, points, place, isScored } from "./scoring.ts";
 import { readAs } from "./text.ts";
@@ -84,7 +85,7 @@ function publish(g: Session, only?: Socket) {
     state.waiting = g.loading.waiting.size;
   }
   if ((phase === "question" || phase === "locked") && g.displayed)
-    state.question = { ...g.displayed, correct: [] };
+    state.question = { ...withoutMeme(g.displayed), correct: [] };
   if (phase === "results") state.previousOrder = g.previousOrder;
   if (phase === "locked") state.participants = g.rounds[index].participants;
   if (phase === "results" || phase === "spotlight") {
@@ -92,10 +93,14 @@ function publish(g: Session, only?: Socket) {
     state.results = g.rounds[index].results;
     state.participants = g.rounds[index].participants;
   }
+  // Only the shared screen plays the meme, and only once the answer is out.
+  const question = state.question && withoutMeme(state.question);
   function send(socket: Socket, player?: Player | null) {
     socket.emit(
       "state",
-      player ? { ...state, me: player.rank, ...voteStatus(g, player) } : state,
+      player
+        ? { ...state, question, me: player.rank, ...voteStatus(g, player) }
+        : state,
     );
   }
   if (only) send(only, g.viewers.get(only));
@@ -164,7 +169,11 @@ function recordRound(g: Session, players: Player[]) {
   }
   if (question.type === "popular")
     question = settlePopularVote(g, question, results);
-  g.rounds.push({ question, results, participants: players.length });
+  g.rounds.push({
+    question: withoutMeme(question),
+    results,
+    participants: players.length,
+  });
 }
 
 // Why a new player cannot join, if there is a reason.

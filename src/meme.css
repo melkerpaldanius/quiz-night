@@ -1,0 +1,176 @@
+/* The stage is the shared screen above the host controls, or the preview in the
+   editor. Sizes follow the stage, so both show the same picture. */
+.meme-stage {
+  container-type: size;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* 100vw includes a vertical scrollbar. Cut off what would stick out beside it. */
+.live:has(.meme-stage) {
+  overflow-x: clip;
+}
+.live footer .meme-stage {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% 0;
+  width: 100vw;
+  height: calc(100vh - 100%);
+}
+.meme {
+  position: absolute;
+  /* Room for the corners of a photo that sways. */
+  bottom: 3cqh;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 2cqw;
+  width: max-content;
+  max-width: 92cqw;
+  margin: 0;
+  visibility: hidden;
+}
+.meme img {
+  flex: none;
+  max-width: 34cqw;
+  min-height: 20cqh;
+  max-height: 42cqh;
+  object-fit: contain;
+  border: max(3px, 0.9cqh) solid white;
+  border-radius: 2.4cqh;
+  background: white;
+  transform-origin: bottom;
+}
+.meme figcaption {
+  position: relative;
+  max-width: 44cqw;
+  margin-bottom: 15cqh;
+  padding: 0.6em 0.8em;
+  border-radius: 0.8em;
+  background: var(--yellow);
+  color: var(--ink);
+  font: 700 clamp(11px, 4.6cqh, 60px) / 1.2 var(--display);
+  overflow-wrap: anywhere;
+}
+.meme figcaption::before {
+  content: "";
+  position: absolute;
+  left: -0.55em;
+  bottom: 0.7em;
+  border: 0.45em solid transparent;
+  border-left-width: 0;
+  border-right: 0.65em solid var(--yellow);
+}
+.meme[data-playing] {
+  animation: meme-still both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meme[data-playing] {
+    visibility: visible;
+    animation-timing-function: ease-in-out;
+  }
+  .meme[data-motion="glide"] {
+    animation-name: meme-glide;
+  }
+  .meme[data-motion="pop"] {
+    animation-name: meme-pop;
+  }
+  .meme[data-motion="bounce"] {
+    animation-name: meme-bounce;
+  }
+  .meme[data-playing] img {
+    animation: meme-wobble 0.7s ease-in-out infinite alternate;
+  }
+}
+@keyframes meme-still {
+  1%,
+  99% {
+    visibility: visible;
+  }
+}
+@keyframes meme-wobble {
+  from {
+    transform: rotate(-2.5deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+@keyframes meme-glide {
+  from {
+    left: 0;
+    translate: -100% 0;
+  }
+  25%,
+  75% {
+    left: 50%;
+    translate: -50% 0;
+  }
+  to {
+    left: 100%;
+    translate: 0 0;
+  }
+}
+@keyframes meme-pop {
+  from,
+  to {
+    translate: -50% 115%;
+  }
+  8% {
+    translate: -50% -4%;
+  }
+  12%,
+  92% {
+    translate: -50% 0;
+  }
+}
+/* Slows down on the way up and speeds up on the way down. */
+@keyframes meme-bounce {
+  from {
+    left: 0;
+    translate: -100% 0;
+  }
+  12%,
+  36%,
+  62% {
+    animation-timing-function: ease-out;
+  }
+  24%,
+  49%,
+  75% {
+    animation-timing-function: ease-in;
+  }
+  12% {
+    left: 42%;
+    translate: -50% 0;
+  }
+  24% {
+    left: 46%;
+    translate: -50% -35cqh;
+  }
+  36% {
+    left: 50%;
+    translate: -50% 0;
+  }
+  49% {
+    left: 54%;
+    translate: -50% -28cqh;
+  }
+  62% {
+    left: 58%;
+    translate: -50% 0;
+  }
+  75% {
+    left: 54%;
+    translate: -50% -18cqh;
+  }
+  88% {
+    left: 50%;
+    translate: -50% 0;
+  }
+  to {
+    left: 100%;
+    translate: 0 0;
+  }
+}

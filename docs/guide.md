@@ -83,6 +83,15 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 
 **Pictures** can go on the question, the answers or both. Click the photo button, drop an image onto it, or focus the button and paste. The editor accepts PNG, JPEG, GIF and WebP files up to 15 MB each and converts them to still JPEGs with a maximum edge of 1,200 pixels.
 
+**Memes** are optional. A picture with a speech bubble moves across the shared screen once the results of a question are up. Select **Add meme**, choose a photo and write a quote of up to 120 characters, or leave the quote empty to show only the picture. Choose **Glide past**, **Pop up** or **Bounce around**, and select **Play preview** to see it.
+
+- A meme starts a moment after the results appear and plays once for 6 to 12 seconds, longer for a longer quote. It moves above the buttons, so you can choose **Next question** at any time. Select **Replay meme** to show it again.
+- Phones never receive it. The shared screen receives it at the reveal, so it cannot give the answer away.
+- Questions without a meme work as before. A meme that you leave empty is ignored when you save.
+- Practice, assignments and reports leave it out. Export and import include it.
+- On a computer set to reduce motion, the picture and the quote stand still.
+- Photos become JPEGs, so a transparent background turns white. Only use photos of people who are fine with it.
+
 **Paste quiz** accepts exported JSON or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
 
 ```text
@@ -154,7 +163,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/readme.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/answers.test.ts test/draft.test.ts test/editor.test.ts test/meme.test.ts test/mutation-gaps.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/readme.test.ts test/reveal.test.ts test/scoring.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.

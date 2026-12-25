@@ -9,6 +9,7 @@ const portraits = animals.map((name) => {
   return "data:image/png;base64," + readFileSync(file).toString("base64");
 });
 
+export const memeQuote = "Two is even. So am I. Mostly.";
 const names = ["Ari", "Bo", "Cleo", "Dani", "Eli", "Flo", "Gus", "Hana"];
 // Each row supplies an independent expected tally for the eight-person test.
 export const rounds = [
@@ -119,6 +120,9 @@ export const rounds = [
     correct,
     seconds: i === 11 ? 5 : 45,
     ...(type === "picture" ? { image: portraits[correct[0]] } : {}),
+    ...(i === 2
+      ? { meme: { image: portraits[1], text: memeQuote, motion: "glide" } }
+      : {}),
     options: labels.map((text, j) =>
       type === "picture" ? { text, image: portraits[j] } : { text },
     ),
