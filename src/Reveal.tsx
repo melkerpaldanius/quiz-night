@@ -14,6 +14,7 @@ import type { Question, Rank, Result, State } from "./types.ts";
 import "./reveal.css";
 
 import { answerText } from "./answers.ts";
+import { openHeadline, praise, roomVerdict } from "./verdicts.ts";
 
 import { Owl } from "./Owl.tsx";
 
@@ -48,21 +49,6 @@ function move(amount: number) {
     Math.abs(amount) +
     (Math.abs(amount) === 1 ? " place" : " places")
   );
-}
-
-function praise(s: State, q: Question, mine: Result) {
-  const elapsed = mine.elapsedMs;
-  if (elapsed !== undefined) {
-    const correct = s.results!.filter((v) => v.points > 0);
-    if (correct.length > 1 && elapsed === fastestMs(correct))
-      return correct.filter((v) => v.elapsedMs === elapsed).length > 1
-        ? "Joint fastest!"
-        : "Fastest correct!";
-    if (elapsed >= q.seconds * 900) return "Just in time!";
-    if (elapsed <= Math.min(2500, q.seconds * 200)) return "Lightning fast!";
-  }
-  if ((s.me?.streak ?? 0) >= 3) return "On a roll!";
-  return (s.me?.movement ?? 0) > 0 ? "Moving up!" : "Nicely played!";
 }
 
 function BiggestClimb({ ranks }: { ranks: Rank[] }) {
@@ -126,23 +112,6 @@ function RoomKudos({ s }: { s: State }) {
 
 function OpenVote({ s, q }: { s: State; q: Question }) {
   const votes = s.results ?? [];
-  let headline = "Votes are in!";
-  if (!votes.length) headline = "No votes this time";
-  else if (q.type === "rating") {
-    const total = votes.reduce((sum, r) => sum + Number(r.answer[0]), 0);
-    headline = (total / votes.length).toFixed(1) + " out of 5";
-  } else if (q.type === "cloud") headline = "Your words are in!";
-  else {
-    const counts = q.options.map(
-      (_, i) => votes.filter((r) => r.answer[0] === i).length,
-    );
-    const leaders = q.options.filter(
-      (_, i) => counts[i] === Math.max(...counts),
-    );
-    if (leaders.length > 1) headline = "It’s a tie!";
-    else if (leaders[0]?.text && leaders[0].text.length < 38)
-      headline = leaders[0].text;
-  }
   return (
     <>
       <p className="show-kicker">
@@ -154,7 +123,7 @@ function OpenVote({ s, q }: { s: State; q: Question }) {
               ? "Word cloud"
               : "Room vote"}
       </p>
-      <h1>{headline}</h1>
+      <h1>{openHeadline(q, votes)}</h1>
       <p>
         {votes.length} {votes.length === 1 ? "response" : "responses"}
       </p>
@@ -162,129 +131,140 @@ function OpenVote({ s, q }: { s: State; q: Question }) {
   );
 }
 
-export function Reveal({ s, q }: { s: State; q: Question }) {
-  const locked = s.phase === "locked",
-    scored = isScored(q);
-  const mine = s.me && s.results?.find((v) => v.name === s.me?.name);
-  const right = s.results?.filter((v) => v.points > 0).length ?? 0;
-  const players = s.participants ?? s.ranks.length;
-  const won = scored && (s.me ? !!mine?.points : right > 0);
-  const mood = locked
-    ? "wait"
-    : !scored
-      ? "neutral"
-      : won
-        ? "happy"
-        : mine
-          ? "oops"
-          : "neutral";
+function Locked({ s, q }: { s: State; q: Question }) {
+  return (
+    <>
+      <h1>{isScored(q) ? "Answers locked!" : "Voting closed!"}</h1>
+      <p>
+        {s.count} of {s.participants ?? s.ranks.length} answered
+      </p>
+      <div className="drum" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </div>
+    </>
+  );
+}
+
+// What a player sees on their own phone.
+function PhoneVerdict({
+  s,
+  q,
+  me,
+  mine,
+}: {
+  s: State;
+  q: Question;
+  me: Rank;
+  mine?: Result;
+}) {
+  const won = !!mine?.points;
+  const answer = answerText(q, q.correct);
+  const consolation = mine
+    ? "Keep going!"
+    : s.index + 1 === s.total
+      ? "Round over"
+      : "Next one’s yours";
+  return (
+    <>
+      <p className="show-kicker">{won ? praise(s, q, mine) : consolation}</p>
+      <h1>{won ? "Correct!" : mine ? "Not quite!" : "No answer"}</h1>
+      <div className="stage-points">
+        {won ? (
+          <Points value={mine.points} />
+        ) : (
+          <span
+            className={
+              answer.length > 65 ? "right-answer long-answer" : "right-answer"
+            }
+          >
+            <Check />
+            <span className="answer-words">{answer}</span>
+          </span>
+        )}
+      </div>
+      <PersonalBadges me={me} mine={mine} />
+      {s.ranks.length > 1 && (
+        <p className="place-caption">
+          #{place(s.ranks, me.score)} of {s.ranks.length}
+        </p>
+      )}
+    </>
+  );
+}
+
+// What everyone sees on the shared screen.
+function RoomResult({ s, q, right }: { s: State; q: Question; right: number }) {
   const answer = answerText(q, q.correct);
   const snapshot =
     Array.isArray(q.correct) && q.correct.length === 1
       ? q.options[q.correct[0]]?.image
       : undefined;
   return (
+    <>
+      <p className="show-kicker">
+        {q.type === "order"
+          ? "Correct order"
+          : q.type === "multi"
+            ? "Correct choices"
+            : "Correct answer"}
+      </p>
+      <h1 className={answer.length > 24 ? "long-answer" : ""}>
+        {snapshot && <img src={snapshot} alt="" />}
+        {answer}
+      </h1>
+      <p>{roomVerdict(s.count, right, s.participants ?? s.ranks.length)}</p>
+      <RoomKudos s={s} />
+    </>
+  );
+}
+
+function Sparks() {
+  return (
+    <div className="owl-sparks" aria-hidden>
+      {Array.from({ length: 18 }, (_, i) => (
+        <i
+          key={i}
+          style={{ "--a": i * 20 + "deg", "--i": i % 4 } as CSSProperties}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function Reveal({ s, q }: { s: State; q: Question }) {
+  const locked = s.phase === "locked";
+  const scored = isScored(q);
+  const mine = s.me && s.results?.find((v) => v.name === s.me?.name);
+  const right = s.results?.filter((v) => v.points > 0).length ?? 0;
+  const won = scored && (s.me ? !!mine?.points : right > 0);
+  const mood = locked
+    ? "wait"
+    : won
+      ? "happy"
+      : scored && mine
+        ? "oops"
+        : "neutral";
+  let copy = <RoomResult s={s} q={q} right={right} />;
+  if (locked) copy = <Locked s={s} q={q} />;
+  else if (!scored) copy = <OpenVote s={s} q={q} />;
+  else if (s.me) copy = <PhoneVerdict s={s} q={q} me={s.me} mine={mine} />;
+  return (
     <section role="status" className={"reveal-stage mood-" + mood}>
       <div className="owl-wrap">
         <div className="stage-halo" />
-        {locked ? (
+        {locked && (
           <div className="suspense" aria-hidden>
             <b>?</b>
             <b>?</b>
             <b>?</b>
           </div>
-        ) : (
-          won && (
-            <div className="owl-sparks" aria-hidden>
-              {Array.from({ length: 18 }, (_, i) => (
-                <i
-                  key={i}
-                  style={
-                    { "--a": i * 20 + "deg", "--i": i % 4 } as CSSProperties
-                  }
-                />
-              ))}
-            </div>
-          )
         )}
+        {!locked && won && <Sparks />}
         <Owl mood={mood} />
       </div>
-      <div className="stage-copy">
-        {locked ? (
-          <>
-            <h1>{scored ? "Answers locked!" : "Voting closed!"}</h1>
-            <p>
-              {s.count} of {players} answered
-            </p>
-            <div className="drum" aria-hidden>
-              <i />
-              <i />
-              <i />
-            </div>
-          </>
-        ) : !scored ? (
-          <OpenVote s={s} q={q} />
-        ) : s.me ? (
-          <>
-            <p className="show-kicker">
-              {won
-                ? praise(s, q, mine!)
-                : mine
-                  ? "Keep going!"
-                  : s.index + 1 === s.total
-                    ? "Round over"
-                    : "Next one’s yours"}
-            </p>
-            <h1>{won ? "Correct!" : mine ? "Not quite!" : "No answer"}</h1>
-            <div className="stage-points">
-              {won ? (
-                <Points value={mine!.points} />
-              ) : (
-                <span
-                  className={
-                    answer.length > 65
-                      ? "right-answer long-answer"
-                      : "right-answer"
-                  }
-                >
-                  <Check />
-                  <span className="answer-words">{answer}</span>
-                </span>
-              )}
-            </div>
-            <PersonalBadges me={s.me} mine={mine} />
-            {s.ranks.length > 1 && (
-              <p className="place-caption">
-                #{place(s.ranks, s.me.score)} of {s.ranks.length}
-              </p>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="show-kicker">
-              {q.type === "order"
-                ? "Correct order"
-                : q.type === "multi"
-                  ? "Correct choices"
-                  : "Correct answer"}
-            </p>
-            <h1 className={answer.length > 24 ? "long-answer" : ""}>
-              {snapshot && <img src={snapshot} alt="" />}
-              {answer}
-            </h1>
-            <p>
-              {!s.count
-                ? "No answers this time"
-                : right === players && players > 1
-                  ? "Everyone got it!"
-                  : right === 0
-                    ? "That was a tough one!"
-                    : right + " of " + players + " got it right"}
-            </p>
-            <RoomKudos s={s} />
-          </>
-        )}
-      </div>
+      <div className="stage-copy">{copy}</div>
     </section>
   );
 }
