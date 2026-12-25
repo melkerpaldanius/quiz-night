@@ -20,6 +20,7 @@ before(async () => {
     window.calls=[]
     const socket={on(e,f){listeners[e]=f;return this},off(e){delete listeners[e];return this}, connected:true,timeout(){return this},emit(event,params,cb){
       window.calls.push({event,params})
+      if (!cb) return
       if(window.silent)return void(window.reply=cb)
       if(window.error)cb(null,{error:window.error})
       else if(event==='join')cb(new Error("timeout"))

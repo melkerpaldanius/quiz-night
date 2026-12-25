@@ -779,3 +779,63 @@ test("a nickname has at most 24 characters", () => {
   // Spaces around it do not count.
   assert.equal(join(" " + "c".repeat(24) + " ").error, undefined);
 });
+
+test("100 phones cheer in bounded batches only for hosts between questions", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { phones, host, state, next, control, pin } = party(
+    room(),
+    ...Array.from({ length: 100 }, (_, i) => "Fan " + i),
+  );
+  const batches = () =>
+    host.screen.events
+      .filter(([event]) => event === "cheers")
+      .map(([, data]) => data);
+  const tap = (i: number, kind = 0) =>
+    phones[i].tell("cheer", { pin, ...position(state()), kind });
+  const tick = (ms: number) => t.mock.timers.tick(ms);
+  next();
+  const deadline = state().deadline;
+  tap(0);
+  tick(300);
+  assert.equal(state().deadline, deadline);
+  assert.deepEqual(batches(), []);
+  assert.equal(
+    phones[0].send("vote", { index: 0, answer: [0] }).error,
+    undefined,
+  );
+  next();
+  tick(0);
+  assert.equal(state().phase, "results");
+  tap(0, 8);
+  for (let i = 0; i < 100; i++) for (let j = 0; j < 20; j++) tap(i, i % 3);
+  tick(249);
+  assert.deepEqual(batches(), []);
+  tick(1);
+  assert.deepEqual(batches(), [[34, 33, 33]]);
+  assert.ok(
+    phones.every((p) => !p.screen.events.some(([event]) => event === "cheers")),
+  );
+  tap(0);
+  tick(249);
+  tap(0);
+  tick(1);
+  tap(0, 1);
+  tick(250);
+  assert.deepEqual(batches(), [
+    [34, 33, 33],
+    [0, 1, 0],
+  ]);
+  tap(2);
+  assert.deepEqual(control("allowCheers", { enabled: false }), {});
+  assert.equal(phones[0].screen.state!.cheersOff, true);
+  next();
+  assert.equal(state().phase, "finished");
+  tick(500);
+  tap(0);
+  tick(250);
+  assert.equal(batches().length, 2);
+  control("allowCheers", { enabled: true });
+  tap(0, 2);
+  tick(250);
+  assert.deepEqual(batches().at(-1), [0, 0, 1]);
+});

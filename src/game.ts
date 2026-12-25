@@ -13,6 +13,7 @@ import { forPlayer, namesOnly } from "./secrecy.ts";
 import { readAs, seenAs } from "./text.ts";
 
 type Player = {
+  cheerAfter?: number;
   rank: Rank;
   vote?: Result;
   // The share of the time that was left. It decides what the vote can be worth.
@@ -25,6 +26,8 @@ type Player = {
   lostAt?: number;
 };
 type Session = {
+  cheersOff?: boolean;
+  cheers?: { counts: number[]; timer: NodeJS.Timeout };
   quiz: Quiz;
   pin: string;
   index: number;
@@ -114,6 +117,7 @@ function describe(g: Session): State {
     secret: isSecret(g) || undefined,
     count: [...g.players.values()].filter((p) => p.vote).length,
     closed: g.closed,
+    cheersOff: g.cheersOff,
     auto: g.auto,
     paused: g.paused,
     untimed: g.untimed,
@@ -141,6 +145,7 @@ function publish(g: Session, only?: Socket) {
     g.update = undefined;
     g.rosterChanged = false;
   }
+  if (!only && g.cheers && g.phase !== "results") clearCheers(g);
   const state = describe(g);
   // Only the shared screen plays the meme, and only once the answer is out.
   const question = state.question && withoutMeme(state.question);
@@ -545,6 +550,7 @@ function close(room: Room) {
   if (!g) return;
   clearTimeout(g.timer);
   clearTimeout(g.update);
+  clearCheers(g);
   for (const socket of g.viewers.keys()) socket.emit("closed");
   room.photos?.clear();
   room.current = undefined;
@@ -796,11 +802,58 @@ function listen(
   });
 }
 
+function clearCheers(g: Session) {
+  clearTimeout(g.cheers?.timer);
+  g.cheers = undefined;
+}
+
+function allowCheers(g: Session, { enabled }: Message): Reply {
+  if (typeof enabled !== "boolean") return { error: "Invalid message" };
+  g.cheersOff = !enabled;
+  if (!enabled) clearCheers(g);
+  for (const viewer of g.viewers.keys())
+    viewer.emit("progress", { cheersOff: g.cheersOff });
+  return {};
+}
+
+function cheer(g: Session | undefined, socket: Socket, body: Message) {
+  const player = g?.viewers.get(socket);
+  if (
+    !g ||
+    !player ||
+    g.cheersOff ||
+    (g.phase !== "results" && g.phase !== "finished")
+  )
+    return;
+  const now = Date.now();
+  if (
+    now < (player.cheerAfter ?? 0) ||
+    body?.pin !== g.pin ||
+    body.index !== g.index ||
+    body.phase !== g.phase
+  )
+    return;
+  const kind = body.kind;
+  if (kind !== 0 && kind !== 1 && kind !== 2) return;
+  player.cheerAfter = now + 500;
+  if (!g.cheers) {
+    const counts = [0, 0, 0];
+    const timer = setTimeout(() => {
+      g.cheers = undefined;
+      for (const [viewer, phone] of g.viewers)
+        if (!phone) viewer.emit("cheers", counts);
+    }, 250);
+    g.cheers = { counts, timer };
+  }
+  g.cheers.counts[kind]++;
+}
+
 type HostEvent =
   | "next"
   | "end"
   | "podium"
   | "remove"
+  | "allowCheers"
   | "door"
   | "pace"
   | "pause"
@@ -824,6 +877,7 @@ function hostControls(room: Room, socket: Socket) {
       return apply(g, body);
     });
   }
+  control("allowCheers", allowCheers);
   control("remove", remove);
   control("pace", setPace);
   // The timer can win a race against the button. Then hold the next results.
@@ -862,6 +916,7 @@ function hostControls(room: Room, socket: Socket) {
 
 function connect(room: Room, socket: Socket) {
   watchReadiness(room, socket);
+  socket.on("cheer", (body) => cheer(room.current, socket, body));
   listen(socket, "active", () =>
     socket.data.host ? { pin: room.current?.pin } : { error: "Host only" },
   );

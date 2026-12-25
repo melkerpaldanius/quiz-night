@@ -26,6 +26,7 @@ import {
   wordCounts,
 } from "./scoring.ts";
 import "./live.css";
+import { CheerButtons, CheerDisplay } from "./Cheers.tsx";
 import { Reader, useReader } from "./Reader.tsx";
 import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
@@ -1007,6 +1008,26 @@ function SoundControls({ session, s }: StageProps) {
   );
 }
 
+function CheerSwitch({ session, s }: StageProps) {
+  if (s.phase !== "lobby" && s.phase !== "results" && s.phase !== "finished")
+    return null;
+  return (
+    <button
+      className="secondary"
+      disabled={!session.online || session.busy}
+      aria-pressed={!s.cheersOff}
+      onClick={() =>
+        session.request("allowCheers", {
+          ...expected(s),
+          enabled: !!s.cheersOff,
+        })
+      }
+    >
+      Cheers {s.cheersOff ? "off" : "on"}
+    </button>
+  );
+}
+
 function LiveHeader({ session, s }: StageProps) {
   const { host, online } = session;
   const lobby = s.phase === "lobby",
@@ -1040,6 +1061,7 @@ function LiveHeader({ session, s }: StageProps) {
       )}
       {host && <SoundControls session={session} s={s} />}
       {host && <HighContrast {...session.contrast} />}
+      {host && <CheerSwitch session={session} s={s} />}
       {host && <FullScreen />}
       {host && !finished && (
         <EndGame
@@ -1327,6 +1349,13 @@ export function Live(props: Props) {
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
+      {!s.cheersOff &&
+        (s.phase === "results" || s.phase === "finished") &&
+        (host ? (
+          <CheerDisplay key={s.phase + s.index} socket={props.socket} />
+        ) : (
+          <CheerButtons socket={props.socket} state={s} />
+        ))}
       {host && !lobby && !revealing && (
         <HostControls session={session} s={s} next={() => next(s)} />
       )}
