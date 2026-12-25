@@ -308,6 +308,7 @@ test("phone worksheet matches the scoring rules for every group size from one th
         Array.from(
           document.querySelectorAll<HTMLTableRowElement>("tbody tr"),
           (row) => ({
+            prompt: row.cells[1].textContent,
             steps: Array.from(row.cells)
               .slice(2, 10)
               .map((c) => c.textContent!),
@@ -323,7 +324,13 @@ test("phone worksheet matches the scoring rules for every group size from one th
   });
   for (const [index, rows] of actual.entries()) {
     const size = index + 1;
+    assert.equal(
+      rows.length,
+      quiz.questions.length,
+      "Missing rows for group size " + size,
+    );
     for (const [j, row] of rows.entries()) {
+      assert.equal(row.prompt, quiz.questions[j].prompt);
       const q = quiz.questions[j];
       let skipped = 0,
         right = 0;
