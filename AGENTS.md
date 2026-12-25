@@ -50,6 +50,17 @@ Slow checks slow down development. Keep CI, tests and builds as fast as possible
 - When something is slow, measure queue time and run time for each job and test first, then fix the largest one.
 - Say so when a change makes a suite noticeably slower, and why it is worth it. Never gain speed by skipping, weakening or retrying a test.
 
+### Avoid flaky tests
+
+A flaky test passes and fails on the same code. It makes red checks easy to ignore, so fix it as soon as it appears, before other work.
+
+- After an action, wait for what the action should produce, such as the text that comes with the new data. An old message can disappear before the next request is sent.
+- When a test listens for requests or responses, keep its Playwright route in place until the test ends. With `times: 1`, Playwright can miss the event.
+- Never hide the problem with a retry, a fixed wait or a longer timeout.
+- Read the log and annotations before calling a red check flaky. A cancelled job may never have started.
+- Find out whether the app or the test is wrong. A test that fails now and then may have found a real bug.
+- Reproduce the failure first, for example by delaying a request. Then run the fixed test repeatedly under the same conditions.
+
 ### Regression tests
 
 Every confirmed bug gets a regression test, whether it came from Ephyra, mutation analysis, a player or a review.
@@ -69,7 +80,6 @@ Every confirmed bug gets a regression test, whether it came from Ephyra, mutatio
 - If the fix comes later, mark the test `{ todo: true }`. It keeps running and is reported without failing the suite. Whoever fixes the bug removes `todo` first and sees it fail.
 - Cover the kind of bug as well as the reported case. Extend the matching property in `test/ephyra` when its rule should have caught it.
 - Never delete or weaken a regression test to make a change pass. If the intended behavior changed, update the guide and the test together.
-- Before calling a red check flaky, read its log and annotations. A cancelled job may never have started.
 
 ### Mutation testing with Stryker
 
