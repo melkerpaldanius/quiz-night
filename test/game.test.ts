@@ -1,0 +1,1039 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { Server } from "socket.io";
+import { io, type Socket } from "socket.io-client";
+import type { Quiz, Question, State, Report, Answer } from "../src/types.ts";
+import { games, valid, points } from "../src/game.ts";
+import { breakdown, isScored, place } from "../src/scoring.ts";
+
+function item(
+  count = 4,
+  type: Question["type"] = "single",
+  correct: Answer = [0],
+): Question {
+  return {
+    type,
+    prompt: "Pick one",
+    image: "/images/question",
+    options: Array.from({ length: count }, (_, i) => ({
+      text: "Option " + i,
+      image: "/images/" + i,
+    })),
+    correct,
+    seconds: 20,
+  };
+}
+const quiz: Quiz = {
+  id: "1",
+  title: "Night",
+  theme: "dark",
+  music: true,
+  questions: Array.from({ length: 15 }, (_, i) => item((i % 3) + 2)),
+};
+
+test("all answer kinds validate and speed rewards only correct answers", () => {
+  for (const type of [
+    "single",
+    "boolean",
+    "picture",
+    "poll",
+    "anonymous",
+  ] as const) {
+    const q = item(2, type);
+    assert.equal(
+      points(q, [0], 0.5),
+      type === "poll" || type === "anonymous" ? 0 : 750,
+    );
+    for (const bad of [[-1], [0, 1], [2], ["0"], null, ""])
+      assert.equal(valid(q, bad), false);
+  }
+  const multi = item(3, "multi", [2, 0]);
+  assert.equal(points(multi, [0, 2], 1), 1000);
+  assert.equal(points(multi, [0], 1), 0);
+  assert.equal(valid(multi, [0, 0, 2]), false);
+  const order = item(2, "order", [1, 0]);
+  assert.equal(valid(order, [0]), false);
+  assert.equal(points(order, [0, 1], 1), 0);
+  assert.equal(points(order, [1, 0], 0), 500);
+  assert.equal(points(item(0, "number", "2"), "2.0", 1), 1000);
+  assert.equal(valid(item(0, "number"), "Infinity"), false);
+  assert.equal(points(item(0, "text", "Blue"), " BLUE ", 1), 1000);
+  assert.equal(valid(item(0, "rating"), [0]), false);
+  assert.equal(valid(item(0, "rating"), [5]), true);
+  assert.equal(valid(item(0, "cloud"), " "), false);
+  assert.equal(points(item(0, "cloud"), "gold", 1), 0);
+});
+
+async function setup(
+  t: test.TestContext,
+  current: Quiz = quiz,
+  failOnce = false,
+  photos?: Parameters<typeof games>[3],
+  timings = { lockedMs: 2, spotlightMs: 2 },
+) {
+  const http = createServer();
+  const server = new Server(http);
+  const reports: Report[] = [];
+  server.use((s, next) => {
+    s.data.host = s.handshake.auth.host;
+    next();
+  });
+  games(
+    server,
+    (id) => {
+      if (id === "missing-photo") throw Error("ENOENT /path/to/file");
+      return id === current.id ? current : undefined;
+    },
+    (r) => {
+      if (failOnce) {
+        failOnce = false;
+        throw Error("full disk");
+      }
+      reports.push(r);
+    },
+    photos,
+    timings,
+  );
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert.ok(address && typeof address === "object");
+  const clients: Socket[] = [];
+  t.after(async () => {
+    clients.forEach((c) => c.disconnect());
+    if (http.listening) await server.close();
+  });
+  async function connect(host = false) {
+    const client = io(
+      "http://127.0.0.1:" + (address as { port: number }).port,
+      { auth: { host }, transports: ["websocket"] },
+    );
+    clients.push(client);
+    client.on("state", ({ pin, phase, index }: State) =>
+      seen.set(client, { pin, phase, index }),
+    );
+    await new Promise<void>((resolve) => client.once("connect", resolve));
+    return client;
+  }
+  const host = await connect(true),
+    a = await connect(),
+    b = await connect();
+  const { pin } = await send(host, "start", { id: current.id });
+  assert.match(pin, /^\d{6}$/);
+  const { token } = await send(a, "join", { pin, name: "Al" });
+  assert.ok(token);
+  assert.equal((await send(b, "join", { pin, name: "Bea" })).error, undefined);
+  return { host, a, b, connect, pin, token, reports, server };
+}
+const seen = new WeakMap<Socket, Pick<State, "pin" | "phase" | "index">>();
+const send = (client: Socket, event: string, payload?: object) =>
+  client.timeout(2000).emitWithAck(event, payload ?? seen.get(client) ?? {});
+async function state(client: Socket, phase: State["phase"]): Promise<State> {
+  return new Promise((resolve) => {
+    const receive = (s: State) => {
+      if (s.phase !== phase) return;
+      client.off("state", receive);
+      resolve(s);
+    };
+    client.on("state", receive);
+  });
+}
+
+test(
+  "15 rounds, player identity, concealed answers, images, scores and report",
+  { timeout: 10000 },
+  async (t) => {
+    const { host, a, b, connect, pin, token, reports } = await setup(t);
+    assert.ok((await send(b, "next")).error);
+    assert.ok((await send(b, "end")).error);
+    assert.ok((await send(b, "resume", { pin })).error);
+    const other = await connect();
+    assert.ok((await send(other, "join", { pin, name: "AL" })).error);
+    assert.ok(
+      (await send(other, "join", { pin, name: "Al", token: "fake" })).error,
+    );
+    let player = a;
+    for (let index = 0; index < 15; index++) {
+      const opening = state(player, "question");
+      await send(host, "next");
+      const q = (await opening).question!;
+      assert.deepEqual(q, { ...quiz.questions[index], correct: [] });
+      assert.ok(
+        (await send(player, "vote", { index: index - 1, answer: [0] })).error,
+      );
+      assert.ok(
+        (await send(player, "vote", { index, answer: [q.options.length] }))
+          .error,
+      );
+      assert.equal(
+        (await send(player, "vote", { index, answer: [0] })).error,
+        undefined,
+      );
+      if (index === 1) {
+        player.disconnect();
+        player = await connect();
+        const restored = state(player, "question");
+        await send(player, "join", { pin, name: "Al", token });
+        assert.equal((await restored).voted, true);
+      }
+      assert.ok((await send(player, "vote", { index, answer: [0] })).error);
+      assert.equal(
+        (await send(b, "vote", { index, answer: [1] })).error,
+        undefined,
+      );
+      const reveal = state(b, "results");
+      await send(host, "next");
+      const s = await reveal;
+      assert.equal(s.ranks[0].name, "Al");
+      assert.equal(s.ranks[1].score, 0);
+      assert.equal(s.results!.length, 2);
+      assert.ok((await send(b, "vote", { index, answer: [0] })).error);
+    }
+    const finished = state(host, "finished");
+    await send(host, "next");
+    assert.ok((await finished).ranks[0].score >= 7500);
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].rounds.length, 15);
+    await send(host, "end");
+  },
+);
+
+test(
+  "timeout closes voting and anonymous answers are never attributed",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a, b, reports } = await setup(t, {
+      ...quiz,
+      questions: [{ ...item(2, "anonymous", []), seconds: 0.3 }],
+    });
+    const reveal = state(host, "results");
+    const locked = state(a, "locked");
+    const spotlight = state(a, "spotlight");
+    await send(host, "next");
+    await send(a, "vote", { index: 0, answer: [1] });
+    assert.equal((await locked).myCorrect, undefined);
+    assert.deepEqual((await spotlight).results, [{ answer: [1], points: 0 }]);
+    assert.deepEqual((await reveal).results, [{ answer: [1], points: 0 }]);
+    assert.ok(
+      (await send(host, "next", { ...seen.get(host), phase: "question" }))
+        .error,
+    );
+    assert.equal(reports.length, 0);
+    assert.ok((await send(b, "vote", { index: 0, answer: [0] })).error);
+    await send(host, "next");
+    assert.deepEqual(reports[0].rounds[0].results, [
+      { answer: [1], points: 0 },
+    ]);
+  },
+);
+
+test(
+  "100 Socket.IO voters, one simultaneous round on loopback",
+  { timeout: 20000 },
+  async (t) => {
+    const { host, a, b, pin, connect } = await setup(t);
+    assert.ok((await send(a, "active")).error);
+    assert.equal((await send(host, "active")).pin, pin);
+    const voters = [
+      a,
+      b,
+      ...(await Promise.all(
+        Array.from({ length: 98 }, async (_, n) => {
+          const socket = await connect();
+          assert.ok(
+            (await send(socket, "join", { name: "Voter " + n, pin })).token,
+          );
+          return socket;
+        }),
+      )),
+    ];
+    const ready = Promise.all(voters.map((s) => state(s, "question")));
+    await send(host, "next");
+    await ready;
+    const start = performance.now();
+    const acks = await Promise.all(
+      voters.map((s) => send(s, "vote", { index: 0, answer: [0] })),
+    );
+    const elapsed = Math.ceil(performance.now() - start);
+    for (const ack of acks) assert.equal(ack.error, undefined);
+    const done = Promise.all(voters.map((s) => state(s, "results")));
+    await send(host, "next");
+    for (const s of await done) assert.equal(s.count, 100);
+    t.diagnostic(
+      "100 concurrent loopback votes acknowledged in " + elapsed + " ms",
+    );
+    await send(host, "end");
+  },
+);
+
+test(
+  "a vote updates progress without resending photos",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a } = await setup(t);
+    const opening = state(a, "question");
+    await send(host, "next");
+    await opening;
+    const progress = new Promise((resolve) => a.once("progress", resolve));
+    await send(a, "vote", { index: 0, answer: [0] });
+    assert.deepEqual(await progress, {
+      count: 1,
+      voted: true,
+      myCorrect: true,
+    });
+    await send(host, "end");
+  },
+);
+
+test("numeric scoring preserves exact decimals, signs and exponents", () => {
+  const q = item(0, "number", "9007199254740993");
+  assert.equal(points(q, "9007199254740992", 1), 0);
+  assert.equal(points(q, "+090071992547409.9300E2", 1), 1000);
+  assert.equal(
+    points(item(0, "number", "0.123456789012345678"), ".123456789012345679", 1),
+    0,
+  );
+  assert.equal(points(item(0, "number", "-.10"), "-1e-1", 1), 1000);
+  assert.equal(points(item(0, "number", "-0.0000"), "0", 1), 1000);
+  for (const invalid of ["0x2", "0b10", ".", "-.", "1e", "12 3"])
+    assert.equal(valid(q, invalid), false);
+});
+
+test("breakdown counts only fully correct answers and distinguishes skipped", () => {
+  const question = item(3, "multi", [1, 2]);
+  assert.equal(isScored(question), true);
+  assert.equal(isScored(item(2, "anonymous", [])), false);
+  assert.deepEqual(
+    breakdown(
+      question,
+      [
+        { answer: [1], points: 0 },
+        { answer: [2, 1], points: 700 },
+      ],
+      3,
+    ),
+    { correct: 1, wrong: 1, skipped: 1 },
+  );
+});
+
+test(
+  "host actions match the exact screen, even with two hosts",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, connect, pin, a } = await setup(t);
+    const other = await connect(true);
+    assert.equal((await send(other, "resume", { pin })).pin, pin);
+    const lobby = { pin, index: 0, phase: "lobby" };
+    for (const invalid of [
+      {},
+      { ...lobby, pin: "wrong" },
+      { ...lobby, index: 1 },
+      { ...lobby, phase: "question" },
+    ]) {
+      assert.ok((await send(host, "next", invalid)).error);
+      assert.ok((await send(host, "end", invalid)).error);
+    }
+    assert.ok((await send(other, "start", { id: quiz.id })).error);
+    const advances = await Promise.all([
+      send(host, "next", lobby),
+      send(other, "next", lobby),
+    ]);
+    assert.equal(advances.filter((reply) => reply.error).length, 1);
+    assert.ok((await send(other, "end", lobby)).error);
+    assert.ok(!(await send(a, "vote", { index: 0, answer: [0] })).error);
+    await send(host, "end", { pin, index: 0, phase: "question" });
+    const problem = await send(host, "start", { id: "missing-photo" });
+    assert.match(problem.error, /photo/i);
+    assert.doesNotMatch(problem.error, /path/);
+    assert.ok((await send(host, "start", { id: quiz.id })).pin);
+  },
+);
+
+test(
+  "reconnect and resume target only one socket, new arrivals get photos while the room gets ranks",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a, b, pin, token, connect } = await setup(t);
+    const opening = state(b, "question");
+    await send(host, "next");
+    await opening;
+    const broadcasts: State[] = [];
+    b.on("state", (s) => broadcasts.push(s));
+    await send(a, "vote", { index: 0, answer: [0] });
+    a.disconnect();
+    const restored = await connect();
+    const again = state(restored, "question");
+    await send(restored, "join", { pin, token });
+    const snapshot = await again;
+    assert.equal(snapshot.voted, true);
+    assert.equal(snapshot.myCorrect, true);
+    assert.ok(!("myAnswer" in snapshot));
+    assert.deepEqual(snapshot.question?.correct, []);
+    assert.equal(snapshot.results, undefined);
+    assert.equal(snapshot.me?.score, 0);
+    const cohost = await connect(true);
+    const current = state(cohost, "question");
+    await send(cohost, "resume", { pin });
+    assert.equal((await current).count, 1);
+    const newcomer = await connect();
+    const joined = state(newcomer, "question");
+    const update = new Promise((resolve) =>
+      b.on("progress", (s) => {
+        if (s.ranks) resolve(s.ranks.length);
+      }),
+    );
+    const retry = { pin, name: "Cat", joinKey: "a".repeat(32) };
+    const first = await send(newcomer, "join", retry);
+    assert.ok(first.token);
+    assert.equal((await joined).question?.image, quiz.questions[0].image);
+    newcomer.disconnect();
+    const retrying = await connect();
+    assert.equal((await send(retrying, "join", retry)).token, first.token);
+    assert.equal((await send(retrying, "join", retry)).token, first.token);
+    assert.ok(
+      (
+        await send(await connect(), "join", {
+          ...retry,
+          joinKey: "b".repeat(32),
+        })
+      ).error,
+    );
+    assert.equal(await update, 3);
+    assert.deepEqual(broadcasts, []);
+    await send(host, "end");
+  },
+);
+
+test(
+  "round attendance stays frozen and report save can be retried after reconnect",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, pin, connect, reports } = await setup(
+      t,
+      { ...quiz, questions: [item()] },
+      true,
+    );
+    await send(host, "next");
+    const shown = state(host, "results");
+    await send(host, "next");
+    assert.equal((await shown).participants, 2);
+    const spectator = await connect();
+    const late = state(spectator, "results");
+    await send(spectator, "join", { pin, name: "Late" });
+    assert.equal((await late).participants, 2);
+    assert.match((await send(host, "next")).error, /save report/i);
+    assert.equal(reports.length, 0);
+    host.disconnect();
+    const returning = await connect(true);
+    const restored = state(returning, "results");
+    await send(returning, "resume", { pin });
+    assert.equal((await restored).participants, 2);
+    const results = seen.get(returning);
+    assert.ok(!(await send(returning, "next")).error);
+    assert.ok((await send(returning, "next", results)).error);
+    assert.ok(
+      (await send(await connect(), "join", { pin, name: "Too late" })).error,
+    );
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].rounds[0].participants, 2);
+  },
+);
+
+test(
+  "render photos once per question before starting the timer, keep originals in the saved report and clear on exit",
+  { timeout: 5000 },
+  async (t) => {
+    let renders = 0,
+      clears = 0;
+    const q = item();
+    const { host, reports } = await setup(
+      t,
+      { ...quiz, questions: [q] },
+      false,
+      {
+        present(question) {
+          renders++;
+          return { ...question, image: "/live/image" };
+        },
+        clear() {
+          clears++;
+        },
+      },
+    );
+    const preparing = state(host, "loading");
+    const opening = state(host, "question");
+    await send(host, "next");
+    const loading = await preparing;
+    assert.equal(loading.question, undefined);
+    assert.equal(loading.waiting, 3);
+    await send(host, "next");
+    const visible = await opening;
+    assert.equal(visible.question?.image, "/live/image");
+    assert.deepEqual(visible.question?.correct, []);
+    const reveal = state(host, "results");
+    await send(host, "next");
+    assert.equal((await reveal).question?.image, "/live/image");
+    assert.equal(renders, 1);
+    await send(host, "next");
+    assert.deepEqual(reports[0].rounds[0].question, q);
+    await send(host, "end");
+    assert.equal(clears, 1);
+  },
+);
+
+test(
+  "invalid reconnect credentials never register a new participant",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, connect, pin } = await setup(t);
+    const client = await connect();
+    for (const token of [null, false, [], 123, {}, "", "unknown"]) {
+      const ack = await send(client, "join", { pin, name: "Unknown", token });
+      assert.ok(ack.error, JSON.stringify(token));
+    }
+    for (const invalid of [
+      [],
+      {},
+      { pin },
+      { pin, name: 42 },
+      { pin, name: "  " },
+      { pin, name: "New", joinKey: 123 },
+    ]) {
+      assert.ok((await send(client, "join", invalid)).error);
+    }
+    const opening = state(host, "question");
+    await send(host, "next");
+    assert.equal((await opening).ranks.length, 2);
+    await send(host, "end");
+  },
+);
+
+test(
+  "server shutdown frees the current round and its live photos",
+  { timeout: 5000 },
+  async (t) => {
+    let clears = 0;
+    const { host, server, reports } = await setup(t, quiz, false, {
+      present: (q) => q,
+      clear() {
+        clears++;
+      },
+    });
+    await send(host, "next");
+    await server.close();
+    assert.equal(clears, 1);
+    assert.deepEqual(reports, []);
+  },
+);
+
+test(
+  "a player cannot change authorship, vote twice through two tabs, or perform host actions",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a, b, connect, pin, token } = await setup(t);
+    const other = await connect();
+    assert.equal((await send(other, "join", { pin, token })).token, token);
+    const stage = { pin, index: 0, phase: "lobby" };
+    for (const event of ["next", "end", "resume", "active", "start"]) {
+      assert.ok(
+        (await send(other, event, { ...stage, host: true, id: quiz.id })).error,
+      );
+    }
+    await send(host, "next");
+    const vote = {
+      index: 0,
+      answer: [0],
+      name: "Bea",
+      points: 1_000_000,
+      score: 1_000_000,
+    };
+    assert.ok((await send(host, "vote", vote)).error);
+    assert.ok((await send(await connect(), "vote", vote)).error);
+    const replies = await Promise.all([
+      send(a, "vote", vote),
+      send(other, "vote", vote),
+    ]);
+    assert.equal(replies.filter((r) => r.error).length, 1);
+    const shown = state(b, "results");
+    await send(host, "next");
+    const result = await shown;
+    assert.equal(result.count, 1);
+    assert.equal(result.results![0].name, "Al");
+    assert.ok(result.results![0].points <= 1000);
+    assert.equal(result.me!.score, 0);
+    await send(host, "end");
+  },
+);
+
+test(
+  "finished players can recover their scores until close, then neither tokens nor host actions transfer to a new room",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a, b, pin, token, reports, connect } = await setup(t, {
+      ...quiz,
+      questions: [item()],
+    });
+    await send(host, "next");
+    await send(a, "vote", { index: 0, answer: [0] });
+    a.disconnect();
+    const ready = state(host, "results");
+    await send(host, "next");
+    await ready;
+    await send(host, "next");
+    const tab = await connect();
+    const restored = state(tab, "finished");
+    await send(tab, "join", { pin, token });
+    assert.equal((await restored).me!.score, reports[0].ranks[0].score);
+    assert.ok((await send(tab, "vote", { index: 0, answer: [1] })).error);
+    const closed = Promise.all(
+      [b, tab].map(
+        (c) => new Promise((resolve) => c.once("closed", () => resolve(true))),
+      ),
+    );
+    const last = seen.get(host);
+    await send(host, "end");
+    await closed;
+    assert.ok((await send(tab, "join", { pin, token })).error);
+    const newLobby = state(host, "lobby");
+    const next = await send(host, "start", { id: quiz.id });
+    assert.deepEqual((await newLobby).ranks, []);
+    assert.ok((await send(tab, "join", { pin: next.pin, token })).error);
+    assert.ok((await send(host, "end", last)).error);
+    assert.ok((await send(host, "next", last)).error);
+    await send(host, "end");
+    assert.equal(reports.length, 1);
+  },
+);
+
+test(
+  "zero votes, then a room growing through 1–100 participants, exact multi-select and tied places",
+  { timeout: 20000 },
+  async (t) => {
+    const q = item(4, "multi", [1, 3]);
+    const { host, connect, reports } = await setup(t, {
+      ...quiz,
+      questions: [q, q],
+    });
+    await send(host, "end");
+    const lobby = state(host, "lobby");
+    const { pin } = await send(host, "start", { id: quiz.id });
+    const empty = await lobby;
+    assert.equal(empty.ranks.length, 0);
+    const solo = await connect();
+    await send(solo, "join", { pin, name: "Solo" });
+    await send(host, "next");
+    const blank = state(host, "results");
+    await send(host, "next");
+    const skipped = await blank;
+    assert.deepEqual(breakdown(q, skipped.results!, skipped.participants!), {
+      correct: 0,
+      wrong: 0,
+      skipped: 1,
+    });
+    const opening = state(solo, "question");
+    await send(host, "next");
+    const second = await opening;
+    assert.equal(second.index, 1);
+    assert.equal(second.ranks.length, 1);
+    const users = await Promise.all(
+      Array.from({ length: 99 }, () => connect()),
+    );
+    const observed = new Set<number>([empty.ranks.length, second.ranks.length]);
+    const progress = new Promise((resolve) =>
+      host.on("progress", (s) => {
+        if (s.ranks?.length === 100) resolve(true);
+      }),
+    );
+    let extraStates = 0;
+    solo.on("state", () => extraStates++);
+    await Promise.all(
+      users.map(async (socket, i) => {
+        const appeared = state(socket, "question");
+        assert.ok(
+          (await send(socket, "join", { pin, name: "New " + i })).token,
+        );
+        const snapshot = await appeared;
+        observed.add(snapshot.ranks.length);
+        assert.equal(snapshot.index, 1);
+      }),
+    );
+    await progress;
+    assert.equal(extraStates, 0);
+    assert.equal(observed.size, 101);
+    const voters = [solo, ...users];
+    const answers = [[3, 1], [1], [0, 1, 3], [0, 2]];
+    const responses = await Promise.all(
+      voters.map((client, i) =>
+        send(client, "vote", { index: 1, answer: answers[Math.min(i, 3)] }),
+      ),
+    );
+    assert.ok(responses.every((r) => !r.error));
+    const done = Promise.all(voters.map((socket) => state(socket, "results")));
+    await send(host, "next");
+    for (const s of await done) {
+      assert.equal(s.count, 100);
+      assert.equal(s.participants, 100);
+      assert.deepEqual(breakdown(q, s.results!, s.participants!), {
+        correct: 1,
+        wrong: 99,
+        skipped: 0,
+      });
+      assert.equal(place(s.ranks, s.me!.score), s.me!.name === "Solo" ? 1 : 2);
+    }
+    await send(host, "next");
+    assert.equal(reports[0].rounds[0].participants, 1);
+    assert.equal(reports[0].rounds[1].participants, 100);
+    assert.equal(reports[0].ranks.length, 100);
+    await send(host, "end");
+  },
+);
+
+test("ties share their place and leave the next ordinal unoccupied", () => {
+  const ranks = [1000, 1000, 998, 990, 990, 0].map((score, i) => ({
+    name: String(i),
+    score,
+  }));
+  assert.deepEqual(
+    ranks.map((r) => place(ranks, r.score)),
+    [1, 1, 3, 4, 4, 6],
+  );
+});
+
+test(
+  "missing or extra message arguments receive errors without stalling a player",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, pin, connect } = await setup(t);
+    const player = await connect();
+    for (const args of [[], [{ pin, name: "Guest" }, true], [null]]) {
+      const reply = await player.timeout(1000).emitWithAck("join", ...args);
+      assert.ok(reply.error);
+    }
+    assert.ok((await send(player, "join", { pin, name: "Guest" })).token);
+    await send(host, "end");
+  },
+);
+
+test(
+  "photo readiness ignores stale or repeated signals and releases disconnected screens",
+  { timeout: 5000 },
+  async (t) => {
+    const { a, b, host, pin } = await setup(t, quiz, false, {
+      present: (q) => ({ ...q, image: "/photos/test" }),
+      clear() {},
+    });
+    const preparing = state(host, "loading");
+    await send(host, "next");
+    assert.equal((await preparing).waiting, 3);
+    const progress = new Promise<{ waiting: number }>((resolve) =>
+      host.once("progress", resolve),
+    );
+    host.emit("picturesReady", { pin, index: 0 });
+    a.emit("picturesReady", { pin, index: 0 });
+    a.emit("picturesReady", { pin, index: 0 });
+    b.emit("picturesReady", { pin, index: 1 });
+    b.emit("picturesReady", { pin: "000000", index: 0 });
+    assert.equal((await progress).waiting, 1);
+    assert.ok((await send(a, "vote", { index: 0, answer: [0] })).error);
+    const open = state(host, "question");
+    b.disconnect();
+    const round = await open;
+    assert.ok(round.deadline - round.serverTime! >= 19950);
+    assert.equal(
+      (await send(a, "vote", { index: 0, answer: [0] })).error,
+      undefined,
+    );
+    await send(host, "end");
+  },
+);
+
+test(
+  "a manual lock keeps answers private, freezes attendance and reveals exactly once across reconnects",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a, b, pin, token, connect, reports } = await setup(
+      t,
+      { ...quiz, questions: [item()] },
+      false,
+      undefined,
+      { lockedMs: 250, spotlightMs: 250 },
+    );
+    const waiting = await connect(),
+      spectator = await connect(),
+      cohost = await connect(true);
+    await send(host, "next");
+    const vote = { index: 0, answer: [0] };
+    await send(a, "vote", vote);
+    const locking = [host, a, b].map((s) => state(s, "locked"));
+    const spotlight = state(host, "spotlight");
+    const ready = state(host, "results");
+    await send(host, "next");
+    assert.equal(seen.get(host)?.phase, "locked");
+    const [tv, own, other] = await Promise.all(locking);
+    assert.equal(own.myCorrect, true);
+    assert.ok(!("myAnswer" in own));
+    assert.equal(other.myCorrect, undefined);
+    assert.equal(tv.myCorrect, undefined);
+    assert.equal(tv.participants, 2);
+    for (const s of [tv, own, other]) {
+      assert.deepEqual(s.question?.correct, []);
+      assert.equal(s.results, undefined);
+      assert.deepEqual(s.ranks, [
+        { name: "Al", score: 0 },
+        { name: "Bea", score: 0 },
+      ]);
+    }
+    assert.ok((await send(host, "next")).error);
+    assert.ok((await send(b, "vote", vote)).error);
+    const recovered = state(waiting, "locked");
+    await send(waiting, "join", { pin, token });
+    assert.equal((await recovered).myCorrect, true);
+    const late = state(spectator, "locked");
+    await send(spectator, "join", { pin, name: "Late" });
+    assert.equal((await late).myCorrect, undefined);
+    assert.equal((await late).participants, 2);
+    const show = await spotlight;
+    assert.deepEqual(show.question?.correct, [0]);
+    assert.equal(show.participants, 2);
+    assert.equal(show.results!.length, 1);
+    assert.ok(show.results![0].elapsedMs! >= 0);
+    assert.ok(show.results![0].elapsedMs! < 20000);
+    assert.equal(show.ranks[0].score, show.results![0].points);
+    assert.equal(show.ranks[0].streak, 1);
+    assert.equal(show.ranks[0].movement, undefined);
+    assert.equal(show.ranks[1].streak, 0);
+    assert.equal(show.ranks[2].streak, undefined);
+    assert.ok((await send(host, "next")).error);
+    assert.ok((await send(b, "vote", vote)).error);
+    const screen = state(cohost, "spotlight");
+    await send(cohost, "resume", { pin });
+    assert.deepEqual((await screen).results, show.results);
+    const visitor = await connect();
+    const during = state(visitor, "spotlight");
+    await send(visitor, "join", { pin, name: "Visitor" });
+    const view = await during;
+    assert.equal(view.participants, 2);
+    assert.equal(view.myCorrect, undefined);
+    assert.deepEqual(view.me, { name: "Visitor", score: 0 });
+    const after = await ready;
+    assert.deepEqual(after.results, show.results);
+    assert.deepEqual(after.ranks, view.ranks);
+    await send(host, "next");
+    assert.deepEqual(reports[0].ranks, view.ranks);
+    assert.equal(reports[0].rounds.length, 1);
+    assert.equal(reports[0].rounds[0].participants, 2);
+    await send(host, "end");
+  },
+);
+
+test(
+  "streaks and place changes survive polls, respect ties, and skip movement for newcomers",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, a, b, connect, pin } = await setup(t, {
+      ...quiz,
+      questions: [item(), item(), item(2, "poll", []), item(), item()],
+    });
+    async function round(index: number, votes: [Socket, number][]) {
+      const opening = state(host, "question");
+      await send(host, "next");
+      assert.equal((await opening).previousOrder, undefined);
+      for (const [s, choice] of votes)
+        await send(s, "vote", { index, answer: [choice] });
+      const locked = state(host, "locked"),
+        spotlight = state(host, "spotlight");
+      const ready = state(host, "results");
+      await send(host, "next");
+      assert.equal((await locked).previousOrder, undefined);
+      assert.equal((await spotlight).previousOrder, undefined);
+      return ready;
+    }
+    const first = await round(0, [
+      [a, 0],
+      [b, 1],
+    ]);
+    assert.equal(first.previousOrder, undefined);
+    assert.ok(first.ranks.every((p) => p.movement === undefined));
+    const second = await round(1, [
+      [a, 1],
+      [b, 0],
+    ]);
+    assert.deepEqual(
+      second.previousOrder,
+      first.ranks.map((r) => r.name),
+    );
+    for (const rank of second.ranks) {
+      const previous = first.ranks.find((p) => p.name === rank.name)!;
+      assert.equal(
+        rank.movement,
+        place(first.ranks, previous.score) - place(second.ranks, rank.score),
+      );
+      assert.equal(rank.streak, rank.name === "Bea" ? 1 : 0);
+    }
+    const poll = await round(2, [[b, 0]]);
+    assert.equal(poll.previousOrder, undefined);
+    assert.ok(poll.ranks.every((p) => p.movement === undefined));
+    assert.equal(poll.ranks.find((p) => p.name === "Bea")!.streak, 1);
+    assert.equal(poll.results![0].elapsedMs, undefined);
+    const newcomer = await connect();
+    await send(newcomer, "join", { pin, name: "Cat" });
+    const fourth = await round(3, [
+      [b, 0],
+      [newcomer, 0],
+    ]);
+    assert.deepEqual(
+      fourth.previousOrder,
+      second.ranks.map((r) => r.name),
+    );
+    assert.equal(fourth.ranks[0].name, "Bea");
+    assert.equal(fourth.ranks[0].streak, 2);
+    // Bea has overtaken Al by now regardless of a possible tie in round two.
+    const netMovement = (name: string) =>
+      [second, fourth].reduce(
+        (sum, s) => sum + s.ranks.find((p) => p.name === name)!.movement!,
+        0,
+      );
+    assert.equal(netMovement("Bea"), 1);
+    assert.ok(netMovement("Al") < 0);
+    assert.equal(
+      fourth.ranks.find((p) => p.name === "Cat")!.movement,
+      undefined,
+    );
+    const last = await round(4, []);
+    assert.ok(last.ranks.every((p) => p.streak === 0));
+    assert.deepEqual(
+      last.previousOrder,
+      fourth.ranks.map((r) => r.name),
+    );
+    const finished = state(host, "finished");
+    await send(host, "next");
+    assert.equal((await finished).previousOrder, undefined);
+    await send(host, "end");
+  },
+);
+
+test(
+  "ending during either reveal stage cancels pending transitions before another room opens",
+  { timeout: 5000 },
+  async (t) => {
+    const { host, reports } = await setup(t, quiz, false, undefined, {
+      lockedMs: 75,
+      spotlightMs: 75,
+    });
+    for (const stage of ["locked", "spotlight"] as const) {
+      await send(host, "next");
+      const paused = state(host, stage);
+      await send(host, "next");
+      await paused;
+      assert.ok(!(await send(host, "end")).error);
+      const { pin } = await send(host, "start", { id: quiz.id });
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      assert.deepEqual(seen.get(host), { pin, index: 0, phase: "lobby" });
+    }
+    assert.equal(reports.length, 0);
+    await send(host, "end");
+  },
+);
+
+test("legacy integer keys accept exact decimal votes without changing player syntax", () => {
+  for (const [key, decimal] of [
+    ["0x11", "17"],
+    ["0B11", "3"],
+    ["0o11", "9"],
+    ["  0X20000000000001  ", "9007199254740993"],
+  ]) {
+    const q = item(0, "number", key);
+    assert.equal(valid(q, decimal), true);
+    assert.equal(points(q, decimal, 1), 1000);
+    assert.equal(points(q, (BigInt(decimal) - 1n).toString(), 1), 0);
+    assert.equal(valid(q, key), false);
+    assert.equal(points(q, key, 1), 0);
+  }
+  for (const key of ["0x", "0x!!", "0b12", "0o18", "-0x1", "+0x3", "NaN"]) {
+    assert.equal(points(item(0, "number", key), "0", 1), 0);
+  }
+});
+
+test(
+  "an unmounted starter cannot block photo loading by a resumed host",
+  { timeout: 5000 },
+  async (t) => {
+    const {
+      host: starter,
+      a,
+      b,
+      pin,
+      connect,
+    } = await setup(t, quiz, false, { present: (q) => q, clear() {} });
+    const host = await connect(true);
+    await send(host, "resume", { pin });
+    const prepare = state(host, "loading");
+    await send(host, "next");
+    assert.equal((await prepare).waiting, 3);
+    const opening = state(host, "question");
+    for (const screen of [host, a, b])
+      screen.emit("picturesReady", { pin, index: 0 });
+    assert.equal((await opening).index, 0);
+    const results = state(host, "results");
+    await send(host, "next");
+    await results;
+    await send(starter, "resume", { pin });
+    const another = state(host, "loading");
+    await send(host, "next");
+    assert.equal((await another).waiting, 4);
+    await send(host, "end");
+  },
+);
+
+test(
+  "only the voter gets an instant verdict, including on resume, with no verdict for surveys",
+  { timeout: 6000 },
+  async (t) => {
+    const { host, a, b, token, pin, connect } = await setup(t, {
+      ...quiz,
+      questions: [
+        item(),
+        item(2, "poll", []),
+        item(2, "anonymous", []),
+        item(0, "cloud", ""),
+        item(0, "rating", []),
+      ],
+    });
+    await send(host, "next");
+    const progressOf = (s: Socket) =>
+      new Promise<State>((resolve) => s.once("progress", resolve));
+    const updates = [host, b, a].map(progressOf);
+    assert.deepEqual(await send(a, "vote", { index: 0, answer: [1] }), {
+      myCorrect: false,
+    });
+    const [tv, other, own] = await Promise.all(updates);
+    assert.equal(tv.myCorrect, undefined);
+    assert.equal(other.myCorrect, undefined);
+    assert.equal(own.myCorrect, false);
+    assert.ok((await send(a, "vote", { index: 0, answer: [0] })).error);
+    assert.deepEqual(await send(b, "vote", { index: 0, answer: [0] }), {
+      myCorrect: true,
+    });
+    const c = await connect();
+    const snapshot = state(c, "question");
+    await send(c, "join", { pin, token });
+    const resumed = await snapshot;
+    assert.equal(resumed.myCorrect, false);
+    assert.deepEqual(resumed.question?.correct, []);
+    assert.ok(resumed.ranks.every((r) => r.score === 0));
+    for (const [i, answer] of [[0], [0], "lime", [4]].entries()) {
+      const done = state(host, "results");
+      await send(host, "next");
+      await done;
+      const next = state(b, "question");
+      await send(host, "next");
+      assert.equal((await next).myCorrect, undefined);
+      const progress = progressOf(b);
+      assert.deepEqual(await send(b, "vote", { index: i + 1, answer }), {});
+      assert.equal((await progress).myCorrect, undefined);
+    }
+    await send(host, "end");
+  },
+);

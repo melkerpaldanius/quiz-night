@@ -1,0 +1,93 @@
+import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { normalizeNumberKey } from "./scoring.ts";
+import { validate } from "./quiz.ts";
+import type { Quiz, Report } from "./types.ts";
+
+export class UnreadableSnapshot extends Error {
+  constructor() {
+    super(
+      "Could not read a saved quiz or photo. Restore the missing files from your backup.",
+    );
+  }
+}
+
+export class Store {
+  private db: DatabaseSync;
+  private images: string;
+  constructor(dir: string) {
+    this.images = join(dir, "images");
+    mkdirSync(this.images, { recursive: true });
+    this.db = new DatabaseSync(join(dir, "quizzes.sqlite"));
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS quizzes (id TEXT PRIMARY KEY, body TEXT NOT NULL)",
+    );
+  }
+
+  // Quizzes, assigned copies and reports can all refer to the same immutable photo.
+  encode(snapshot: Quiz | Report) {
+    return JSON.stringify(snapshot, (key, value) => {
+      if (key !== "image" || !value) return value;
+      const [prefix, data] = value.split(",");
+      const hash = createHash("sha256").update(value).digest("hex");
+      const path = join(this.images, hash);
+      if (!existsSync(path)) writeFileSync(path, Buffer.from(data, "base64"));
+      return prefix + "," + hash;
+    });
+  }
+  decode<T extends Quiz | Report>(body: string): T {
+    try {
+      return JSON.parse(body, (key, value) => {
+        if (value?.type === "number" && typeof value.correct === "string")
+          value.correct = normalizeNumberKey(value.correct);
+        if (key !== "image") return value;
+        const [prefix, hash] = value.split(",");
+        // The first release stored photos inline in assignments and reports.
+        if (!/^[a-f0-9]{64}$/.test(hash)) {
+          if (
+            /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(
+              value,
+            )
+          )
+            return value;
+          throw Error("Invalid photo reference");
+        }
+        return prefix + "," + readFileSync(join(this.images, hash), "base64");
+      });
+    } catch {
+      throw new UnreadableSnapshot();
+    }
+  }
+  save(quiz: Quiz) {
+    const body = this.encode(validate(quiz));
+    this.db
+      .prepare("INSERT OR REPLACE INTO quizzes VALUES (?,?)")
+      .run(quiz.id, body);
+  }
+  get(id: string) {
+    const row = this.db.prepare("SELECT body FROM quizzes WHERE id=?").get(id);
+    return row ? this.decode<Quiz>(String(row.body)) : undefined;
+  }
+  list(warnings: string[] = []) {
+    const quizzes: Quiz[] = [];
+    for (const row of this.db
+      .prepare("SELECT id,body FROM quizzes ORDER BY rowid DESC")
+      .iterate()) {
+      try {
+        quizzes.push(this.decode<Quiz>(String(row.body)));
+      } catch (e) {
+        if (!(e instanceof UnreadableSnapshot)) throw e;
+        warnings.push("Quiz " + row.id + " is unavailable. " + e.message);
+      }
+    }
+    return quizzes;
+  }
+  delete(id: string) {
+    this.db.prepare("DELETE FROM quizzes WHERE id=?").run(id);
+  }
+  close() {
+    this.db.close();
+  }
+}

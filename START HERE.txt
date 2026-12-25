@@ -1,0 +1,71 @@
+QUIZ NIGHT   /   QUICK START
+
+This guide is for the packaged app. If you downloaded source code from
+GitHub, follow “Run from source” in README.md first.
+
+1. Extract the whole ZIP. Install Node.js 24 or newer on the host computer
+   if needed (https://nodejs.org/). Check with node --version.
+   The app includes the compiled client and server. No npm install required.
+   Phones only need a browser. No internet is needed after installation.
+
+2. Put the laptop and phones on the same trusted Wi-Fi or personal hotspot.
+   Start from the extracted Quiz Night folder.
+
+   Mac       Double-click Start Quiz Night.command
+   Bash      bash "Start Quiz Night.command"
+   Windows   Double-click Start Quiz Night.cmd
+   Terminal  node app/server.mjs   (open the printed URL yourself)
+
+   If macOS does not open the downloaded launcher, use the Terminal
+   command above from the extracted folder after verifying the source.
+   Keep the terminal open and the laptop awake. The host page uses 127.0.0.1.
+   The QR codes show the laptop's Wi-Fi address instead. Use a trusted network
+   where devices can talk to each other. The connection uses local HTTP.
+
+3. Try Connect first. Scan the test QR on a phone. Look for "Connected to
+   Quiz Night". If that fails, check the network address under the code.
+   Try Refresh addresses after changing networks. Check whether Node is
+   allowed to accept incoming connections on your private network. Guest
+   Wi-Fi and some hotspots block connections between devices.
+
+4. Choose Library, select a quiz, then Start game. Show the NEW code to
+   everyone. Players scan, enter a nickname and join. They can also type
+   the address shown and enter the six-digit game PIN. To make your own,
+   choose Create quiz. Use Paste quiz or Import quiz in the editor.
+
+5. Click Start quiz. The timer starts after pictures load. If a device is
+   stuck, use Start anyway. Let time run out or press Reveal answers.
+   Phones immediately show if a scored answer was right or wrong.
+   Ask everyone to use one nickname so nobody gets extra guesses.
+   The reveal adds points, response times and streaks. The TV shows
+   the answer, counts of correct, wrong and skipped votes, and changes
+   in rank. Use the arrows to page through a large room. Equal scores
+   share a rank.
+
+   Multiple selection requires the exact set. The bars count selections
+   per option. Polls, word clouds and ratings do not award points.
+   For numeric answers, use a decimal point or comma, without thousands
+   separators. Use small pictures for large groups on slower networks.
+   Music in the quiz editor turns on the host's optional sound effects.
+   After the last round, Show podium saves results. Finish returns to
+   the library. Open Reports to see the scores and each answer.
+
+6. Press Control-C in the terminal to stop. Unfinished games end.
+   Saved quizzes and reports stay on this computer, outside the ZIP.
+
+   Mac       ~/Library/Application Support/Quiz Night
+   Windows   %LOCALAPPDATA%\Quiz Night
+
+A player who loses Wi-Fi should reopen the link in the same browser.
+If you close the host tab, reopen the printed URL and choose Resume game.
+For another port, set PORT before starting. Port 3000 is the default.
+
+Pair device grants full host access until shutdown. Share the pairing QR
+privately with trusted helpers only. Assignment links work while the
+computer is running. Re-share them if its address changes.
+
+For optional Local AI, run Ollama with a downloaded local text model.
+Review answers before using them. All other features work without Ollama.
+
+Want to rehearse? Open "Run the check.html" inside "Phone test".
+It has a walkthrough and expected results for 1 to 100 players.

@@ -1,0 +1,1368 @@
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { chromium } from "playwright";
+
+let browser: import("playwright").Browser;
+let bundle: string;
+test.before(async () => {
+  const built = await build({
+    stdin: {
+      contents: `import React from 'react'
+    import {flushSync} from 'react-dom'; import {createRoot} from 'react-dom/client'
+    import {Vote,Live} from './src/Live.tsx'
+    const root=createRoot(document.body)
+    const listeners={}
+    window.calls=[]
+    const socket={on(e,f){listeners[e]=f;return this},off(e){delete listeners[e];return this}, connected:true,timeout(){return this},emit(event,params,cb){
+      window.calls.push({event,params})
+      if(window.error)cb(null,{error:window.error})
+      else if(event==='join')cb(new Error("timeout"))
+      else cb(null,{})
+    }}
+    window.fire=(event,data)=>flushSync(()=>listeners[event](data))
+    const state={pin:"123456",theme:"#5937dc",title:"Capital cities",ranks:["Mimi","Eric","Flo","Kit","Jess","Sam","Pedro","Sasha"].map(name=>({name,score:100})),total:2,index:0,count:0,serverTime:Date.now(),deadline:Date.now()+30000,question:{type:"single",prompt:"Which is the capital of France?",options:["London","Paris","Rome","Edinburgh"].map(text=>({text}))}}
+    window.tv=(phase,patch={},host=true)=>{
+      flushSync(()=>root.render(<Live host={host} initialPin={state.pin} socket={socket} network={()=><div style={{height:230}}>QR</div>}/>))
+      if(phase)window.fire("state",{...state,phase,...patch})
+    }
+    window.show=(type,count=3)=>{
+      window.votes=[]
+      const question={type,prompt:'Where?',options:['Rome','Paris','London','Tokyo'].slice(0,count).map(text=>({text,image:type==="picture"?"data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=":undefined}))}
+      flushSync(()=>root.render(<Vote key={type} question={question} onVote={a=>window.votes.push(a)}/>))
+    }`,
+      loader: "tsx",
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    write: false,
+    loader: { ".css": "empty" },
+  });
+  bundle = built.outputFiles[0].text;
+  browser = await chromium.launch({ channel: "chrome" });
+});
+test.after(() => browser?.close());
+
+async function setup(t: import("node:test").TestContext) {
+  const page = await browser.newPage({
+    viewport: { width: 360, height: 640 },
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(3500);
+  await page.route("http://localhost/", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><body></body>",
+    }),
+  );
+  await page.goto("http://localhost/");
+  await page.addStyleTag({ content: readFileSync("src/live.css", "utf8") });
+  await page.addStyleTag({ content: readFileSync("src/reveal.css", "utf8") });
+  await page.addScriptTag({ content: bundle });
+  return page;
+}
+
+test("mobile controls submit exactly one answer with the expected shape", async (t) => {
+  const page = await setup(t);
+  const click = (text: string) =>
+    page.getByRole("button", { name: new RegExp(text) }).click();
+  const votes = () => page.evaluate("window.votes");
+  await page.evaluate("window.show('single',2)");
+  await click("Paris");
+  assert.deepEqual(await votes(), [[1]]);
+  await page.evaluate("window.show('multi',4)");
+  await click("Tokyo");
+  await click("Rome");
+  assert.deepEqual(await votes(), []);
+  await click("Submit");
+  assert.deepEqual(await votes(), [[3, 0]]);
+  await page.evaluate("window.show('order')");
+  await click("London");
+  await click("Paris");
+  await click("Rome");
+  await click("Submit");
+  assert.deepEqual(await votes(), [[2, 1, 0]]);
+  await page.evaluate("window.show('number',0)");
+  await page.locator("input").fill("-3.5");
+  await click("Submit");
+  assert.deepEqual(await votes(), ["-3.5"]);
+  for (const type of ["text", "cloud"]) {
+    await page.evaluate((type) => (window as any).show(type, 0), type);
+    await page.locator("input").fill("  Go  ");
+    await click("Submit");
+    assert.deepEqual(await votes(), ["Go"]);
+  }
+  for (const type of ["boolean", "picture", "poll", "anonymous"]) {
+    await page.evaluate((type) => (window as any).show(type, 2), type);
+    await click("Rome");
+    assert.deepEqual(await votes(), [[0]]);
+    if (type === "picture") {
+      assert.equal(await page.locator(".vote-tile img").count(), 2);
+      assert.equal(await page.evaluate(() => document.body.scrollWidth), 360);
+    }
+  }
+  await page.evaluate("window.show('rating',0)");
+  await click("5");
+  assert.deepEqual(await votes(), [[5]]);
+  await page.evaluate("window.show('multi',4)");
+  await page
+    .locator(".vote-tile span")
+    .first()
+    .evaluate((el) => (el.textContent = "L".repeat(120)));
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 360);
+  await page.evaluate("window.show('number',0)");
+  await page.locator("input").fill("1e");
+  assert.equal(
+    await page.getByRole("button", { name: "Submit" }).isDisabled(),
+    true,
+  );
+  await page.locator("input").fill("9007199254740993");
+  await click("Submit");
+  assert.deepEqual(await votes(), ["9007199254740993"]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const phase of ["lobby", "question", "finished"]) {
+    await page.evaluate((phase) => (window as any).tv(phase), phase);
+    if (phase === "question")
+      assert.equal(await page.locator(".vote-tile").count(), 4);
+    if (phase === "finished")
+      assert.equal(await page.locator(".live-podium strong").count(), 3);
+    assert.equal(
+      await page.evaluate(() => document.body.scrollWidth),
+      1280,
+      phase,
+    );
+    assert.ok(
+      await page.evaluate(() => document.body.scrollHeight <= 720),
+      phase,
+    );
+  }
+});
+
+const results = Array.from({ length: 7 }, (_, i) => ({
+  name: "P" + i,
+  points: i < 5 ? 700 : 0,
+  answer: i < 5 ? [1, 0] : [1],
+}));
+const image =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='400'%3E%3Crect width='500' height='400' fill='%23ff9955'/%3E%3C/svg%3E";
+const picture = {
+  type: "picture",
+  prompt: "Which of these four cities is the capital of France?",
+  image,
+  correct: [1],
+  options: ["Rome", "Paris", "Oslo", "Tokyo"].map((text) => ({ text, image })),
+};
+test("TV shows scores including skips, with eight ranks visible and no scroll at HD and Full HD", async (t) => {
+  const page = await setup(t);
+  for (const width of [1280, 1920]) {
+    const height = (width * 9) / 16;
+    await page.setViewportSize({ width, height });
+    for (const phase of ["question", "results", "finished"]) {
+      await page.evaluate(
+        ({ phase, question, results }) =>
+          (window as any).tv(phase, {
+            question,
+            results,
+            count: 7,
+            theme: "#ffffff",
+          }),
+        { phase, question: picture, results },
+      );
+      await page.evaluate(() =>
+        Promise.all(Array.from(document.images, (i) => i.decode())),
+      );
+      if (phase === "results") {
+        assert.match(
+          await page.locator("body").innerText(),
+          /5 correct · 2 wrong · 1 skipped/,
+        );
+        assert.equal(await page.locator(".live-board li").count(), 8);
+        assert.ok(
+          await page
+            .locator(".live-board ol")
+            .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+        );
+      }
+      assert.ok(
+        (await page.evaluate(() => document.body.scrollHeight)) <= height,
+        phase + " at " + width,
+      );
+    }
+  }
+});
+test("mobile reveal separates people from selections, gives personal feedback and respects the frozen roster", async (t) => {
+  const page = await setup(t);
+  for (const type of [
+    "multi",
+    "order",
+    "single",
+    "boolean",
+    "picture",
+    "text",
+    "number",
+    "anonymous",
+    "poll",
+    "rating",
+    "cloud",
+  ]) {
+    const scored = !["anonymous", "poll", "rating", "cloud"].includes(type);
+    const question = { ...picture, type, correct: scored ? [1, 0] : [] };
+    if (["text", "number", "cloud", "rating"].includes(type))
+      question.options = [];
+    await page.evaluate(
+      (patch) => (window as any).tv("results", patch, false),
+      {
+        question,
+        results,
+        participants: 7,
+        count: 7,
+        me: { name: "P0", score: 700 },
+      },
+    );
+    const body = await page.locator("body").innerText();
+    if (scored) {
+      assert.match(body, /5 correct · 2 wrong · 0 skipped/);
+      assert.match(body, /Correct.*\+700 points/);
+    } else {
+      assert.match(body, /7 responses · 0 skipped/);
+      assert.doesNotMatch(body, /correct|wrong/i);
+    }
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 360);
+  }
+  for (const [name, summary, feedback] of [
+    ["P5", "5 correct · 2 wrong · 1 skipped", "Wrong"],
+    ["P7", "0 correct · 0 wrong · 8 skipped", "Skipped"],
+  ]) {
+    await page.evaluate(
+      (patch) => (window as any).tv("results", patch, false),
+      {
+        question: picture,
+        results: name === "P5" ? results : [],
+        me: { name, score: 0 },
+      },
+    );
+    const body = await page.locator("body").innerText();
+    assert.ok(body.includes(summary));
+    assert.ok(body.includes(feedback + " · 0 points"));
+  }
+});
+test("host actions send the exact stage displayed, including end", async (t) => {
+  const page = await setup(t);
+  await page.evaluate("window.tv('question')");
+  await page.getByRole("button", { name: "Reveal answers" }).click();
+  await page.evaluate("window.tv('finished')");
+  await page.getByRole("button", { name: "Finish" }).click();
+  assert.deepEqual(
+    await page.evaluate("window.calls.slice(-2)"),
+    ["question", "finished"].map((phase, index) => ({
+      event: index ? "end" : "next",
+      params: { pin: "123456", index: 0, phase },
+    })),
+  );
+});
+test("phone retries lost join acknowledgement with the same identity, and applies roster changes", async (t) => {
+  const page = await setup(t);
+  await page.evaluate("window.tv(null,{},false)");
+  await page.getByLabel("Nickname").fill("Mimi");
+  await page.getByRole("button", { name: "Join game" }).click();
+  await page.evaluate("window.fire('disconnect');window.fire('connect')");
+  const calls =
+    await page.evaluate<{ params: { joinKey: string } }[]>("window.calls");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].params.joinKey, /^[a-f0-9]{32}$/);
+  assert.deepEqual(calls[1], calls[0]);
+  await page.evaluate(
+    "window.tv('lobby',{},false);window.fire('progress',{ranks:[{name:'Pat',score:0}]})",
+  );
+  assert.match(await page.locator("body").innerText(), /1 joined/);
+});
+
+test("host reconnect after game shutdown offers a way back to the library", async (t) => {
+  const page = await setup(t);
+  await page.evaluate(
+    "window.tv('question'); window.error='Game unavailable'; window.fire('disconnect'); window.fire('connect')",
+  );
+  assert.match(await page.locator("body").innerText(), /Back to library/);
+});
+test("nickname errors are actionable, disconnected and expired rounds block votes", async (t) => {
+  const page = await setup(t);
+  await page.evaluate(
+    "window.tv(null,{},false);window.error='That name is taken'",
+  );
+  await page.getByLabel("Game PIN").fill("123 456");
+  await page.getByLabel("Nickname").fill("Kit");
+  await page.getByRole("button", { name: "Join game" }).click();
+  assert.match(await page.getByRole("alert").innerText(), /That name is taken/);
+  await page.getByLabel("Nickname").fill("Kiki");
+  assert.equal(await page.getByRole("alert").count(), 0);
+  await page.evaluate(
+    "window.tv('question',{},false);window.fire('disconnect')",
+  );
+  assert.equal(await page.locator(".vote-tile").first().isDisabled(), true);
+  await page.evaluate(
+    "window.fire('connect');window.tv('question',{deadline:1},false)",
+  );
+  await page.getByText(/Time’s up/).waitFor();
+  assert.equal(await page.locator(".vote-tile").count(), 0);
+});
+
+test("TV fits 20 standings, pages larger games and handles equal scores", async (t) => {
+  const page = await setup(t);
+  for (const width of [1280, 1920]) {
+    const height = (width * 9) / 16;
+    await page.setViewportSize({ width, height });
+    for (const phase of ["results", "finished"]) {
+      for (const count of [20, 100]) {
+        const ranks = Array.from({ length: count }, (_, i) => ({
+          name: "Player " + (i + 1),
+          score: i < 2 ? 10000 : 9999 - i,
+        }));
+        await page.evaluate(
+          ({ phase, ranks, picture }) =>
+            (window as any).tv(phase, {
+              ranks,
+              question: picture,
+              results: [],
+              count: 0,
+            }),
+          { phase, ranks, picture },
+        );
+        await page.evaluate(() =>
+          Promise.all(Array.from(document.images, (i) => i.decode())),
+        );
+        const list = page.locator(".live-board ol");
+        const fits = async () => {
+          assert.ok(
+            await list.evaluate(
+              (el) =>
+                el.scrollHeight <= el.clientHeight + 1 &&
+                el.scrollWidth <= el.clientWidth + 1,
+            ),
+            "all rows fit",
+          );
+          assert.ok(
+            await page.evaluate(
+              () => document.body.scrollHeight <= innerHeight + 1,
+            ),
+            "no TV scroll " + phase + " " + width + " " + count,
+          );
+        };
+        await fits();
+        if (phase === "results")
+          assert.deepEqual(
+            await page
+              .locator(".live-board li")
+              .evaluateAll((els) =>
+                els.slice(0, 3).map((el) => (el as HTMLLIElement).value),
+              ),
+            [1, 1, 3],
+          );
+        else
+          assert.deepEqual(
+            await page.locator(".live-podium b").allTextContents(),
+            ["1", "1", "3"],
+          );
+        if (count === 100) {
+          const next = page.getByRole("button", { name: "Next standings" });
+          for (let i = 0; i < 4; i++) await next.click();
+          await page.getByText("Player 100", { exact: true }).waitFor();
+          await fits();
+          assert.ok(await next.isDisabled());
+          for (let i = 0; i < 4; i++)
+            await page
+              .getByRole("button", { name: "Previous standings" })
+              .click();
+        }
+      }
+    }
+  }
+});
+test("a phone shows its owner's position even in a room of 100", async (t) => {
+  const page = await setup(t);
+  const ranks = Array.from({ length: 100 }, (_, i) => ({
+    name: "P" + i,
+    score: 100 - i,
+  }));
+  await page.evaluate(
+    ({ ranks, picture }) =>
+      (window as any).tv(
+        "results",
+        { ranks, me: ranks.at(-1), question: picture, results: [] },
+        false,
+      ),
+    { ranks, picture },
+  );
+  assert.match(await page.locator("header").innerText(), /#100 of 100/);
+});
+
+function guestList(count: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    name: "LongNicknameNumber".padEnd(21, "W") + String(i + 1).padStart(3, "0"),
+    score: 100000 - i,
+  }));
+}
+
+test("TV lobby cannot start empty, and scales from one player to 100", async (t) => {
+  const page = await setup(t);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const count of [0, 1, 8, 10, 11, 20, 21, 22, 23, 24, 99, 100]) {
+    await page.evaluate(
+      (ranks) => (window as any).tv("lobby", { ranks }),
+      guestList(count),
+    );
+    assert.equal(
+      await page.getByRole("button", { name: "Start quiz" }).isDisabled(),
+      count === 0,
+    );
+    assert.equal(await page.locator(".live-roster span").count(), count);
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.body.scrollHeight <= innerHeight &&
+          document.body.scrollWidth <= innerWidth,
+      ),
+      "lobby " + count,
+    );
+  }
+});
+test("TV long names and large scores fit with every page size", async (t) => {
+  const page = await setup(t);
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    for (const count of [1, 8, 10, 11, 20, 21, 22, 23, 24, 99, 100]) {
+      for (const phase of ["results", "finished"]) {
+        await page.evaluate(
+          ({ phase, ranks, picture }) =>
+            (window as any).tv(phase, {
+              ranks,
+              question: picture,
+              results: [],
+            }),
+          { phase, ranks: guestList(count), picture },
+        );
+        await page.evaluate(() =>
+          Promise.all(Array.from(document.images, (img) => img.decode())),
+        );
+        const problem = await page.evaluate(() => {
+          const list = document.querySelector(".live-board ol");
+          if (document.body.scrollHeight > innerHeight + 1)
+            return "TV overflow";
+          if (list && list.scrollHeight > list.clientHeight + 1)
+            return "rank list overflow";
+          for (const row of document.querySelectorAll(".live-board li")) {
+            if (
+              !(row as HTMLElement).innerText.startsWith(
+                row.querySelector("span")!.textContent!,
+              )
+            )
+              return "missing name";
+            const score = row.querySelector("strong")!.getBoundingClientRect();
+            const name = row.querySelector("span")!.getBoundingClientRect();
+            if (score.top >= name.bottom || name.right > score.left + 1)
+              return "name and score overlap or wrap";
+          }
+        });
+        assert.equal(
+          problem,
+          undefined,
+          [width, count, phase, problem].join(" "),
+        );
+      }
+    }
+  }
+});
+test("TV short last pages use full-width rows and preserve their first rank", async (t) => {
+  const page = await setup(t);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const count of [21, 22, 23, 24, 30]) {
+    for (const phase of ["results", "finished"]) {
+      await page.evaluate(
+        ({ phase, ranks }) => (window as any).tv(phase, { ranks, results: [] }),
+        { phase, ranks: guestList(count) },
+      );
+      await page.getByRole("button", { name: "Next standings" }).click();
+      assert.equal(await page.locator(".live-board li").count(), count - 20);
+      assert.equal(
+        await page
+          .locator(".live-board li")
+          .first()
+          .evaluate((row) => (row as HTMLLIElement).value),
+        21,
+      );
+      assert.ok(
+        await page
+          .locator(".live-board li")
+          .first()
+          .evaluate(
+            (row) => row.clientWidth > row.parentElement!.clientWidth * 0.75,
+          ),
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.body.scrollHeight <= innerHeight + 1,
+        ),
+      );
+    }
+  }
+});
+test("small phone finds its own page after dropout, with long answers and names", async (t) => {
+  const page = await setup(t);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const ranks = guestList(100);
+  const question = {
+    ...picture,
+    options: picture.options.map((o) => ({ ...o, text: o.text.repeat(24) })),
+  };
+  const state = { ranks, me: ranks[99], question, results: [] };
+  await page.evaluate(
+    (state) => (window as any).tv("question", state, false),
+    state,
+  );
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  await page.evaluate("window.fire('disconnect')");
+  assert.ok(await page.locator(".vote-tile").first().isDisabled());
+  await page.evaluate("window.fire('connect')");
+  for (const phase of ["results", "finished"]) {
+    await page.evaluate(
+      ({ phase, state }) => (window as any).tv(phase, state, false),
+      { phase, state },
+    );
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+    assert.match(await page.locator("header").innerText(), /#100 of 100/);
+    assert.ok((await page.locator(".live-board li").count()) <= 20);
+    assert.equal(await page.locator(".live-board li.mine").count(), 1);
+    await page.getByRole("button", { name: "Previous standings" }).click();
+    assert.equal(await page.locator(".live-board li.mine").count(), 0);
+    await page.getByRole("button", { name: "Next standings" }).click();
+    assert.equal(await page.locator(".live-board li.mine").count(), 1);
+  }
+});
+
+test("TV long answer alternatives keep all results and the host controls onscreen", async (t) => {
+  const page = await setup(t);
+  const question = {
+    ...picture,
+    options: picture.options.map((o) => ({
+      ...o,
+      text: (o.text + " is a great city to visit. ").repeat(5).slice(0, 120),
+    })),
+  };
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    for (const phase of ["question", "results"]) {
+      await page.evaluate(
+        ({ phase, question, ranks }) =>
+          (window as any).tv(phase, { question, ranks, results: [] }),
+        { phase, question, ranks: guestList(100) },
+      );
+      await page.evaluate(() =>
+        Promise.all(Array.from(document.images, (img) => img.decode())),
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.body.scrollHeight <= innerHeight + 1,
+        ),
+        phase + " at " + width,
+      );
+      assert.equal(
+        await page
+          .locator(phase === "question" ? ".vote-tile" : ".live-bar")
+          .count(),
+        4,
+      );
+    }
+  }
+});
+test("dense TV podium digits fit their steps and long names retain distinctive endings", async (t) => {
+  const page = await setup(t);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const ranks = guestList(100);
+  await page.evaluate(
+    (ranks) => (window as any).tv("finished", { ranks }),
+    ranks,
+  );
+  assert.ok(
+    await page
+      .locator(".live-podium b")
+      .evaluateAll((steps) =>
+        steps.every((step) => step.scrollHeight <= step.clientHeight + 1),
+      ),
+    "podium digit within step",
+  );
+  await page.evaluate(
+    (ranks) => (window as any).tv("results", { ranks, results: [] }),
+    ranks,
+  );
+  const names = page.locator(".live-board li span[title]");
+  assert.equal(await names.count(), 20);
+  assert.ok(
+    await names.evaluateAll((items) =>
+      items.every((item) => {
+        const range = new Range();
+        const text = item.lastChild!;
+        range.setStart(text, text.textContent!.length - 3);
+        range.setEndAfter(text);
+        return (
+          range.getBoundingClientRect().right <=
+          item.getBoundingClientRect().right + 1
+        );
+      }),
+    ),
+    "distinguishing suffix remains visible",
+  );
+});
+
+test("TV and phone announce rank changes without changing the score text or hiding long names", async (t) => {
+  const page = await setup(t);
+  const ranks = guestList(100).map((r, i) => ({
+    ...r,
+    movement: [99, -1, 0, undefined][i % 4],
+  }));
+  for (const width of [320, 1280, 1920]) {
+    const host = width > 320;
+    await page.setViewportSize({
+      width,
+      height: host ? (width * 9) / 16 : 568,
+    });
+    const patch = {
+      ranks,
+      me: host ? undefined : ranks[0],
+      question: picture,
+      results: [],
+    };
+    await page.evaluate(
+      ({ patch, host }) => (window as any).tv("results", patch, host),
+      { patch, host },
+    );
+    const rows = page.locator(".live-board li");
+    assert.equal(await rows.count(), host ? 20 : 10);
+    for (const [index, name] of [
+      "Up 99 places",
+      "Down 1 place",
+      "No change",
+    ].entries()) {
+      const badge = rows.nth(index).getByRole("img", { name, exact: true });
+      assert.equal(await badge.count(), 1, name);
+      const style = await badge.evaluate((el) => ({
+        text: getComputedStyle(el, "::after").content,
+        animation: getComputedStyle(el).animationName,
+      }));
+      assert.equal(style.animation === "none", index === 2);
+      if (index !== 2)
+        assert.equal(style.text, '"' + Math.abs(ranks[index].movement!) + '"');
+    }
+    assert.equal(await rows.nth(3).locator(".rank-change").count(), 0);
+    for (const [i, text] of (await rows.allInnerTexts()).entries())
+      assert.equal(
+        text.replaceAll(/\s/g, ""),
+        ranks[i].name + ranks[i].score.toLocaleString("en-US"),
+      );
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    if (host)
+      assert.ok(
+        await page.evaluate(
+          () => document.body.scrollHeight <= innerHeight + 1,
+        ),
+      );
+    await page.evaluate(
+      ({ patch, host }) => (window as any).tv("finished", patch, host),
+      { patch, host },
+    );
+    assert.equal(await page.locator(".live-podium .rank-change").count(), 3);
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    if (host)
+      assert.ok(
+        await page.evaluate(
+          () => document.body.scrollHeight <= innerHeight + 1,
+        ),
+      );
+  }
+});
+
+test("podium counts down to first place, celebrates tied winners together and respects reduced motion", async (t) => {
+  const page = await setup(t);
+  const ranks = guestList(8);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(
+    (ranks) => (window as any).tv("finished", { ranks }),
+    ranks,
+  );
+  const steps = page.locator(".live-podium > div");
+  const delays = await steps.evaluateAll((els) =>
+    els.map((el) => parseFloat(getComputedStyle(el).animationDelay)),
+  );
+  assert.ok(delays[0] > delays[1] && delays[1] > delays[2]);
+  assert.ok(await page.locator(".board-confetti").isVisible());
+  const tied = ranks.map((r, i) => ({
+    ...r,
+    score: i < 4 ? 100000 : r.score,
+    movement: i,
+  }));
+  await page.evaluate(
+    (ranks) => (window as any).tv("finished", { ranks }),
+    tied,
+  );
+  const styles = await steps.evaluateAll((els) =>
+    els.map((el) => [
+      getComputedStyle(el).animationDelay,
+      getComputedStyle(el.querySelector("b")!).height,
+    ]),
+  );
+  assert.deepEqual(styles, [styles[0], styles[0], styles[0]]);
+  assert.equal(
+    await page
+      .locator('.live-podium [data-place="1"] svg.lucide-trophy')
+      .count(),
+    3,
+  );
+  assert.equal(
+    await page.locator('.live-board li[value="1"] .lucide-trophy').count(),
+    1,
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.ok(await page.locator(".board-confetti").isHidden());
+  assert.ok(
+    await page
+      .locator(".live-board")
+      .evaluate((el) => el.getAnimations({ subtree: true }).length === 0),
+  );
+});
+
+const revealRanks = [
+  { name: "Ari", score: 2200, streak: 3, movement: 2 },
+  { name: "Bo", score: 2100, streak: 0, movement: -1 },
+  { name: "Cleo", score: 1100, streak: 1, movement: 0 },
+  { name: "Dee", score: 0, streak: 0 },
+];
+const revealRound = {
+  question: { ...picture, type: "single", seconds: 20, correct: [1] },
+  ranks: revealRanks,
+  participants: 4,
+  count: 3,
+  results: [
+    { name: "Ari", points: 970, answer: [1], elapsedMs: 1200 },
+    { name: "Bo", points: 0, answer: [0], elapsedMs: 800 },
+    { name: "Cleo", points: 510, answer: [1], elapsedMs: 19600 },
+  ],
+};
+test("the lock is suspense only and the spotlight celebrates real speed, streaks and movement", async (t) => {
+  const p = await setup(t);
+  for (const host of [true, false]) {
+    await p.evaluate(
+      ({ demo, host }) => (window as any).tv("locked", demo, host),
+      { demo: { ...revealRound, me: host ? undefined : revealRanks[0] }, host },
+    );
+    const locked = await p.locator("main").innerText();
+    assert.match(locked, /Answers locked/i);
+    assert.doesNotMatch(
+      locked,
+      /Paris|Rome|Correct|Leaderboard|Next question|Show podium/i,
+    );
+    await p.evaluate(
+      ({ demo, host }) => (window as any).tv("spotlight", demo, host),
+      { demo: { ...revealRound, me: host ? undefined : revealRanks[0] }, host },
+    );
+    const stage = await p.locator(".reveal-stage").innerText();
+    assert.match(stage, /1.20 s/);
+    assert.match(stage, /Fastest/i);
+    assert.match(stage, /2 places/);
+    if (host) assert.match(stage, /Paris/);
+    else {
+      assert.match(stage, /3 in a row/);
+      assert.match(stage, /Correct!/);
+      await p.getByText(/\+970/).first().waitFor();
+    }
+    assert.equal(await p.locator(".live-board, footer button").count(), 0);
+  }
+});
+test("phones show wrong, late correct, no response and unscored verdicts without false kudos", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 320, height: 640 });
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  const phase = async (data: object) => {
+    await p.evaluate(
+      (data) => (window as any).tv("spotlight", data, false),
+      data,
+    );
+    const stage = p.locator(".reveal-stage");
+    assert.equal(await stage.count(), 1);
+    assert.ok(await p.evaluate(() => document.body.scrollWidth <= 320));
+    assert.equal(
+      await stage.evaluate((el) => el.getAnimations({ subtree: true }).length),
+      0,
+    );
+    return stage.innerText();
+  };
+  const wrong = await phase({ ...revealRound, me: revealRanks[1] });
+  assert.match(wrong, /Not quite/);
+  assert.match(wrong, /Down 1 place/i);
+  assert.match(wrong, /Paris/);
+  assert.doesNotMatch(wrong, /Fastest/i);
+  const late = await phase({ ...revealRound, me: revealRanks[2] });
+  assert.match(late, /Just in time/);
+  assert.match(late, /19.60 s/);
+  const missed = await phase({ ...revealRound, me: revealRanks[3] });
+  assert.match(missed, /No answer/);
+  assert.doesNotMatch(missed, /Fastest|in a row/);
+  for (const type of ["poll", "anonymous", "cloud", "rating"]) {
+    const open = await phase({
+      ...revealRound,
+      me: revealRanks[0],
+      question: { ...revealRound.question, type, correct: [] },
+      results: [{ answer: type === "cloud" ? "Good" : [1], points: 0 }],
+    });
+    assert.doesNotMatch(
+      open,
+      /Correct|Wrong|Fastest|points|streak|in a row|places|Ari/,
+    );
+  }
+});
+test("phone verdict hides both the pick and the key, surveys stay neutral", async (t) => {
+  const p = await setup(t);
+  for (const type of [
+    "single",
+    "multi",
+    "anonymous",
+    "poll",
+    "cloud",
+    "rating",
+  ]) {
+    const patch = {
+      ...revealRound,
+      me: revealRanks[0],
+      question: { ...revealRound.question, type, correct: [] },
+      myCorrect: type === "single",
+      voted: true,
+    };
+    await p.evaluate(
+      (data) => (window as any).tv("question", data, false),
+      patch,
+    );
+    const status = await p.locator("[role=status]").innerText();
+    assert.match(status, /Answer received/);
+    assert.doesNotMatch(
+      await p.locator("main").innerText(),
+      /Rome|Paris|Your pick/i,
+    );
+    const survey = !["single", "multi"].includes(type);
+    assert.equal(await p.locator(".live-prompt img").count(), survey ? 1 : 0);
+    if (survey) assert.doesNotMatch(status, /correct|not quite/i);
+    else assert.match(status, type === "single" ? /Correct!/ : /Not quite!/);
+  }
+});
+
+test("room ratings are labelled as averages and highlights stay within a small phone", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 320, height: 568 });
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.evaluate((data) => (window as any).tv("spotlight", data, false), {
+    ...revealRound,
+    me: revealRanks[0],
+    question: {
+      type: "rating",
+      prompt: "How was it?",
+      options: [],
+      correct: [],
+    },
+    results: [
+      { answer: [1], points: 0 },
+      { answer: [5], points: 0 },
+    ],
+  });
+  assert.match(await p.locator(".stage-copy").innerText(), /Room average/);
+  assert.match(await p.locator(".stage-copy h1").innerText(), /3.0 out of 5/);
+  for (const patch of [
+    { ...revealRound, me: revealRanks[0] },
+    {
+      ...revealRound,
+      me: revealRanks[1],
+      question: {
+        ...revealRound.question,
+        type: "text",
+        correct: "a".repeat(180),
+        options: [],
+      },
+    },
+    {
+      ...revealRound,
+      me: { ...revealRanks[1], name: "M".repeat(24) },
+      results: [],
+    },
+  ]) {
+    await p.evaluate(
+      (data) => (window as any).tv("spotlight", data, false),
+      patch,
+    );
+    const m = await p.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.scrollHeight,
+    ]);
+    assert.ok(
+      m[0] <= 320 && m[1] <= 569,
+      "Phone reveal should fit, got " + m.join("x"),
+    );
+  }
+});
+
+test("optional host music changes with the reveal, respects mute and stops after the results", async (t) => {
+  const page = await setup(t);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // Keep wall time between Playwright commands from adding a final drum note
+  // after the capture is read and before the spotlight begins.
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  await page.evaluate(() => {
+    const state = window as any;
+    state.notes = [];
+    // Observe the actual Web Audio graph created by Chrome, including the
+    // oscillator frequency at start. No microphone or output capture is used.
+    const original = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when?: number) {
+      state.notes.push(this.frequency.value);
+      return original.call(this, when);
+    };
+    state.tv("lobby", { music: true });
+  });
+  const stage = (phase: string) =>
+    page.evaluate(
+      ({ phase, question }) =>
+        (window as any).tv(phase, { music: true, question, results: [] }),
+      { phase, question: picture },
+    );
+  const notes = async () => page.evaluate<number[]>("window.notes.splice(0)");
+  assert.deepEqual(await notes(), []);
+  await page.getByRole("button", { name: "Start quiz" }).click();
+  await stage("question");
+  assert.equal((await notes())[0], 262);
+  await page.getByRole("button", { name: "Mute music" }).click();
+  await notes();
+  await page.clock.runFor(1200);
+  assert.deepEqual(await notes(), []);
+  await page.getByRole("button", { name: "Enable music" }).click();
+  await stage("locked");
+  await notes();
+  await page.clock.runFor(650);
+  const drum = await notes();
+  assert.ok(drum.length >= 4 && drum[0] < drum.at(-1)!);
+  await stage("spotlight");
+  assert.equal((await notes())[0], 392);
+  await stage("results");
+  await page.clock.runFor(1200);
+  assert.deepEqual(await notes(), []);
+  await stage("finished");
+  await page.clock.runFor(1500);
+  assert.deepEqual((await notes()).slice(-3), [784, 988, 1175]);
+});
+
+test("similar TV names stay distinct beside rank movements without changing full names", async (t) => {
+  const p = await setup(t);
+  const ranks = Array.from({ length: 20 }, (_, i) => ({
+    name:
+      [
+        "Team VikingA",
+        "Team VikingB",
+        "Player 1",
+        "Team ABC",
+        "Name AB",
+        "Team 1",
+      ][i] ?? "Member " + i,
+    score: 50000 - i,
+    movement: i ? 2 : -1,
+  }));
+  await p.setViewportSize({ width: 1920, height: 1080 });
+  await p.evaluate(
+    (ranks) =>
+      (window as any).tv("results", {
+        question: {
+          type: "text",
+          prompt: "Spelling",
+          seconds: 20,
+          correct: "OK",
+          options: [],
+        },
+        ranks,
+        results: [],
+      }),
+    ranks,
+  );
+  const labels = p.locator(".live-board li span[title]");
+  assert.deepEqual(
+    await labels.allInnerTexts(),
+    ranks.map((r) => r.name),
+  );
+  assert.ok(
+    await labels
+      .nth(2)
+      .evaluate((label) =>
+        [label, ...label.children].every(
+          (el) => el.scrollWidth <= el.clientWidth + 1,
+        ),
+      ),
+    "a short name that fits stays fully visible",
+  );
+  const sizes = await p
+    .locator(".live-board li span[title^='Team Viking']")
+    .evaluateAll((labels) =>
+      labels.map((label) => {
+        const range = new Range();
+        const text = label.lastChild!;
+        range.setStart(text, text.textContent!.length - 1);
+        range.setEndAfter(text);
+        return {
+          width: label.clientWidth,
+          text: label.scrollWidth,
+          ending:
+            range.getBoundingClientRect().right -
+            label.getBoundingClientRect().left,
+        };
+      }),
+    );
+  assert.equal(sizes.length, 2);
+  assert.ok(
+    sizes.every(({ width, ending }) => ending <= width + 1),
+    JSON.stringify(sizes),
+  );
+});
+
+const q = {
+  type: "text",
+  correct: "W".repeat(180),
+  options: [],
+  prompt: "Spelling",
+  seconds: 20,
+};
+const ranks = Array.from({ length: 20 }, (_, i) => ({
+  name: i < 2 ? "Team Viking" + (i ? "B" : "A") : "Member " + i,
+  score: 50000 - i,
+  movement: i ? 2 : -1,
+}));
+test("long typed answers fit both the phone and TV spotlight", async (t) => {
+  const p = await setup(t);
+  const heights = [];
+  for (const [width, height] of [
+    [360, 720],
+    [1920, 1080],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    await p.evaluate(
+      ({ q, ranks, phone }) =>
+        (window as any).tv(
+          "spotlight",
+          {
+            question: q,
+            ranks,
+            me: phone ? ranks[0] : undefined,
+            results: [
+              {
+                answer: "Other",
+                points: 0,
+                name: ranks[0].name,
+                elapsedMs: 1000,
+              },
+            ],
+          },
+          !phone,
+        ),
+      { q, ranks, phone: width === 360 },
+    );
+    heights.push(await p.evaluate(() => document.body.scrollHeight));
+  }
+  assert.deepEqual(heights, [720, 1080]);
+});
+test("long ordered choices remain identifiable when reordered", async (t) => {
+  const p = await setup(t);
+  const order = {
+    ...q,
+    type: "order",
+    options: [
+      { text: "East side of a very large and distinctive mountain" },
+      { text: "West side of a very large and distinctive mountain" },
+    ],
+    correct: [1, 0],
+  };
+  await p.evaluate(
+    ({ order, ranks }) =>
+      (window as any).tv(
+        "results",
+        {
+          question: order,
+          ranks,
+          me: ranks[0],
+          results: [
+            { name: ranks[0].name, answer: [0, 1], points: 0, elapsedMs: 2400 },
+          ],
+        },
+        false,
+      ),
+    { order, ranks },
+  );
+  const choice = await p.locator(".your-choice").innerText();
+  const legend = await p.locator(".live-results .live-bar").allInnerTexts();
+  assert.ok(
+    choice.includes("East") ||
+      legend.some((l) => l.includes("A") && l.includes("East")),
+    JSON.stringify({ choice, legend }),
+  );
+});
+
+test("the full speed award is screen-reader text and ties and empty open votes have their own reveals", async (t) => {
+  const p = await setup(t);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  const same = {
+    ...revealRound,
+    me: revealRanks[0],
+    results: revealRound.results.map((v) => ({ ...v, elapsedMs: 1200 })),
+  };
+  await p.evaluate(
+    (data) => (window as any).tv("spotlight", data, false),
+    same,
+  );
+  assert.match(await p.locator(".show-kicker").innerText(), /Joint fastest/);
+  assert.equal(
+    await p.locator(".stage-points .visually-hidden").textContent(),
+    "+970 points",
+  );
+  const poll = {
+    ...same,
+    question: { ...picture, type: "poll", correct: [] },
+    results: [
+      { answer: [0], points: 0 },
+      { answer: [1], points: 0 },
+    ],
+  };
+  await p.evaluate(
+    (data) => (window as any).tv("spotlight", data, false),
+    poll,
+  );
+  assert.match(await p.locator(".stage-copy").innerText(), /It’s a tie/);
+  await p.evaluate((data) => (window as any).tv("spotlight", data, false), {
+    ...poll,
+    results: [],
+  });
+  assert.match(await p.locator(".stage-copy").innerText(), /No votes/);
+});
+
+test("standings travel between columns and pages, honour tied rows and reduced motion", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const ranks = guestList(21);
+  ranks[1].score = ranks[0].score;
+  const previousOrder = ranks.map((r) => r.name);
+  [previousOrder[0], previousOrder[10]] = [previousOrder[10], previousOrder[0]];
+  [previousOrder[5], previousOrder[20]] = [previousOrder[20], previousOrder[5]];
+  const present = () =>
+    p.evaluate((data) => (window as any).tv("results", data), {
+      ranks,
+      previousOrder,
+      results: [],
+    });
+  await present();
+  const rows = p.locator(".live-board li");
+  const motion = async (index: number) =>
+    rows.nth(index).evaluate((el) => {
+      const a = el.getAnimations()[0];
+      if (!a) return null;
+      const start = (a.effect as KeyframeEffect).getKeyframes()[0];
+      const m = new DOMMatrix(String(start.transform));
+      return { x: m.m41, y: m.m42 };
+    });
+  assert.ok((await motion(0))!.x > 0);
+  assert.ok((await motion(10))!.x < 0);
+  assert.equal(await motion(1), null);
+  assert.ok((await motion(5))!.y > 0);
+  await p.getByLabel("Next standings").click();
+  assert.ok((await motion(0))!.y < 0);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.getByLabel("Previous standings").click();
+  assert.equal(await motion(0), null);
+  assert.equal(await rows.first().getAttribute("value"), "1");
+  assert.equal(await rows.nth(1).getAttribute("value"), "1");
+});
+
+test("wrapped phone names start in separate slots before swapping", async (t) => {
+  const p = await setup(t);
+  for (const width of [320, 360]) {
+    await p.setViewportSize({ width, height: 568 });
+    const ranks = [
+      { name: "Mia", score: 1020, movement: 1 },
+      { name: "W".repeat(24), score: 950, movement: -1 },
+    ];
+    await p.evaluate((data) => (window as any).tv("results", data, false), {
+      ranks,
+      me: ranks[0],
+      previousOrder: ranks.map((r) => r.name).reverse(),
+      results: [],
+    });
+    const bounds = await p.locator(".live-board li").evaluateAll((rows) =>
+      rows.map((row) => {
+        const motion = row.getAnimations()[0];
+        motion.pause();
+        motion.currentTime = 0;
+        const { top, bottom } = row.getBoundingClientRect();
+        return { top, bottom };
+      }),
+    );
+    assert.ok(bounds[0].top >= bounds[1].bottom - 0.1, JSON.stringify(bounds));
+  }
+});
+
+test("row highlights follow shared rank even when physical movement differs", async (t) => {
+  const p = await setup(t);
+  const ranks = [
+    { name: "B", score: 300, movement: 0 },
+    { name: "C", score: 200, movement: -1 },
+    { name: "A", score: 100, movement: -2 },
+  ];
+  await p.evaluate((data) => (window as any).tv("results", data), {
+    ranks,
+    previousOrder: ["A", "B", "C"],
+    results: [],
+  });
+  const colors = await p.locator(".live-board li").evaluateAll((rows) =>
+    rows.map((row) => {
+      const motion = row.getAnimations()[0];
+      const effect = motion.effect as KeyframeEffect;
+      effect.updateTiming({ easing: "linear", delay: 0, duration: 1000 });
+      motion.pause();
+      motion.currentTime = 570;
+      return getComputedStyle(row).backgroundColor;
+    }),
+  );
+  assert.equal(colors[0], "rgba(0, 0, 0, 0)");
+  assert.equal(colors[1], colors[2]);
+  assert.notEqual(colors[1], colors[0]);
+});
+
+test("lettered answer rows fit a bright themed TV and a narrow phone without colour cues", async (t) => {
+  const p = await setup(t);
+  for (const width of [320, 1280]) {
+    const host = width > 500;
+    await p.setViewportSize({ width, height: host ? 720 : 640 });
+    await p.evaluate(
+      (host) => (window as any).tv("question", { theme: "#ffffff" }, host),
+      host,
+    );
+    const items = await p.locator(".vote-tile").evaluateAll((rows) =>
+      rows.map((r) => ({
+        top: r.getBoundingClientRect().top,
+        height: r.getBoundingClientRect().height,
+        label: r.querySelector("b")?.textContent,
+        color: getComputedStyle(r).backgroundColor,
+      })),
+    );
+    assert.deepEqual(
+      items.map((i) => i.label),
+      ["A", "B", "C", "D"],
+    );
+    assert.equal(new Set(items.map((i) => i.color)).size, 1);
+    assert.ok(
+      items.every(
+        (r, i) =>
+          r.height >= 44 &&
+          (!i || r.top >= items[i - 1].top + items[i - 1].height),
+      ),
+    );
+    assert.ok(
+      await p.evaluate(
+        () =>
+          document.body.scrollHeight <= innerHeight + 1 &&
+          document.body.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await p.setViewportSize({ width: 320, height: 600 });
+  await p.evaluate(() => (window as any).show("multi"));
+  await p.keyboard.press("Tab");
+  await p.keyboard.press("Space");
+  const selected = p.locator(".vote-tile[aria-pressed=true]");
+  assert.equal(await selected.count(), 1);
+  assert.ok(
+    await selected.evaluate(
+      (el) =>
+        el.matches(":focus-visible") &&
+        getComputedStyle(el).outlineStyle !== "none",
+    ),
+  );
+});
+
+test("TV answers stay clear of sticky controls, including 800px presentations and long prompts", async (t) => {
+  const p = await setup(t);
+  const { starters } = await import("../src/starter.ts");
+  for (const width of [800, 1280, 1920]) {
+    await p.setViewportSize({ width, height: (width * 9) / 16 });
+    const hidden = await p.evaluate(
+      (questions) => {
+        return questions
+          .filter((question) => {
+            (window as any).tv("question", { question, music: true });
+            const last = document.querySelector(".vote-tile:last-child")!;
+            return (
+              last.getBoundingClientRect().bottom >
+                document.querySelector("footer")!.getBoundingClientRect().top +
+                  1 ||
+              document.querySelector("footer")!.getBoundingClientRect().bottom >
+                innerHeight + 1
+            );
+          })
+          .map((q) => q.prompt);
+      },
+      [
+        ...starters.flatMap((s) => s.questions),
+        ...[162, 200, 300].map((n) => ({
+          ...starters[0].questions[0],
+          prompt:
+            "Look closely at the following clues and decide which city fits best. "
+              .repeat(5)
+              .slice(0, n),
+        })),
+      ],
+    );
+    assert.deepEqual(
+      hidden,
+      [],
+      String(width) + "px: " + hidden.length + " prompts obscure answers",
+    );
+  }
+});
+test("landscape phone can reach the last answer without scrolling", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.evaluate(() =>
+    (window as any).tv(
+      "question",
+      { me: { name: "River", score: 500 } },
+      false,
+    ),
+  );
+  assert.ok(
+    await p
+      .locator(".vote-tile")
+      .last()
+      .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+  );
+});
+test("owl looks in one direction during suspense", async (t) => {
+  const p = await setup(t);
+  await p.evaluate((data) => (window as any).tv("locked", data), revealRound);
+  const dx = await p.locator(".owl-wrap").evaluate((el) => {
+    const motions = el.getAnimations({ subtree: true });
+    for (const a of motions) {
+      a.pause();
+      a.currentTime = 0;
+    }
+    const eyes = Array.from(el.querySelectorAll(".owl-eye"));
+    const x = eyes.map((e) => e.getBoundingClientRect().left);
+    for (const a of motions)
+      if ((a as CSSAnimation).animationName === "look-around")
+        a.currentTime = 350;
+    return eyes.map((e, i) => e.getBoundingClientRect().left - x[i]);
+  });
+  assert.ok(dx[0] * dx[1] > 0);
+});

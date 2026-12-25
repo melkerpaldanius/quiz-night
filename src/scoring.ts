@@ -1,0 +1,121 @@
+import type { Question, Answer, Result, Rank } from "./types.ts";
+
+export function isScored(q: Question) {
+  return !["poll", "anonymous", "cloud", "rating"].includes(q.type);
+}
+
+export function breakdown(
+  question: Question,
+  results: Result[],
+  participants: number,
+) {
+  const correct = isScored(question)
+    ? results.filter((r) => r.points > 0).length
+    : 0;
+  return {
+    correct,
+    wrong: isScored(question) ? results.length - correct : 0,
+    skipped: Math.max(0, participants - results.length),
+  };
+}
+
+export function validNumber(text: string) {
+  return (
+    text.length <= 180 &&
+    /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text.trim())
+  );
+}
+
+// Older quiz files allowed base-prefixed integers as answer keys. Player
+// input stays decimal, and BigInt avoids rounding a saved key to a float.
+export function normalizeNumberKey(text: string): string {
+  const key = text.trim();
+  if (key.length <= 180 && /^0(?:x[0-9a-f]+|b[01]+|o[0-7]+)$/i.test(key))
+    return BigInt(key).toString();
+  return text;
+}
+
+// Compare a signed coefficient and power of ten without rounding to binary floats.
+function decimal(text: string) {
+  const [value, exponent = "0"] = text.trim().split(/e/i);
+  const [whole, fraction = ""] = value.replace(/^[+-]/, "").split(".");
+  const digits = (whole + fraction).replace(/^0+/, "");
+  if (!digits) return "0";
+  const coefficient = digits.replace(/0+$/, "");
+  const power =
+    BigInt(exponent) +
+    BigInt(digits.length - coefficient.length - fraction.length);
+  return (value.startsWith("-") ? "-" : "") + coefficient + "e" + power;
+}
+
+export function valid(q: Question, a: unknown): a is Answer {
+  if (q.type === "text" || q.type === "number" || q.type === "cloud") {
+    if (
+      typeof a !== "string" ||
+      !a.trim() ||
+      a.length > (q.type === "cloud" ? 40 : 180)
+    )
+      return false;
+    return q.type !== "number" || validNumber(a);
+  }
+  if (!Array.isArray(a) || !a.length || !a.every(Number.isInteger))
+    return false;
+  if (q.type === "rating") return a.length === 1 && a[0] >= 1 && a[0] <= 5;
+  if (
+    new Set(a).size !== a.length ||
+    a.some((i) => i < 0 || i >= q.options.length)
+  )
+    return false;
+  if (q.type === "order") return a.length === q.options.length;
+  return q.type === "multi" || a.length === 1;
+}
+
+export function points(
+  q: Question,
+  a: Answer,
+  remainingFraction: number,
+): number {
+  if (!valid(q, a) || !isScored(q)) return 0;
+  const key =
+    q.type === "number" && typeof q.correct === "string"
+      ? normalizeNumberKey(q.correct)
+      : q.correct;
+  let correct = false;
+  if (typeof a === "string" && typeof key === "string") {
+    correct =
+      q.type === "number"
+        ? validNumber(key) && decimal(a) === decimal(key)
+        : a.trim().toLowerCase() === key.trim().toLowerCase();
+  } else if (
+    Array.isArray(a) &&
+    Array.isArray(key) &&
+    a.length === key.length
+  ) {
+    correct = a.every((choice, i) =>
+      q.type === "multi" ? key.includes(choice) : choice === key[i],
+    );
+  }
+  return correct
+    ? Math.round(500 + 500 * Math.max(0, Math.min(1, remainingFraction)))
+    : 0;
+}
+
+// Ranks are sorted by descending score. Equal scores share the same place.
+export function place(ranks: Rank[], score: number) {
+  return ranks.findIndex((r) => r.score === score) + 1;
+}
+
+export function fastestMs(results: Result[]) {
+  let best: number | undefined;
+  for (const result of results) {
+    if (!result.points) continue;
+    if (result.elapsedMs === undefined) return undefined;
+    best =
+      best === undefined ? result.elapsedMs : Math.min(best, result.elapsedMs);
+  }
+  return best;
+}
+
+export function formatTime(ms: number) {
+  return (ms / 1000).toFixed(ms % 10 === 0 ? 2 : 3) + " s";
+}

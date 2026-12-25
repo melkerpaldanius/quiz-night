@@ -1,0 +1,642 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import jsQR from "jsqr";
+import { PNG } from "pngjs";
+import { qr } from "../src/qr.ts";
+import { addresses, launch } from "../src/server.ts";
+import { starters } from "../src/starter.ts";
+import { validate } from "../src/quiz.ts";
+test("seven valid quizzes and 110 questions", () => {
+  assert.equal(starters.length, 7);
+  assert.equal(starters.flatMap((q) => validate(q).questions).length, 110);
+});
+test("prefer Wi-Fi, skip loopback and decode the exact session QR", async () => {
+  assert.deepEqual(
+    addresses({
+      utun1: [{ family: "IPv4", address: "10.0.0.2" }],
+      en0: [{ family: "IPv4", address: "192.168.1.4" }],
+      lo: [{ internal: true, family: "IPv4", address: "127.0.0.1" }],
+    }),
+    ["192.168.1.4", "10.0.0.2"],
+  );
+  const url = "http://192.168.1.4:3000/?pin=123456";
+  const png = PNG.sync.read(
+    Buffer.from((await qr(url)).split(",")[1], "base64"),
+  );
+  assert.equal(
+    jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data,
+    url,
+  );
+});
+test("host pairing, assignment isolation, conflict protection and restart", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/quiz-");
+  let app = await launch(dir, 0);
+  t.after(() => app.close());
+  const api = (path: string, body = {}, token = "") =>
+    fetch(app.url + "/api/" + path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        authorization: "Bearer " + token,
+      },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await api("library")).status, 403);
+  const { key } = await (await api("pair", {}, app.secret)).json();
+  const { token } = await (await api("redeem", { key })).json();
+  assert.ok(token);
+  assert.equal((await api("redeem", { key })).status, 403);
+  const quiz = { ...starters[0], title: "Changed" };
+  const { versions } = await (await api("library", {}, token)).json();
+  const payload = { quiz, version: versions[quiz.id] };
+  assert.equal((await api("save", payload, token)).status, 200);
+  assert.equal((await api("save", payload, token)).status, 409);
+  const { id } = await (await api("assign", { id: quiz.id }, token)).json();
+  const assigned = await (await api("task", { id })).json();
+  assert.deepEqual(assigned.questions[0].correct, []);
+  assert.equal(
+    (
+      await api("submit", {
+        id,
+        name: "Tester",
+        answers: quiz.questions.map((q) => q.correct),
+      })
+    ).status,
+    200,
+  );
+  await app.close();
+  app = await launch(dir, 0);
+  assert.equal((await api("library", {}, token)).status, 403);
+  const data = await (await api("library", {}, app.secret)).json();
+  assert.ok(data.quizzes.some((q: { title: string }) => q.title === "Changed"));
+  assert.equal(data.reports[0].ranks[0].score, 15000);
+});
+test("local generation uses an installed model and produces editable questions", async () => {
+  const { generate } = await import("../src/server.ts");
+  const calls: string[] = [];
+  const mock = async (url: string, init: RequestInit) => {
+    calls.push(url);
+    if (url.endsWith("tags"))
+      return Response.json({
+        models: [{ name: "remote:cloud" }, { name: "local" }],
+      });
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.model, "local");
+    assert.match(body.prompt, /Paris/);
+    return Response.json({
+      response: JSON.stringify({
+        questions: [
+          { prompt: "Where is Paris?", options: ["France", "Italy"] },
+        ],
+      }),
+    });
+  };
+  assert.equal(
+    await generate("Paris", mock),
+    "Where is Paris?\n* France\nItaly",
+  );
+  assert.deepEqual(calls, [
+    "http://127.0.0.1:11434/api/tags",
+    "http://127.0.0.1:11434/api/generate",
+  ]);
+});
+
+import { DatabaseSync } from "node:sqlite";
+import { once } from "node:events";
+import { readdirSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { request } from "node:http";
+import { io } from "socket.io-client";
+import type { State } from "../src/types.ts";
+
+const photo =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+const photoQuiz = {
+  ...starters[0],
+  id: "picture-demo",
+  questions: [{ ...starters[0].questions[0], image: photo }],
+};
+
+async function fixture(t: test.TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "hand-off-"));
+  const app = await launch(dir, 0);
+  t.after(() => app.close());
+  const post = (
+    action: string,
+    body: object = {},
+    token = app.secret,
+    headers: Record<string, string> = {},
+  ) =>
+    fetch(app.url + "/api/" + action, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        authorization: "Bearer " + token,
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    });
+  const data = async (action: string, body: object = {}) => {
+    const r = await post(action, body);
+    assert.equal(r.status, 200, action);
+    return r.json();
+  };
+  return { ...app, dir, post, data };
+}
+
+test("history and assignments share photo files, load only requested reports, and survive quiz deletion", async (t) => {
+  const { dir, data, post } = await fixture(t);
+  await data("save", { quiz: photoQuiz });
+  const { id } = await data("assign", { id: photoQuiz.id });
+  const { versions } = await data("library");
+  await data("delete", { id: photoQuiz.id, version: versions[photoQuiz.id] });
+  assert.equal((await data("task", { id })).questions[0].image, photo);
+  for (const name of ["First", "Second"])
+    await data("submit", {
+      id,
+      name,
+      answers: [photoQuiz.questions[0].correct],
+    });
+  const { reports } = await data("library");
+  assert.equal(reports.length, 2);
+  assert.equal(reports[0].ranks[0].name, "Second");
+  assert.equal(reports[0].rounds, undefined);
+  assert.equal(typeof reports[0].id, "string");
+  assert.equal(
+    (await data("report", { id: reports[1].id })).rounds[0].question.image,
+    photo,
+  );
+  assert.equal((await post("report", { id: reports[1].id }, "")).status, 403);
+  assert.equal((await post("report", { id: "missing" })).status, 404);
+  const db = new DatabaseSync(join(dir, "sessions.sqlite"), { readOnly: true });
+  try {
+    for (const row of db
+      .prepare("SELECT body FROM reports UNION ALL SELECT body FROM tasks")
+      .all())
+      assert.ok(!String(row.body).includes(photo));
+  } finally {
+    db.close();
+  }
+  assert.equal(readdirSync(join(dir, "images")).length, 1);
+  await data("stop", { id });
+  assert.equal((await post("task", { id })).status, 404);
+  assert.equal(
+    (await post("submit", { id, name: "Late", answers: [[0]] })).status,
+    404,
+  );
+});
+
+test("original database format still opens and can show old inline photos", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "legacy-"));
+  const db = new DatabaseSync(join(dir, "sessions.sqlite"));
+  db.exec(
+    "CREATE TABLE reports(body TEXT); CREATE TABLE tasks(id TEXT PRIMARY KEY, body TEXT)",
+  );
+  const old = {
+    title: "Previous game",
+    date: "2026-12-20T20:10:00Z",
+    ranks: [{ name: "Tester", score: 900 }],
+    rounds: [
+      {
+        question: photoQuiz.questions[0],
+        results: [{ name: "Tester", answer: [0], points: 900 }],
+      },
+    ],
+  };
+  db.prepare("INSERT INTO reports VALUES (?)").run(JSON.stringify(old));
+  db.prepare("INSERT INTO tasks VALUES (?,?)").run(
+    "old",
+    JSON.stringify(photoQuiz),
+  );
+  db.close();
+  const app = await launch(dir, 0);
+  t.after(() => app.close());
+  const data = async (action: string, body = {}) =>
+    (
+      await fetch(app.url + "/api/" + action, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: "Bearer " + app.secret,
+        },
+        body: JSON.stringify(body),
+      })
+    ).json();
+  const { reports } = await data("library");
+  assert.equal(reports[0].rounds, undefined);
+  assert.deepEqual(await data("report", { id: reports[0].id }), old);
+  assert.equal((await data("task", { id: "old" })).questions[0].image, photo);
+});
+
+test("missing image isolates a damaged quiz and keeps the remaining library usable", async (t) => {
+  const { dir, data, post } = await fixture(t);
+  await data("save", { quiz: photoQuiz });
+  const [file] = readdirSync(join(dir, "images"));
+  renameSync(join(dir, "images", file), join(dir, "backup"));
+  const { quizzes, warnings } = await data("library");
+  assert.equal(quizzes.length, 7);
+  assert.equal(warnings.length, 1);
+  assert.ok(!warnings[0].includes(dir));
+  assert.equal((await post("assign", { id: photoQuiz.id })).status, 422);
+  assert.equal((await post("save", { quiz: photoQuiz })).status, 422);
+});
+
+test("admin is local, cross-origin requests are refused and pairing expires", async (t) => {
+  const { url, secret, post, data } = await fixture(t);
+  assert.equal((await data("bootstrap")).token, secret);
+  const wrongHost = (action: string, token = "") =>
+    new Promise<{ status: number | undefined; data: string }>(
+      (resolve, reject) => {
+        const r = request(
+          url + "/api/" + action,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              host: "example.invalid",
+              authorization: "Bearer " + token,
+            },
+          },
+          (res) => {
+            let data = "";
+            res.on("data", (d) => (data += d));
+            res.on("end", () => resolve({ status: res.statusCode, data }));
+          },
+        );
+        r.on("error", reject);
+        r.end("{}");
+      },
+    );
+  assert.equal(JSON.parse((await wrongHost("bootstrap")).data).token, "");
+  assert.equal((await wrongHost("pair", secret)).status, 403);
+  assert.equal(
+    (await post("library", {}, secret, { origin: "http://example.invalid" }))
+      .status,
+    403,
+  );
+  assert.equal((await post("network", {}, "")).status, 403);
+  assert.equal((await data("network")).port, Number(new URL(url).port));
+  const socket = io(url, {
+    extraHeaders: { origin: "http://example.invalid" },
+    transports: ["websocket"],
+    reconnection: false,
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect_error", () => resolve());
+      socket.once("connect", () =>
+        reject(Error("Unexpected cross-origin access")),
+      );
+      AbortSignal.timeout(2000).onabort = () =>
+        reject(Error("Missing connection result"));
+    });
+  } finally {
+    socket.disconnect();
+  }
+  const pair = await data("pair");
+  const { token } = await data("redeem", pair);
+  assert.equal((await post("pair", {}, token)).status, 403);
+  const other = await data("pair");
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 121000);
+  assert.equal((await post("redeem", other)).status, 403);
+  t.mock.restoreAll();
+  await data("save", {
+    quiz: {
+      ...photoQuiz,
+      questions: [
+        { ...photoQuiz.questions[0], type: "anonymous", correct: [] },
+      ],
+    },
+  });
+  assert.equal((await post("assign", { id: photoQuiz.id })).status, 400);
+});
+
+test("live photo URLs work during play, expire on close, and never replace report pictures", async (t) => {
+  const { data, url, secret } = await fixture(t);
+  await data("save", { quiz: photoQuiz });
+  const host = io(url, { auth: { token: secret }, transports: ["websocket"] });
+  const player = io(url, { transports: ["websocket"] });
+  t.after(() => {
+    host.disconnect();
+    player.disconnect();
+  });
+  const { pin } = await host
+    .timeout(2000)
+    .emitWithAck("start", { id: photoQuiz.id });
+  assert.ok(pin);
+  const { token } = await player
+    .timeout(2000)
+    .emitWithAck("join", { pin, name: "Phone" });
+  assert.ok(token);
+  const waitFor = (phase: string) =>
+    new Promise<State>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error(phase + " timeout")), 6000);
+      function read(s: State) {
+        if (s.phase === phase) {
+          clearTimeout(timeout);
+          player.off("state", read);
+          resolve(s);
+        }
+      }
+      player.on("state", read);
+    });
+  async function advance(phase: string) {
+    const result = await host
+      .timeout(2000)
+      .emitWithAck("next", { pin, phase, index: 0 });
+    assert.equal(result.error, undefined);
+  }
+  const question = waitFor("question");
+  const preparing = waitFor("loading");
+  await advance("lobby");
+  const loading = await preparing;
+  assert.equal(loading.waiting, 2);
+  assert.equal(loading.pictures?.length, 1);
+  host.emit("picturesReady", { pin, index: 0 });
+  player.emit("picturesReady", { pin, index: 0 });
+  const path = (await question).question!.image!;
+  assert.match(path, /^\/photos\/[a-z0-9-]+$/);
+  const response = await fetch(url + path);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/png");
+  assert.equal(
+    Buffer.from(await response.arrayBuffer()).toString("base64"),
+    photo.split(",")[1],
+  );
+  const reveal = waitFor("results");
+  const suspense = waitFor("locked");
+  const highlight = waitFor("spotlight");
+  await advance("question");
+  const lock = await suspense;
+  assert.ok(
+    lock.deadline - lock.serverTime! >= 1400 &&
+      lock.deadline - lock.serverTime! <= 1450,
+  );
+  const show = await highlight;
+  assert.ok(
+    show.deadline - show.serverTime! >= 2350 &&
+      show.deadline - show.serverTime! <= 2400,
+  );
+  assert.ok(show.serverTime! >= lock.deadline - 5);
+  assert.equal((await reveal).question!.image, path);
+  await advance("results");
+  await host
+    .timeout(2000)
+    .emitWithAck("end", { pin, index: 0, phase: "finished" });
+  assert.equal((await fetch(url + path)).status, 404);
+  const { reports } = await data("library");
+  assert.equal(
+    (await data("report", { id: reports[0].id })).rounds[0].question.image,
+    photo,
+  );
+});
+
+test("AI rejects malformed, ambiguous or multiline choices", async () => {
+  const { generate } = await import("../src/server.ts");
+  for (const options of [
+    [],
+    ["one"],
+    ["yes", "* no"],
+    ["yes", "no\nnew choice"],
+    ["yes", "  "],
+    ["one", "one"],
+    ["a", "b", "c", "d", "e"],
+  ]) {
+    const request = async (url: string) =>
+      url.endsWith("tags")
+        ? Response.json({ models: [{ name: "local" }] })
+        : Response.json({
+            response: JSON.stringify({
+              questions: [{ prompt: "Question", options }],
+            }),
+          });
+    await assert.rejects(() => generate("test", request));
+  }
+});
+
+test("the player app is served precompressed with a working uncompressed fallback", async (t) => {
+  const app = await fixture(t);
+  const raw = await fetch(app.url + "/app.js", {
+    headers: { "accept-encoding": "identity" },
+  });
+  const packed = await fetch(app.url + "/app.js", {
+    headers: { "accept-encoding": "gzip" },
+  });
+  assert.equal(raw.status, 200);
+  assert.equal(raw.headers.get("content-encoding"), null);
+  assert.equal(packed.headers.get("content-encoding"), "gzip");
+  assert.match(packed.headers.get("vary") || "", /Accept-Encoding/i);
+  assert.ok(Number(packed.headers.get("content-length")) < 160 * 1024);
+  assert.equal(await packed.text(), await raw.text());
+  for (const path of ["/", "/app.css"]) {
+    const response = await fetch(app.url + path);
+    assert.equal(response.headers.get("content-encoding"), "gzip");
+    assert.ok((await response.text()).length > 200);
+  }
+});
+
+test(
+  "shutdown does not wait for an unfinished HTTP upload",
+  { timeout: 4000 },
+  async () => {
+    const app = await launch(mkdtempSync(join(tmpdir(), "shutdown-")), 0);
+    const pending = request(app.url + "/api/save", {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": 500 },
+    });
+    pending.on("error", () => {});
+    pending.write("{");
+    const [socket] = await once(pending, "socket");
+    await once(socket, "connect");
+    await fetch(app.url + "/api/check");
+    const closed = app.close();
+    const timer = setTimeout(() => pending.destroy(), 1200);
+    try {
+      await closed;
+      assert.ok(
+        !pending.destroyed,
+        "server shutdown should not need a client abort",
+      );
+    } finally {
+      clearTimeout(timer);
+      pending.destroy();
+    }
+  },
+);
+
+test("each invite needs only one asset after the HTML and reconnects can reuse the script", async (t) => {
+  const app = await fixture(t);
+  const html = await (await fetch(app.url + "/?pin=123456")).text();
+  assert.ok(html.includes("<style>") && html.includes(".live-board"));
+  assert.equal((html.match(/(?:href|src)="\/app\./g) ?? []).length, 1);
+  const script = await fetch(app.url + "/app.js");
+  const etag = script.headers.get("etag");
+  await script.arrayBuffer();
+  assert.ok(etag);
+  const reload = await fetch(app.url + "/app.js", {
+    headers: { "if-none-match": etag },
+  });
+  assert.equal(reload.status, 304);
+  assert.equal((await reload.arrayBuffer()).byteLength, 0);
+});
+
+test("Mac, Windows and Linux Wi-Fi and hotspot interfaces outrank virtual networks", () => {
+  const nets = Object.fromEntries(
+    [
+      "vEthernet (WSL)",
+      "en5",
+      "Wi-Fi",
+      "utun1",
+      "en0",
+      "wlan0",
+      "docker0",
+      "Ethernet",
+    ].map((name, i) => [
+      name,
+      [{ family: "IPv4", address: "10.0.0." + (i + 1) }],
+    ]),
+  );
+  assert.deepEqual(
+    addresses({
+      "vEthernet (WSL)": nets["vEthernet (WSL)"],
+      Ethernet: nets.Ethernet,
+      "Wi-Fi": nets["Wi-Fi"],
+    }),
+    ["10.0.0.3", "10.0.0.8", "10.0.0.1"],
+  );
+  assert.equal(
+    addresses({ utun1: nets.utun1, en5: nets.en5, en0: nets.en0 })[0],
+    "10.0.0.5",
+  );
+  assert.equal(
+    addresses({ docker0: nets.docker0, wlan0: nets.wlan0 })[0],
+    "10.0.0.6",
+  );
+  assert.deepEqual(
+    addresses({
+      lo0: [
+        { internal: true, family: "IPv4", address: "127.0.0.1" },
+        { family: "IPv6", address: "::1" },
+      ],
+      en0: [{ family: "IPv4", address: "169.254.1.2" }],
+    }),
+    [],
+  );
+});
+
+test("a stalled picture client cannot vote before ready or block a host from starting manually", async (t) => {
+  const { data, url, secret } = await fixture(t);
+  await data("save", { quiz: photoQuiz });
+  const host = io(url, { auth: { token: secret } }),
+    guest = io(url);
+  t.after(() => {
+    host.close();
+    guest.close();
+  });
+  const { pin } = await host
+    .timeout(2500)
+    .emitWithAck("start", { id: photoQuiz.id });
+  await guest.timeout(2500).emitWithAck("join", { pin, name: "Slow" });
+  const send = (phase: string) =>
+    host.timeout(2500).emitWithAck("next", { pin, phase, index: 0 });
+  let state: State | undefined;
+  guest.on("state", (s) => {
+    state = s;
+  });
+  await send("lobby");
+  const ack = await guest
+    .timeout(2500)
+    .emitWithAck("vote", { index: 0, answer: [1] });
+  assert.ok(ack.error);
+  assert.equal(state?.phase, "loading");
+  assert.equal(state?.question, undefined);
+  assert.equal(state?.deadline, 0);
+  const started = new Promise<State>((resolve, reject) => {
+    guest.once("state", resolve);
+    AbortSignal.timeout(2500).onabort = () => reject(Error("Missing start"));
+  });
+  await send("loading");
+  const opened = await started;
+  assert.equal(opened.phase, "question");
+  guest.emit("picturesReady", { pin, index: 0 });
+  assert.equal(
+    (await guest.timeout(2000).emitWithAck("vote", { index: 0, answer: [1] }))
+      .error,
+    undefined,
+  );
+  await send("question");
+  assert.ok((await send("loading")).error);
+});
+
+test(
+  "closing a direct WebSocket tab leaves the game and HTTP fallback usable",
+  { timeout: 8000 },
+  async (t) => {
+    const { url, secret } = await fixture(t);
+    const host = io(url, {
+      auth: { token: secret },
+      transports: ["websocket"],
+    });
+    const first = io(url, { transports: ["websocket"] });
+    const other = io(url, { transports: ["polling"] });
+    const restored = io(url, { autoConnect: false, transports: ["websocket"] });
+    t.after(() => {
+      for (const client of [host, first, other, restored]) client.disconnect();
+    });
+    const { pin } = await host
+      .timeout(2500)
+      .emitWithAck("start", { id: "pack-0" });
+    const { token } = await first
+      .timeout(2500)
+      .emitWithAck("join", { pin, name: "Ari" });
+    assert.ok(token);
+    assert.ok(
+      (await other.timeout(2500).emitWithAck("join", { pin, name: "Bo" }))
+        .token,
+    );
+    first.disconnect();
+    restored.connect();
+    assert.equal(
+      (await restored.timeout(2500).emitWithAck("join", { pin, token })).token,
+      token,
+    );
+    await host
+      .timeout(2500)
+      .emitWithAck("next", { pin, index: 0, phase: "lobby" });
+    for (const client of [other, restored]) {
+      const reply = await client
+        .timeout(2500)
+        .emitWithAck("vote", { index: 0, answer: [1] });
+      assert.equal(reply.error, undefined);
+    }
+    assert.equal(
+      (
+        await host
+          .timeout(2500)
+          .emitWithAck("end", { pin, index: 0, phase: "question" })
+      ).error,
+      undefined,
+    );
+  },
+);
+test("save confirmation includes its persisted version and single assignments have an attendance count", async (t) => {
+  const { data } = await fixture(t);
+  const { id, version } = await data("save", {
+    quiz: { ...photoQuiz, id: "" },
+  });
+  assert.equal(typeof version, "string");
+  assert.equal((await data("library")).versions[id], version);
+  const task = await data("assign", { id });
+  await data("submit", {
+    id: task.id,
+    name: "Guest",
+    answers: [photoQuiz.questions[0].correct],
+  });
+  const report = await data("report", {
+    id: (await data("library")).reports[0].id,
+  });
+  assert.equal(report.rounds[0].participants, 1);
+});

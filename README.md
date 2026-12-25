@@ -1,0 +1,96 @@
+# Quiz Night
+
+Host a quiz on your laptop or TV. Friends scan a QR code and play on their phones over the same Wi-Fi. No accounts or internet needed after setup.
+
+![Quiz Night library with seven quizzes and an owl over the city skyline. Around the world is ready to play.](docs/screens/library.png)
+
+## Run from source
+
+Install [Node.js 24 or newer](https://nodejs.org/), then run these commands in the project folder.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open the address printed in your terminal. Pick a quiz, select **Start game** and share the QR code. Once everyone joins, press **Start quiz**. Playing alone? Choose **Practice**.
+
+Got the packaged **Quiz Night.zip**? Follow [Start here](START%20HERE.txt) instead.
+
+![The owl reveals the correct choices on the shared screen while a player sees their own score on a phone.](docs/screens/reveal.png)
+
+## Screenshots
+
+Expand a section to see each screen. QR codes are examples and game PINs are hidden.
+
+<details>
+<summary><strong>Connect devices and rehearse</strong></summary>
+
+| Test Wi-Fi | Pair a co-host |
+| --- | --- |
+| ![Connect page with a Wi-Fi test, co-host invitation and assignment controls](docs/screens/connect.png) | ![Co-host pairing screen showing a demonstration QR code](docs/screens/pair.png) |
+
+![Offline phone rehearsal worksheet with the group size selector and expected scores](docs/screens/guide.png)
+
+</details>
+
+<details>
+<summary><strong>Create and edit quizzes</strong></summary>
+
+| New quiz | Question editor |
+| --- | --- |
+| ![New quiz with the first question ready for editing](docs/screens/create.png) | ![Quiz editor showing a list of questions, a timer, a correct answer and photo controls](docs/screens/editor.png) |
+
+| Import or paste | Local AI |
+| --- | --- |
+| ![Import panel with two pasted questions and starred correct choices](docs/screens/import.png) | ![Optional local AI panel with a topic ready for Ollama](docs/screens/generator.png) |
+
+</details>
+
+<details>
+<summary><strong>Join and play</strong></summary>
+
+| Join on a phone | Host lobby and waiting room |
+| --- | --- |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields"> | ![Host lobby with four players and a phone waiting for the host to start](docs/screens/lobby.png) |
+
+![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
+
+| Loading pictures | Picture question |
+| --- | --- |
+| ![Host waiting for one screen to finish downloading the pictures](docs/screens/loading.png) | ![The same picture question on the shared screen and a phone](docs/screens/pictures.png) |
+
+| Private feedback | Answers locked |
+| --- | --- |
+| ![Correct and incorrect phone receipts with the answers hidden](docs/screens/right.png) | ![The owl waits for the shared reveal on the host screen and phone](docs/screens/suspense.png) |
+
+</details>
+
+<details>
+<summary><strong>Scores and reports</strong></summary>
+
+![Answer counts and leaderboard on the shared screen alongside a player's score and rank change](docs/screens/results.png)
+
+![First, second and third place on the host and phone podiums](docs/screens/podium.png)
+
+![Reports page with an expanded round, player answers and response times](docs/screens/reports.png)
+
+</details>
+
+<details>
+<summary><strong>Practice, flashcards and assignments</strong></summary>
+
+| Practice | Final score |
+| --- | --- |
+| ![Practice mode awarding points after a correct answer](docs/screens/practice.png) | ![Practice completion screen showing the total score](docs/screens/complete.png) |
+
+![Flashcard with the answer revealed](docs/screens/flashcards.png)
+
+| Share a quiz | Answer and submit |
+| --- | --- |
+| ![Host sharing a self-paced assignment through the Connect page](docs/screens/assign.png) | ![Phone views of the first assignment question and the final submission receipt](docs/screens/assignment.png) |
+
+</details>
+
+[Hosting guide](docs/guide.md) · [Troubleshooting](docs/guide.md#troubleshooting) · [Development and testing](docs/guide.md#development-and-testing) · [MIT License](LICENSE)
