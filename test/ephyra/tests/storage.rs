@@ -368,7 +368,6 @@ fn an_accepted_picture_can_be_saved_twice(data: String) {
 /// The app says "Check available disk space and try again". Trying again has to
 /// save the whole picture, wherever the first attempt was cut off.
 #[ephyra::test(gen = (gens::int(0usize..=2), gens::int(0usize..=60)), tests = 200)]
-#[ignore = "known bug, see test/photo-storage.test.ts"]
 fn a_save_can_be_retried_after_a_full_disk(picture: usize, bytes: usize) {
     let item = Item {
         kind: Kind::Rating,
