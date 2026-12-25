@@ -756,3 +756,26 @@ test("ending a secret evening early reveals the standings too", async () => {
   assert.equal(game.control("podium").error, undefined);
   assert.ok(game.phones[0].screen.state!.ranks[0].score >= 500);
 });
+
+test("the quiz decides about music, and its title is on every screen and the report", async () => {
+  for (const music of [true, false]) {
+    const quiz = { title: "Friday trivia", music };
+    const game = party(room([item()], { quiz }), "Ari");
+    assert.equal(game.state().music, music);
+    await game.play([0]);
+    assert.equal(game.phones[0].screen.state!.title, "Friday trivia");
+    game.next();
+    assert.equal(game.reports[0].title, "Friday trivia");
+    assert.ok(Date.now() - Date.parse(game.reports[0].date) < 60_000);
+  }
+});
+
+test("a nickname has at most 24 characters", () => {
+  const { device } = room();
+  const { pin } = device(true).send("start", { id: "rules" });
+  const join = (name: string) => device().send("join", { pin, name });
+  assert.equal(join("a".repeat(24)).error, undefined);
+  assert.match(join("b".repeat(25)).error!, /1 to 24 characters/);
+  // Spaces around it do not count.
+  assert.equal(join(" " + "c".repeat(24) + " ").error, undefined);
+});
