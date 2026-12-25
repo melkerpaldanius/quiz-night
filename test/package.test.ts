@@ -185,13 +185,29 @@ test("the optional phone rehearsal imports all eleven types and includes picture
     new Set(kinds),
   );
   const photos = sample.questions.find((q) => q.type === "picture")!;
-  assert.ok(photos.image);
+  assert.equal(photos, sample.questions[10]);
+  assert.deepEqual(
+    photos.options.map((o) => o.text),
+    ["Fox", "Owl", "Bear", "Rabbit"],
+  );
+  assert.deepEqual(photos.correct, [1]);
+  assert.equal(photos.image, photos.options[1].image);
+  for (const option of photos.options) {
+    const file = join(
+      "scripts",
+      "woodland",
+      option.text.toLowerCase() + ".png",
+    );
+    const expected = "data:image/png;base64," + readFileSync(file, "base64");
+    assert.ok(option.image === expected, "Wrong portrait for " + option.text);
+  }
   assert.equal(new Set(photos.options.map((o) => o.image)).size, 4);
   const guide = readFileSync(
     join("release", "Quiz Night", "Phone test", "Run the check.html"),
     "utf8",
   );
   for (const q of sample.questions) assert.ok(guide.includes(q.prompt));
+  assert.match(guide, /Round 11[^<]*owl[^<]*B/i);
   assert.doesNotMatch(guide, /https?:\/\//i);
 });
 test("the guide includes groups of 20 and 100 with a selectable group size", () => {
