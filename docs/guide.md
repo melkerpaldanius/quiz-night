@@ -37,7 +37,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 
 1. Connect the host computer and phones to the same trusted Wi-Fi or hotspot. Mirror the host screen to a TV if you like.
 2. Open **Connect** and scan the test QR code on one phone. Check for **Connected to Quiz Night**.
-3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. They can also type the displayed network address and enter the six-digit PIN.
+3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. To play without a clock, select **No time limit**. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. They can also type the displayed network address and enter the six-digit PIN.
 4. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
@@ -46,7 +46,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 
 **To play along as the host**, scan the code in the lobby with your own phone and join like everyone else. Your phone gets no more than the others do. Then choose how long the results stay up under **Next question**, from 5 to 60 seconds, and select **Start quiz**. The game can move on by itself from there to the podium, where it stops.
 
-- A question ends a moment after everyone has answered. A phone that has lost its connection keeps its chance until the time is up. If it stays away for a whole question, the next ones do not wait for it until it is back.
+- A question ends a moment after everyone has answered. A phone that has lost its connection keeps its chance until the time is up, or for a minute in a game without a time limit. If it stays away for a whole question, the next ones do not wait for it until it is back.
 - The shared screen counts down to the next question. **Pause** stops the countdown and **Continue** starts it again. **Next question** works at any time.
 - A meme plays to its end first, even if that takes longer.
 - Pictures get 20 seconds to load. After that the question starts anyway, so a phone that is stuck does not stop the evening.
@@ -83,6 +83,16 @@ The reveal shows the right answer, how many people got it right, wrong or skippe
 ### Mixing a quiz
 
 **Mix the questions and answers** is beside **Start game** and is off until you select it. That game then uses a new order for the questions, and for the answers of single choice, multiple select, picture choice, polls and popular votes. Right answers, photos and memes move along. True or false keeps its order. Leave it off if an answer depends on its place, such as “All of the above” or a list of years. The saved quiz never changes, and practice and assignments keep its order.
+
+### Playing without a time limit
+
+Select **No time limit** beside **Start game** when a clock would shut someone out, such as those who read slowly or use a screen reader. It is off until you select it and applies to that game only. The timers in the quiz stay as they are.
+
+- No screen shows a clock. A question ends a moment after everyone has answered. **Reveal answers** ends it at any time, for example when someone has left the table.
+- Every correct answer earns 1,000 points, as with **Same points for everyone**. Response times and speed awards are left out. Golden questions, popular votes and **Closest wins** give what they always do.
+- Someone who joins while a question is open gets to answer it.
+- If everyone else has answered, a phone that has lost its connection gets a minute to come back. Then the question ends without it. A question that nobody has answered stays open until you end it.
+- The game can still move on by itself between the questions. Choose how long the results stay up under **Next question** in the lobby.
 
 ### Starter library
 

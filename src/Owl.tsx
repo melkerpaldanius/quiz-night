@@ -189,7 +189,6 @@ export function Nightscape() {
           [657, 48],
           [619, 129],
           [399, 122],
-          [228, 227],
         ].map(([x, y], i) => (
           <path
             key={x}
