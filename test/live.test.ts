@@ -1812,3 +1812,85 @@ test("a host chooses in the lobby how long the results stay up", async (t) => {
   await p.evaluate("window.tv('lobby',{},false)");
   assert.equal(await p.getByLabel("Next question").count(), 0);
 });
+
+async function simulateSpeech(page: Page) {
+  await page.evaluate(() => {
+    const w = window as any;
+    const speech = new EventTarget();
+    w.spoken = [];
+    w.stops = 0;
+    w.voices = [{ voiceURI: "remote", localService: false }];
+    Object.defineProperty(window, "speechSynthesis", {
+      value: Object.assign(speech, {
+        getVoices: () => w.voices,
+        speak: (line: SpeechSynthesisUtterance) => {
+          w.line = line;
+          w.spoken.push([line.text, line.voice?.voiceURI, line.lang]);
+        },
+        cancel: () => {
+          w.stops++;
+        },
+      }),
+    });
+    w.SpeechSynthesisUtterance = class {
+      text: string;
+      constructor(text: string) {
+        this.text = text;
+      }
+    };
+    w.notes = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function () {
+      start.call(this);
+      w.notes++;
+    };
+    w.tv("lobby", { music: true });
+  });
+}
+
+test("read aloud uses only installed host voices, pauses music, respects mute and stops on reveal", async (t) => {
+  const page = await setup(t);
+  await simulateSpeech(page);
+  const choice = page.getByLabel("Read aloud");
+  assert.equal(await choice.count(), 0);
+  await page.evaluate(`voices.push({voiceURI:"en",lang:"en-US",name:"Anna",localService:true});
+    speechSynthesis.dispatchEvent(new Event("voiceschanged"))`);
+  await choice.selectOption("en");
+  assert.equal(await choice.locator("option").count(), 2);
+  assert.ok(
+    await page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("button", { name: "Start quiz" }).click();
+  await page.evaluate("tv('question',{music:true})");
+  assert.deepEqual(await page.evaluate("spoken"), [
+    ["Which is the capital of France?", "en", "en-US"],
+  ]);
+  await page.evaluate(
+    "tv('question',{music:true,count:1}); for(let i=0;i<4;i++)line.onend()",
+  );
+  assert.deepEqual(
+    await page.evaluate("spoken.slice(1)"),
+    ["London", "Paris", "Rome", "Edinburgh"].map((text) => [
+      text,
+      "en",
+      "en-US",
+    ]),
+  );
+  assert.equal(await page.evaluate("notes"), 0);
+  await page.evaluate("line.onend()");
+  await page.waitForFunction("notes>0");
+  await page.evaluate(
+    "tv('results',{music:true});tv('question',{music:true,index:1})",
+  );
+  await page.getByRole("button", { name: "Mute music" }).click();
+  assert.equal(await page.evaluate("stops"), 1);
+  await page.evaluate("line.onend();tv('question',{music:true,index:2})");
+  assert.equal(await page.evaluate("spoken.length"), 6);
+  await page.getByRole("button", { name: "Enable music" }).click();
+  await page.evaluate("tv('results',{music:true,index:2})");
+  assert.equal(await page.evaluate("stops"), 2);
+  await page.evaluate("tv('question',{},false)");
+  assert.equal(await choice.count(), 0);
+  assert.equal(await page.evaluate("spoken.length"), 7);
+});
