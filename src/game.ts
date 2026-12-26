@@ -117,10 +117,12 @@ const membersOf = (g: Session) =>
 
 // The latest round counts for a team when it counts for its players.
 function teamScores(g: Session, names: string[]) {
+  const { index, quiz } = g;
   const rounds = g.phase === "locked" ? g.rounds.slice(0, -1) : g.rounds;
   const teams = teamStandings(names, membersOf(g), rounds);
-  // The arrows of the players are gone once the next question opens.
-  if (rounds.length > g.index) return teams;
+  // The arrows of the players are gone once the next question or card opens.
+  const number = index + 1 - cardsUpTo(quiz.questions, index);
+  if (rounds.length === number && !isCard(quiz.questions[index])) return teams;
   return teams.map(({ movement, ...team }) => team);
 }
 

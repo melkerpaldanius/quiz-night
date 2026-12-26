@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { blank } from "../src/quiz.ts";
 import { teamNames } from "../src/teams.ts";
 import type { Question, State, Team } from "../src/types.ts";
 import { item } from "./question.ts";
@@ -232,7 +233,9 @@ test("the smaller team wins with the better average, and players keep their own 
 });
 
 test("the arrows of the teams come and go with those of the players", async () => {
-  const questions = [item(), item(), item(4, "poll", []), item()];
+  const card = { ...blank("title"), prompt: "Round two" };
+  const poll = item(4, "poll", []);
+  const questions = [card, item(), item(), card, poll, item(), card];
   const game = teamParty(samePoints, questions, 2, { Ari: owls, Bo: foxes });
   // What a screen says about places that were won or lost.
   const arrows = ({ screen }: Screen) => {
@@ -244,10 +247,16 @@ test("the arrows of the teams come and go with those of the players", async () =
     for (const screen of [game.host, ...game.phones])
       assert.deepEqual(arrows(screen), [shown, shown], game.state().phase);
   };
+  game.next();
+  assert.equal(game.state().phase, "card");
+  everywhere(false);
   await game.play(right, wrong);
   everywhere(false);
   await game.play(wrong, right);
   everywhere(true);
+  game.next();
+  assert.equal(game.state().phase, "card");
+  everywhere(false);
   game.next();
   await until(() => game.state().phase === "question");
   everywhere(false);
@@ -259,7 +268,8 @@ test("the arrows of the teams come and go with those of the players", async () =
   everywhere(false);
   await game.play(right, wrong);
   everywhere(true);
-  game.next();
+  assert.equal(game.control("podium").error, undefined);
+  assert.equal(game.state().phase, "finished");
   everywhere(true);
 });
 

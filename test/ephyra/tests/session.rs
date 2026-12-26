@@ -600,6 +600,10 @@ impl Game {
         let gave = |round: &Round| self.quiz[round.0].awards_points();
         let movement = |team: usize| {
             let (latest, earlier) = rounds.split_last()?;
+            // Gone once the next question or card opens, like that of a player.
+            if latest.0 != self.index {
+                return None;
+            }
             let first = *self.members(team).first()?;
             let had_place = earlier.iter().any(|r| gave(r) && first < r.2);
             (gave(latest) && had_place).then(|| place(team, earlier) - place(team, rounds))
