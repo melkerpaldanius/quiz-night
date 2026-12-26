@@ -128,6 +128,12 @@ export function party({ device, reports, start }: Room, ...names: string[]) {
 
 // Votes and arrivals are gathered for a moment before they are sent, so wait for
 // what they should change.
-export async function until(ready: () => boolean) {
-  while (!ready()) await delay(1);
+export async function until(ready: () => boolean, timeoutMs = 5_000) {
+  const deadline = performance.now() + timeoutMs;
+  if (ready()) return;
+  while (performance.now() < deadline) {
+    await delay(1);
+    if (performance.now() < deadline && ready()) return;
+  }
+  assert.fail(`Condition was not met within ${timeoutMs} ms`);
 }
