@@ -7,16 +7,9 @@ Quiz Night runs on a host computer. Players join over the local network using th
 - Prioritize high user value for low implementation effort. Finish and verify one feature at a time in each branch. When working in parallel, choose issues with independent changes and start each in its own worktree from the current remote `main`.
 - For documentation changes, check the instructions, links and screenshots against the app.
 - When starting work on a GitHub issue, check for an active pull request or an `in progress` label. Add the label for your work, link the pull request to the issue and clear the label when you finish or hand it back. Record completed items on an issue that stays open.
+- Look for an open pull request again before you fix something that you came across. Someone may have found it too.
 - Preserve unrelated work. Keep changes ready for review and leave committing and pushing to the user's instructions.
 - Delete a branch once its pull request is merged. First check that `main` holds all of its changes. Keep a branch that has an open pull request or unmerged work, and say so.
-
-### Work beside others
-
-Several agents and people can work here at the same time.
-
-- Before you start on an issue, check that it has no **in progress** label and no open pull request. Then set the label. Remove it if you stop.
-- Look for an open pull request again before you fix something that you came across. Someone may have found it too.
-- Give each issue its own branch and its own `git worktree`.
 
 ### Before a pull request
 
@@ -25,10 +18,6 @@ Several agents and people can work here at the same time.
 3. Run every check under [Dependencies](#dependencies), and `npm run quality` for a larger change.
 4. Update the changelog, the README, the guide and the affected pictures.
 5. In the description, say which tests failed before the change. For a test that was written or extended afterwards, say how you broke the code to see it fail.
-
-### Before a merge
-
-GitHub does not stop a red pull request, because `main` has no required checks. Wait until every job is green, including `rehearse` and `phones`. If `main` has moved in the same files, merge it and wait again.
 
 ## Test-driven development
 
