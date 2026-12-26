@@ -273,14 +273,18 @@ test("a reload asks first when it would lose a draft", async (t) => {
     asked.push(dialog.type());
     void dialog.accept();
   });
+  // The page reloads itself. The browser can miss that the page wants to ask
+  // when it is told to reload within milliseconds of the first change.
+  const reload = () =>
+    page.evaluate(() => void setTimeout(() => location.reload()));
   await page.getByLabel("Quiz title").fill("Work of an hour");
-  await page.reload();
+  await reload();
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   assert.deepEqual(asked, ["beforeunload"]);
   await page.locator(".pack").filter({ hasText: "Draft" }).click();
   await click(page, "Edit quiz");
   await page.getByLabel("Quiz title").click();
-  await page.reload();
+  await reload();
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   assert.deepEqual(asked, ["beforeunload"], "nothing to lose");
 });
