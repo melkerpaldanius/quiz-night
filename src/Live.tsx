@@ -22,6 +22,7 @@ import {
   awardsPoints,
   breakdown,
   isScored,
+  numberFromInput,
   valid,
   place,
   wordCounts,
@@ -107,9 +108,7 @@ function TypedAnswer({
   onVote: CastVote;
 }) {
   const numeric = q.type === "number";
-  const answer = numeric
-    ? text.trim().replace(",", ".").replace("−", "-")
-    : text.trim();
+  const answer = numeric ? numberFromInput(text) : text.trim();
   const ready = valid(q, answer);
   return (
     <form
