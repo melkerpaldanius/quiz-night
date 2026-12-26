@@ -48,6 +48,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Fixed
 
+- Preserve plain-text questions when quotes and tabs make part of the paste look like spreadsheet cells.
+
 - A double-click on **Next question** no longer closes the new question at once, and one on **Show podium** no longer closes the podium.
 - Emoji and names written from right to left are no longer cut to pieces on the leaderboard.
 - Updates no longer pull the page to the top while someone reads or scrolls, and the keyboard keeps its place after each button.
