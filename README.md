@@ -128,7 +128,7 @@ Without Git, choose **Code → Download ZIP** on GitHub, extract it and start fr
 
 **Sharing it with another host?** `npm run package` makes **Quiz Night.zip**, which starts with a double-click on macOS and Windows and only needs Node.js. There is no ready-made download yet. If someone gave you that ZIP, follow [Start here](START%20HERE.txt) instead.
 
-Everyone plays on the same network, so use one that you trust. The guide has more that is [good to know](docs/guide.md#good-to-know), such as limits and how to back up your quizzes.
+Use a trusted network. Friends elsewhere can [join through a private VPN](docs/guide.md#play-with-friends-elsewhere). The guide has more that is [good to know](docs/guide.md#good-to-know), such as limits and how to back up your quizzes.
 
 ## Make a quiz your own
 
