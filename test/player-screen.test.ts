@@ -249,3 +249,102 @@ test("text for screen readers takes no place on the screen", async (t) => {
   const box = await p.locator(".visually-hidden").first().boundingBox();
   assert.ok(box!.width <= 1 && box!.height <= 1);
 });
+
+test("a player gets an animal, can change it and joins with it", async (t) => {
+  const { p } = await screen(t);
+  await p.evaluate("window.calls=[];window.tv(null,{},false)");
+  const group = p.getByRole("group", { name: "Your animal" });
+  const choices = group.getByRole("radio");
+  assert.equal(await choices.count(), 12);
+  assert.equal(await group.getByRole("radio", { checked: true }).count(), 1);
+  for (const box of await group
+    .locator("label")
+    .evaluateAll((all) =>
+      all.map((el) => el.getBoundingClientRect().toJSON()),
+    )) {
+    assert.ok(box.width >= 44 && box.height >= 44, "room for a finger");
+    assert.ok(box.left >= 0 && box.right <= 360);
+  }
+  const frog = p.getByRole("radio", { name: "Frog", exact: true });
+  await group.locator("label").filter({ has: frog }).click();
+  assert.ok(await frog.isChecked());
+  await frog.press("ArrowRight");
+  assert.ok(await group.getByRole("radio", { name: "Hare" }).isChecked());
+  await p.getByLabel("Nickname").fill("Mimi");
+  await p.getByRole("button", { name: "Join game" }).click();
+  const [{ params }] =
+    await p.evaluate<{ params: { animal: string } }[]>("window.calls");
+  assert.equal(params.animal, "hare");
+  // The first try got no reply. The next one is from the same player.
+  await p.evaluate("window.fire('disconnect');window.fire('connect')");
+  const calls = await p.evaluate<{ params: object }[]>("window.calls");
+  assert.deepEqual(calls[1].params, params);
+});
+
+const zoo = [
+  { name: "Mimi", score: 900, animal: "fox", movement: 2 },
+  { name: "Eric", score: 500, animal: "bat", movement: -1 },
+  { name: "Flo", score: 400, animal: "frog", movement: -1 },
+  { name: "Kit", score: 300, animal: "moth" },
+  { name: "Jess", score: 200 },
+  { name: "Sam", score: 100, animal: "unicorn" },
+];
+
+test("animals stand beside the names, and a name is read once and without them", async (t) => {
+  const { p, show } = await screen(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const question = {
+    type: "single",
+    prompt: "Capital of France?",
+    options: [{ text: "Paris" }, { text: "Rome" }],
+    correct: [0],
+  };
+  const results = [{ name: "Mimi", answer: [0], points: 900, elapsedMs: 2000 }];
+  const patch = { ranks: zoo, question, results, participants: 6, count: 1 };
+  for (const [phase, counts] of Object.entries({
+    lobby: { ".live-roster": 4 },
+    spotlight: { ".round-badges": 2 },
+    results: { ".live-board": 4 },
+    finished: { ".live-podium": 3, ".live-board ol": 1 },
+  })) {
+    await show(phase, patch, true);
+    for (const [place, count] of Object.entries(counts))
+      assert.equal(await p.locator(place + " .critter").count(), count, place);
+    const heard = await p.locator("main").ariaSnapshot();
+    assert.doesNotMatch(heard, /fox|bat\b|frog|moth|unicorn/i, phase);
+    assert.ok(await p.evaluate(() => document.body.scrollHeight <= 720));
+  }
+  await show("results", { ...patch, me: zoo[0] }, false);
+  assert.equal(await p.locator("header .critter").count(), 1);
+  assert.match(await p.locator("header").innerText(), /Mimi/);
+});
+
+test("a full board of long names keeps its places beside the animals", async (t) => {
+  const { p, show } = await screen(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const ranks = Array.from({ length: 20 }, (_, i) => ({
+    name: "Wandering Raccoon No " + (10 + i),
+    score: 98_000 - i * 1000,
+    animal: "raccoon",
+    movement: i % 3,
+  }));
+  await show("finished", { ranks }, true);
+  assert.equal(await p.locator(".live-podium .critter").count(), 3);
+  assert.equal(await p.locator(".live-board li").count(), 17);
+  assert.ok(await p.evaluate(() => document.body.scrollHeight <= 720));
+  await show("results", { ranks }, true);
+  const rows = p.locator(".live-board li");
+  assert.equal(await rows.count(), 20);
+  assert.ok(await p.evaluate(() => document.body.scrollHeight <= 720));
+  for (const { row, picture, end } of await rows.evaluateAll((all) =>
+    all.map((li) => ({
+      row: li.getBoundingClientRect().toJSON(),
+      picture: li.querySelector(".critter")!.getBoundingClientRect().toJSON(),
+      end: li.textContent!,
+    })),
+  )) {
+    assert.ok(picture.width >= 18 && picture.height >= 18, "large enough");
+    assert.ok(picture.top >= row.top - 1 && picture.bottom <= row.bottom + 1);
+    assert.match(end, /No \d\d/);
+  }
+});

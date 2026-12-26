@@ -8,6 +8,7 @@ import {
   Minus,
 } from "lucide-react";
 import type { Rank } from "./types.ts";
+import { Critter } from "./Critter.tsx";
 import { place } from "./scoring.ts";
 import { nameParts } from "./text.ts";
 
@@ -163,11 +164,12 @@ function Podium({ ranks }: { ranks: Rank[] }) {
     <>
       <Confetti />
       <div className="live-podium">
-        {ranks.slice(0, 3).map(({ name, score, movement }) => {
+        {ranks.slice(0, 3).map(({ name, score, movement, animal }) => {
           const position = place(ranks, score);
           return (
             <div key={name} data-place={position}>
               {position === 1 && <Trophy />}
+              <Critter animal={animal} />
               <strong title={name}>{name}</strong>
               <span className="podium-score">
                 {score.toLocaleString()}
@@ -231,7 +233,7 @@ function Standing({
   me?: Rank;
   winner: boolean;
 }) {
-  const { name, movement, score } = rank;
+  const { name, movement, score, animal } = rank;
   return (
     <li
       data-player={name}
@@ -242,6 +244,7 @@ function Standing({
       {winner && (
         <Trophy className="co-winner" size="1em" aria-label="Joint winner" />
       )}
+      <Critter animal={animal} />
       <RankName name={name} phone={!!me} />
       <Movement change={movement} />
       <strong>{score.toLocaleString()}</strong>

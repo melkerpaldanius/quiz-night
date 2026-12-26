@@ -193,6 +193,10 @@ async function reveal(host, phone, name) {
 async function capturePhones(link) {
   const names = ["Ari", "Bo", "Cleo", "Dani"];
   const phones = await Promise.all(names.map(() => open(link, 375, 750)));
+  // The page picks an animal by chance, so choose one for the same picture.
+  const pets = ["Hedgehog", "Fox", "Frog", "Badger"];
+  for (const [i, phone] of phones.entries())
+    await phone.getByRole("radio", { name: pets[i] }).check();
   await phones[0].getByLabel("Nickname").fill(names[0]);
   writeFileSync(
     file("join"),

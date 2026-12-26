@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
+import { isAnimal } from "./animals.ts";
 import { withoutAnswer } from "./answers.ts";
 import { award, withApproved, type Standing } from "./award.ts";
 import { asked, cardsUpTo, isCard, onlyCards } from "./cards.ts";
@@ -691,7 +692,7 @@ function resume(room: Room, socket: Socket, { pin }: Message): Reply {
 function join(
   g: Session | undefined,
   socket: Socket,
-  { pin, name, token, joinKey }: Message,
+  { pin, name, token, joinKey, animal }: Message,
 ): Reply {
   if (!g || g.pin !== pin) return { error: "Check your game PIN" };
   if (token !== undefined && (typeof token !== "string" || !token))
@@ -714,7 +715,9 @@ function join(
   if (problem) return { error: problem };
   const key = randomBytes(24).toString("hex");
   const since = g.rounds.length;
-  const player = { rank: { name: nickname, score: 0 }, joinKey, since };
+  const rank: Rank = { name: nickname, score: 0 };
+  if (isAnimal(animal)) rank.animal = animal;
+  const player: Player = { rank, joinKey, since };
   g.players.set(key, player);
   g.viewers.set(socket, player);
   if (g.phase !== "lobby") {

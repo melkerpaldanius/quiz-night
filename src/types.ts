@@ -1,4 +1,5 @@
 import type { QuestionBoxView } from "./questionBox.ts";
+import type { Animal } from "./animals.ts";
 
 export const kinds = [
   "single",
@@ -59,6 +60,8 @@ export type QuizSummary = Pick<Quiz, "id" | "title" | "theme"> & {
 export type Rank = {
   name: string;
   score: number;
+  // Reports up to 1.1.0 have none.
+  animal?: Animal;
   movement?: number;
   streak?: number;
 };
