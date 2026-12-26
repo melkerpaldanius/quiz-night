@@ -214,3 +214,21 @@ test("the picker adds what is ticked now, also to a quiz that is still empty", a
   await page.getByRole("heading", { name: "New" }).waitFor();
   await page.getByText("1 question", { exact: true }).first().waitFor();
 });
+
+test("only the open question is highlighted in the list", async (t) => {
+  const { page, open } = await editor(
+    t,
+    draft({
+      questions: [
+        question({ prompt: "First" }),
+        question({ prompt: "Second" }),
+      ],
+    }),
+  );
+  await open("Draft");
+  const list = page.getByRole("navigation", { name: "Questions" });
+  const selected = list.locator('button[aria-current="true"]');
+  assert.deepEqual(await selected.allTextContents(), ["1. First"]);
+  await list.getByRole("button", { name: "2. Second" }).click();
+  assert.deepEqual(await selected.allTextContents(), ["2. Second"]);
+});

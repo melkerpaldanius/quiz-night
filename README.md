@@ -128,7 +128,7 @@ Without Git, choose **Code → Download ZIP** on GitHub, extract it and start fr
 
 **Sharing it with another host?** `npm run package` makes **Quiz Night.zip**, which starts with a double-click on macOS and Windows and only needs Node.js. There is no ready-made download yet. If someone gave you that ZIP, follow [Start here](START%20HERE.txt) instead.
 
-Everyone plays on the same network, so use one that you trust. The guide has more that is [good to know](docs/guide.md#good-to-know), such as limits and how to back up your quizzes.
+Use a trusted network. Friends elsewhere can [join through a private VPN](docs/guide.md#play-with-friends-elsewhere). The guide has more that is [good to know](docs/guide.md#good-to-know), such as limits and how to back up your quizzes.
 
 ## Make a quiz your own
 
@@ -192,7 +192,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 ![Answer counts and leaderboard on the shared screen alongside a player's score and rank change](docs/screens/results.png)
 
-Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. **Download answers (CSV)** has a row for each answer instead.
+Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. **Download answers (CSV)** has a row for each answer instead. Use **Compare reports** to combine standings across quiz nights and download the totals.
 
 ![Reports page with places, buttons to download standings and answers, and an expanded round](docs/screens/reports.png)
 

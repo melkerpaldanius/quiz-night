@@ -435,3 +435,23 @@ summary {
     font-size: 16px;
   }
 }
+
+.report-choice {
+  display: block;
+}
+
+.combined-table {
+  overflow-x: auto;
+  margin-block: 1rem;
+}
+
+.combined-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.combined-table th,
+.combined-table td {
+  padding: 0.4rem 0.6rem;
+  text-align: start;
+}

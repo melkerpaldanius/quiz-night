@@ -519,3 +519,39 @@ test("cheers fly across the host screen, count without motion and can be turned 
   await p.getByRole("button", { name: "Cheers" }).click();
   assert.equal(await p.evaluate("calls.at(-1).params.enabled"), false);
 });
+
+test("question position is shown between the lobby and the podium", async (t) => {
+  const page = await setup(t);
+  const position = page.locator("header").getByText("1 / 15", { exact: true });
+  for (const phase of ["lobby", "question", "finished"]) {
+    await page.evaluate(
+      (phase) => (window as any).tv(phase, { total: 15 }),
+      phase,
+    );
+    assert.equal(await position.count(), phase === "question" ? 1 : 0, phase);
+  }
+});
+
+test("lobby names can only be removed while the host is online", async (t) => {
+  const page = await setup(t);
+  await page.evaluate(() => (window as any).tv("lobby"));
+  const remove = page.getByRole("button", { name: "Remove Mimi" });
+  assert.equal(await remove.isEnabled(), true);
+  await page.evaluate("window.fire('disconnect')");
+  assert.equal(await remove.isDisabled(), true);
+});
+
+test("the reveal labels the result of an anonymous poll", async (t) => {
+  const page = await setup(t);
+  await page.evaluate(() =>
+    (window as any).tv("spotlight", {
+      question: {
+        type: "anonymous",
+        prompt: "Which city?",
+        options: [{ text: "Oslo" }, { text: "Rome" }],
+      },
+      results: [{ answer: [0], points: 0 }],
+    }),
+  );
+  assert.equal(await page.locator(".show-kicker").innerText(), "Anonymous poll");
+});
