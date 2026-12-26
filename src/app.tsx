@@ -114,6 +114,11 @@ async function api(action: string, body: object = {}) {
   if (!res.ok) throw Error(data.error);
   return data;
 }
+// Phones never show a QR code, so what draws it is a file of its own.
+async function drawCode(url: string) {
+  const { qr } = await import("./qr.ts");
+  return qr(url);
+}
 function useNetwork(path: string) {
   const [network, setNetwork] = useState<Pick<Library, "addresses" | "port">>();
   const [preferred, choose] = useState<string>(
@@ -152,9 +157,7 @@ function useNetwork(path: string) {
   useEffect(() => {
     if (!url) return;
     let current = true;
-    // Phones never draw a QR code, so they do not wait for this either.
-    import("./qr.ts")
-      .then(({ qr }) => qr(url))
+    drawCode(url)
       .then((src) => {
         if (current) setCode({ url, src });
       })
