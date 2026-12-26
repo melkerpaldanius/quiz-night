@@ -236,7 +236,7 @@ function DraftHeader({
     return () => removeEventListener("beforeunload", ask);
   }, [changed]);
   function save() {
-    run("Saving…", async () => {
+    void run("Saving…", async () => {
       const { validate } = await import("./quiz.ts");
       let checked: Quiz;
       try {
@@ -298,7 +298,7 @@ function QuizTools({
   state: Draft;
   library: QuizSummary[];
 }) {
-  const { panel, setPanel, draft, edit, questions, q, setIndex, run } = state;
+  const { panel, setPanel, draft, edit, questions, setIndex, run } = state;
   const [paste, setPaste] = useState("");
 
   async function importQuiz(source: Blob) {
@@ -409,7 +409,7 @@ function QuizToolbar({
         onChange={(e) => {
           const source = e.target.files?.[0];
           e.target.value = "";
-          if (source) run("Importing…", () => importQuiz(source));
+          if (source) void run("Importing…", () => importQuiz(source));
         }}
       />
     </div>
@@ -513,7 +513,7 @@ function ToolButtons({
             setPanel(null);
             return;
           }
-          run("Preparing quiz…", async () => {
+          void run("Preparing quiz…", async () => {
             const { validate } = await import("./quiz.ts");
             validate(draft);
             setPanel("copy");
@@ -593,7 +593,7 @@ function PastePanel({
   function insert() {
     try {
       if (paste.trimStart().startsWith("{")) {
-        run("Importing…", () => importQuiz(new Blob([paste])));
+        void run("Importing…", () => importQuiz(new Blob([paste])));
         return;
       }
       insertQuestions(state, parsePaste(paste));
@@ -816,7 +816,7 @@ function QuestionPrompt({
 
 type AnswerFields = Pick<Draft, "q" | "update" | "feedback" | "issue" | "run">;
 function Answers({ state }: { state: AnswerFields }) {
-  const { q, update, feedback } = state;
+  const { q, update } = state;
   const { options, type } = q;
   return (
     <>

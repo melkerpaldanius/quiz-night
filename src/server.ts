@@ -80,7 +80,7 @@ function createSender() {
     let offset = 0;
     function schedule() {
       turn = turn.then(() => delay(2));
-      turn.then(() => {
+      void turn.then(() => {
         if (res.destroyed || res.writableEnded) return;
         const chunk = bytes.subarray(offset, offset + size);
         offset += chunk.length;

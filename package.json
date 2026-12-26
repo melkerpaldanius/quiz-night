@@ -10,7 +10,7 @@
     "test:mutation": "stryker run stryker.config.json",
     "screens": "node scripts/screens.mjs",
     "quality": "node scripts/quality.ts",
-    "lint": "oxlint --type-aware --max-warnings=16 src",
+    "lint": "oxlint --type-aware src",
     "test:properties": "npm run build && cargo test --manifest-path test/ephyra/Cargo.toml --no-fail-fast",
     "test": "npm run build && node --test test/*.test.ts && node test/editor.browser.mjs",
     "build": "tsc && node scripts/build.mjs",

@@ -818,7 +818,7 @@ function useHome(initial: Library) {
   function nav(page: string) {
     show(page);
     share("");
-    run(refresh);
+    void run(refresh);
   }
   return {
     ...library,
@@ -1333,7 +1333,7 @@ function QuizActions({
         aria-label="Delete quiz"
         onClick={() => {
           if (confirm("Delete “" + q.title + "”?"))
-            run(async (request) => {
+            void run(async (request) => {
               await api("delete", { id: q.id, stamp: q.stamp });
               await refresh(request);
             });

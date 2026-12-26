@@ -148,7 +148,6 @@ The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpret
 - A new `.ts` file belongs to the rules. Name it under `server` or `browser` only when that is where it runs, never to silence the check. The check follows imports, so it does not notice a rule that uses `document` or `fetch`.
 - `npm run lint` MUST pass. [oxlint](https://oxc.rs) checks `src/` with the few rules in `.oxlintrc.json`, above all for errors that disappear in an empty `catch` and for promises that nobody waits for. It takes a second, so run it for every change in `src/`.
 - Write `void` before a promise only when it handles its own errors. An empty `catch` MUST say in a comment why the error does not matter.
-- The 16 findings from before the check are warnings, and `--max-warnings` in `package.json` stops a new one. Lower that number when you fix some. See #160.
 - Keep the rules of oxlint few. Add one only after a mistake that it would have found.
 - You SHOULD run `npm run quality` for larger changes, such as a new module, a refactoring or a feature that touches several files. You MAY skip it for small ones.
 - Branch pushes and pull requests run these checks. Fix failures before merging.

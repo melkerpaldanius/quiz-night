@@ -3,16 +3,16 @@
   "plugins": ["typescript", "react", "jsx-a11y", "oxc"],
   "categories": { "correctness": "off" },
   "rules": {
-    "eslint/no-empty": "warn",
+    "eslint/no-empty": "error",
     "eslint/no-unused-vars": [
-      "warn",
+      "error",
       {
         "args": "none",
         "ignoreRestSiblings": true,
         "varsIgnorePattern": "^_"
       }
     ],
-    "typescript/no-floating-promises": "warn",
+    "typescript/no-floating-promises": "error",
     "eslint/no-self-compare": "error",
     "eslint/no-dupe-else-if": "error",
     "eslint/no-unreachable": "error",
