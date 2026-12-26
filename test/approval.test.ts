@@ -499,32 +499,38 @@ for (const secret of [true, false])
     );
   });
 
-for (const secret of [true, false])
-  test("hiding words changes nobody's attendance, secret=" + secret, (t) => {
-    const cloud = text({ type: "cloud", correct: [] });
-    const names = ["Ari", "Bo", "Cy", "Dee"];
-    const game = evening(t, [cloud], names, { quiz: { secret } });
-    const { pin, host, phones } = game;
-    const join = (who: object) => {
-      const phone = game.device();
-      assert.equal(phone.send("join", { pin, ...who }).error, undefined);
-      return phone;
-    };
-    // Dee answers nothing, and Late was not there to answer.
-    game.round("Mint", "mint", "Tea");
-    const late = join({ name: "Late" });
-    game.wait(50);
-    for (const [word, shown] of [
-      ["mint", 1],
-      ["tea", 0],
-      [null, 3],
-    ] as const) {
-      assert.equal(game.control("moderate", { word }).error, undefined);
-      const back = join({ token: phones[0].token });
-      for (const { screen } of [host, ...phones, late, back]) {
-        const { results, count, participants, ranks } = screen.state!;
-        assert.equal(results!.length, shown);
-        assert.deepEqual([count, participants, ranks.length], [3, 4, 5]);
+const hideable: Partial<Question>[] = [
+  { type: "cloud" },
+  { type: "open" },
+  { type: "open", named: true },
+];
+for (const kind of hideable)
+  for (const secret of [true, false])
+    test(`hiding answers takes nobody out of the round, ${JSON.stringify({ ...kind, secret })}`, (t) => {
+      const names = ["Ari", "Bo", "Cy", "Dee"];
+      const question = text({ ...kind, correct: [] });
+      const game = evening(t, [question], names, { quiz: { secret } });
+      const { pin, host, phones } = game;
+      const join = (who: object) => {
+        const phone = game.device();
+        assert.equal(phone.send("join", { pin, ...who }).error, undefined);
+        return phone;
+      };
+      // Dee answers nothing, and Late was not there to answer.
+      game.round("Mint", "mint", "Tea");
+      const late = join({ name: "Late" });
+      game.wait(50);
+      for (const [word, shown] of [
+        ["mint", 1],
+        ["tea", 0],
+        [null, 3],
+      ] as const) {
+        assert.equal(game.control("moderate", { word }).error, undefined);
+        const back = join({ token: phones[0].token });
+        for (const { screen } of [host, ...phones, late, back]) {
+          const { results, count, participants, ranks } = screen.state!;
+          assert.equal(results!.length, shown);
+          assert.deepEqual([count, participants, ranks.length], [3, 4, 5]);
+        }
       }
-    }
-  });
+    });

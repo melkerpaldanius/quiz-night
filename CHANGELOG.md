@@ -56,7 +56,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ### Fixed
 
 - Preserve plain-text questions when quotes and tabs make part of the paste look like spreadsheet cells.
-- Count everyone who answered a word cloud, also after a host hides their words. Before, the results said that they had skipped the question.
+- Hiding a word or an open answer no longer counts its author as having skipped the question.
 
 - A double-click on **Next question** no longer closes the new question at once, and one on **Show podium** no longer closes the podium.
 - Emoji and names written from right to left are no longer cut to pieces on the leaderboard.

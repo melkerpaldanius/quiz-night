@@ -43,11 +43,14 @@ function NoteCard({
 // host can hide a note there. A phone scrolls through all of them.
 export function Notes({
   results,
+  answered,
   disabled,
   hide,
   children,
 }: {
   results: Result[];
+  // How many wrote something, hidden notes included.
+  answered: number;
   disabled: boolean;
   hide?: (text: string) => void;
   // What stands beside the page buttons.
@@ -81,7 +84,7 @@ export function Notes({
           />
         )}
       </div>
-      {!notes.length && (
+      {!answered && (
         <p className="no-notes">Nobody wrote anything this time.</p>
       )}
       <div className="notes" data-large={large || undefined}>

@@ -33,7 +33,9 @@ before(async () => {
     const state={pin:"123456",theme:"#5937dc",title:"Capital cities",ranks:["Mimi","Eric","Flo","Kit","Jess","Sam","Pedro","Sasha"].map(name=>({name,score:100})),total:2,index:0,count:0,serverTime:Date.now(),deadline:Date.now()+30000,question:{type:"single",prompt:"Which is the capital of France?",options:["London","Paris","Rome","Edinburgh"].map(text=>({text}))}}
     window.tv=(phase,patch={},host=true)=>{
       flushSync(()=>root.render(<Live host={host} initialPin={state.pin} socket={socket} network={()=><div style={{height:230}}>QR</div>}/>))
-      if(phase)window.fire("state",{...state,phase,...patch})
+      // As the server does it, unless a test hides some of the results.
+      const count=patch.results?.length??state.count
+      if(phase)window.fire("state",{...state,phase,count,...patch})
     }
     window.show=(type,count=3)=>{
       window.votes=[]

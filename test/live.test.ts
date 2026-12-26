@@ -188,7 +188,6 @@ test("mobile reveal separates people from selections, gives personal feedback an
       {
         question: picture,
         results: name === "P5" ? results : [],
-        count: name === "P5" ? 7 : 0,
         me: { name, score: 0 },
       },
     );
@@ -2240,9 +2239,18 @@ test("a hidden note leaves the page, and the page stays within the answers", asy
   await p.getByRole("button", { name: "Hide A knife 39" }).click();
   const [call] = await p.evaluate<any[]>("window.calls");
   assert.equal(call.params.word, "a knife 39");
-  await show(all.slice(0, 3), { hasHiddenWords: true });
-  assert.equal(await p.locator(".note").count(), 3);
-  await p.getByRole("button", { name: "Show all" }).waitFor();
+  // Whoever wrote a hidden note did answer, also when no note is left.
+  const hidden = { hasHiddenWords: true, count: 40, participants: 41 };
+  for (const left of [3, 0]) {
+    await show(all.slice(0, left), hidden);
+    assert.equal(await p.locator(".note").count(), left);
+    assert.equal(
+      await p.locator(".live-summary p").innerText(),
+      "40 responses · 1 skipped",
+    );
+    assert.equal(await p.getByText("Nobody wrote anything").count(), 0);
+    await p.getByRole("button", { name: "Show all" }).waitFor();
+  }
 });
 
 test("a phone tells before writing whether names are shown, and reads every note", async (t) => {

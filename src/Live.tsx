@@ -418,6 +418,7 @@ function OpenAnswers({ session, s }: StageProps) {
     <Notes
       key={s.index}
       results={s.results ?? []}
+      answered={s.count}
       disabled={!session.online}
       hide={
         session.host
