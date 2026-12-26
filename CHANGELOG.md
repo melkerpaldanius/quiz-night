@@ -74,6 +74,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - A damaged report or assignment no longer keeps the whole library from opening.
 - A name or answer cannot hide a formula behind a semicolon in a downloaded CSV file.
 - The reveal fits a host's own phone without breaking words.
+- A phone whose number keyboard has no minus sign, such as an iPhone, can answer below zero with the **±** button.
+- The buttons on a co-host's phone cover less of the results when a question has a meme.
 
 ## 1.1.0 - 2026-12-25
 
