@@ -27,6 +27,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Picture } from "./Picture.tsx";
+import { SpotPhoto } from "./Spot.tsx";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
 import { downloadFile } from "./download.ts";
@@ -295,6 +296,7 @@ function ReportRound({
   number: number;
 }) {
   const { question } = round;
+  const spot = question.type === "spot";
   const { summary, label, answer, responses } = describeRound(round);
   return (
     <details>
@@ -302,8 +304,15 @@ function ReportRound({
         {number}. {question.prompt}
         <span className="stats">{summary}</span>
       </summary>
-      {question.image && (
+      {question.image && !spot && (
         <Picture className="sample" src={question.image} alt="Question" />
+      )}
+      {spot && (
+        <SpotPhoto
+          src={question.image}
+          area={question.correct}
+          marks={round.results.map(({ answer }) => answer)}
+        />
       )}
       {question.options.map(
         (option, index) =>
@@ -519,7 +528,7 @@ function StudyAnswer({
       {Array.isArray(q.correct) &&
         q.correct.map(
           (i) =>
-            q.options[i].image && (
+            q.options[i]?.image && (
               <Picture key={i} className="sample" src={q.options[i].image} />
             ),
         )}
@@ -624,11 +633,13 @@ function StudyRound({ session }: { session: StudySession }) {
     assigned,
     name,
     rename,
+    answer,
     answered,
     cards,
     record,
     error,
   } = session;
+  const spot = q.type === "spot";
   return (
     <>
       <p>
@@ -649,7 +660,14 @@ function StudyRound({ session }: { session: StudySession }) {
         </p>
       )}
       <h1>{q.prompt}</h1>
-      {q.image && <Picture className="sample" src={q.image} />}
+      {q.image && !spot && <Picture className="sample" src={q.image} />}
+      {spot && (cards || answered) && (
+        <SpotPhoto
+          src={q.image}
+          area={answered ? q.correct : undefined}
+          mine={answer}
+        />
+      )}
       {!answered &&
         (cards ? (
           <button onClick={() => record([])}>Show answer</button>
