@@ -17,6 +17,7 @@
     "src/draft.ts",
     "src/ends.ts",
     "src/favorites.ts",
+    "src/kinds.ts",
     "src/meme.ts",
     "src/mix.ts",
     "src/music.ts",

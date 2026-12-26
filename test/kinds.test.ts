@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { traits } from "../src/kinds.ts";
 import { blank, hasChoiceKey } from "../src/quizDraft.ts";
 import { awardsPoints, hasKey, valid } from "../src/scoring.ts";
 import { kinds, type Kind } from "../src/types.ts";
@@ -43,4 +44,18 @@ test("only these types take a written answer", () => {
     those((type) => valid(blank(type), "12")),
     "text number cloud open",
   );
+});
+
+test("a type that nobody has decided on does not compile", () => {
+  const { spot: _, ...undecided } = traits;
+  // @ts-expect-error The type checker wants an entry for every type.
+  const all: typeof traits = undecided;
+  assert.equal(all.spot, undefined);
+});
+
+test("a page from before an update gives no points for a type it does not know", () => {
+  const later = { ...blank("poll"), type: "later" as Kind };
+  assert.equal(hasKey(later), false);
+  assert.equal(awardsPoints(later), false);
+  assert.equal(valid(later, [0]), true);
 });

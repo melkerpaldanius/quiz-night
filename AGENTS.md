@@ -174,7 +174,7 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 ## Maintaining a growing game
 
 - Keep changes small enough to review and revert independently. Group code by responsibility. When a screen grows a distinct feature, give that feature a focused component or module with a narrow interface. Keep shared rules independent of React, Socket.IO and SQLite. Avoid circular imports.
-- For a new question type or scoring rule, check the editor, validation, import/export, live play, reconnect, reveal, practice, assignments and reports. Record which paths apply and test them. Use exhaustive TypeScript checks for decisions that must handle every question type.
+- For a new question type or scoring rule, check the editor, validation, import/export, live play, reconnect, reveal, practice, assignments and reports. Record which paths apply and test them. Give it an entry in `src/kinds.ts` first. Use exhaustive TypeScript checks for decisions that must handle every question type.
 - Prefer additive changes with defaults for existing data. If a migration is needed, test it on a fixture from the old version, verify reopening and document recovery or rollback before release. Never use a host's real data for these tests.
 - Before adding a dependency, check whether existing tools suffice. Consider offline operation, bundle size, maintenance and licensing. Keep the lockfile and packaged notices current.
 - Update affected tests and documentation with the change. Explain non-obvious constraints where they matter and update this project map when responsibilities move.
@@ -184,6 +184,7 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`, then `npm start`. Open the printed host URL. Rebuild after client changes because the server serves compiled assets.
 
 - `src/app.tsx` contains the host library, study modes and reports. `src/standings.ts` formats standings and answers for CSV export. `src/Editor.tsx` and `src/editor.css` implement quiz editing. `src/QuestionPicker.tsx` copies questions from other quizzes and `src/spreadsheet.ts` reads pasted cells.
+- `src/kinds.ts` says for every question type whether it has a key, comes with answers and is answered in writing. `src/scoring.ts` and `src/quizDraft.ts` read it, so never list types for these decisions anywhere else.
 - `src/verdicts.ts` chooses the words of the reveal.
 - `src/award.ts` works out the standings after a round, always from the standings before it, and what changes when a host approves a typed answer.
 - `src/popular.ts` decides who wins a popular vote, and `src/closest.ts` who made the closest guess.

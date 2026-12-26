@@ -1,5 +1,6 @@
 import { isClosest, isComparable } from "./closest.ts";
 import { isPlacing } from "./ends.ts";
+import { traitsOf } from "./kinds.ts";
 import { isRatings } from "./ratings.ts";
 import { isArea, isInside, isSpot } from "./spot.ts";
 import { readAnswer, readAs } from "./text.ts";
@@ -7,20 +8,7 @@ import type { Question, Answer, Result, Rank } from "./types.ts";
 import { isWords, wordLimit, wordsOf } from "./words.ts";
 
 // The host knows the answer. Opinions have none.
-export function hasKey(q: Question) {
-  return ![
-    "poll",
-    "anonymous",
-    "popular",
-    "favorites",
-    "ends",
-    "cloud",
-    "open",
-    "rating",
-    "ratings",
-    "title",
-  ].includes(q.type);
-}
+export const hasKey = (q: Question) => traitsOf(q.type).key !== null;
 
 // An answer that gives every option a place.
 export function isRanked(q: Question) {
@@ -128,7 +116,7 @@ export function valid(q: Question, a: unknown): a is Answer {
       a.length <= wordLimit(q) &&
       a.every((word) => typeof word === "string" && valid(q, word))
     );
-  if (["text", "number", "cloud", "open"].includes(q.type)) {
+  if (traitsOf(q.type).written) {
     if (typeof a !== "string" || !a.trim() || a.length > answerLimit(q))
       return false;
     if (q.type !== "number") return true;
