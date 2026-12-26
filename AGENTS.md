@@ -13,7 +13,7 @@ Quiz Night runs on a host computer. Players join over the local network using th
 
 ### Before a pull request
 
-1. Merge the latest `main` into the branch.
+1. Fetch the latest `main`. Start new work from it. For an existing branch, assess whether changes on `main` conflict with or affect the branch before updating it. Merge `main` into the branch and test the combined tree when there is overlap, a relevant dependency or uncertainty. Do not rebase or rebuild an otherwise independent, mergeable branch just because `main` advanced; never force-push to avoid an update.
 2. Run `npm run test:unit`, `npm run test:integration` and the browser tests for each changed screen.
 3. Run every check under [Dependencies](#dependencies), and `npm run quality` for a larger change.
 4. Update the changelog, the README, the guide and the affected pictures.
@@ -58,7 +58,8 @@ Slow checks slow down development. Keep CI, tests and builds as fast as possible
 - Wait for a condition, never for a fixed time. Pass in short timings or a controlled clock when a rule depends on time.
 - Run fast checks on every push. Keep slow checks, and jobs that queue for scarce runners, from holding up a branch.
 - When something is slow, measure queue time and run time for each job and test first, then fix the largest one. Keep the scenarios that give the test its coverage when reducing repeated work.
-- When authorized to merge, refresh remote `main` and check for overlap with changes merged since testing. Wait for every applicable workflow on the pull request’s current head, including the release rehearsal when it runs on push. If a merge changes how independently tested features interact, test the combined tree before merging. After the merge, fetch `main` and verify that it contains the tested change.
+- When authorized to merge, refresh remote `main` and compare the tested head and its changes with changes merged since testing. If changes are clearly independent, the pull request is mergeable and every applicable workflow on its current head has succeeded, do not trigger another build unnecessarily. If shared rules, schemas, dependencies, tests, packaging or other behavior could interact, or if there are conflicts or uncertainty, update from `main` and test the combined tree first. Never bypass required checks or treat an unexecuted or stale check as evidence of a passing test, including the release rehearsal. After the merge, fetch `main`, verify that it contains the tested change and check the resulting CI.
+- When improving CI, measure the critical path and queue time across representative runs before and after the change. Parallelize independent test groups, balance shards by actual run time and reuse compatible artifacts only when they were produced from the same commit. Remove duplicate work only if equivalent coverage is verified on that commit. Keep expensive exploratory checks on their appropriate cadence. Preserve merge gates and do not weaken tests to make the pipeline faster.
 - Say so when a change makes a suite noticeably slower, and why it is worth it. Never gain speed by skipping, weakening or retrying a test.
 
 ### Avoid flaky tests
