@@ -24,6 +24,7 @@ import {
   breakdown,
   isRanked,
   isScored,
+  numberFromInput,
   valid,
   place,
   wordCounts,
@@ -145,7 +146,7 @@ function TypedAnswer({
 }) {
   const numeric = q.type === "number";
   const answer = numeric
-    ? text.trim().replace(",", ".").replace("−", "-")
+    ? numberFromInput(text)
     : text.trim().replace(/\s+/g, " ");
   const ready = valid(q, answer);
   const wrong = !!answer && answer !== "-" && !ready;

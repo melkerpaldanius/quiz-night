@@ -83,6 +83,13 @@ export function validNumber(text: string) {
   );
 }
 
+// What the form sends for a number that a player typed. A phone's keyboard may
+// have only a comma, or type a longer minus. The server takes neither, so this
+// belongs before sending and never in the rules below.
+export function numberFromInput(text: string) {
+  return text.trim().replace(",", ".").replace("−", "-");
+}
+
 // Older quiz files allowed base-prefixed integers as answer keys. Player
 // input stays decimal, and BigInt avoids rounding a saved key to a float.
 export function normalizeNumberKey(text: string): string {

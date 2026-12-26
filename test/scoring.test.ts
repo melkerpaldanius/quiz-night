@@ -6,6 +6,7 @@ import {
   isLiveOnly,
   isNameless,
   isScored,
+  numberFromInput,
   place,
   points,
   valid,
@@ -57,6 +58,45 @@ test("numeric scoring preserves exact decimals, signs and exponents", () => {
   assert.equal(points(item(0, "number", "-0.0000"), "0", 1), 1000);
   for (const invalid of ["0x2", "0b10", ".", "-.", "1e", "12 3"])
     assert.equal(valid(q, invalid), false);
+});
+
+test("a typed number is sent with a point, a plain minus and every digit", () => {
+  const q = item(0, "number");
+  for (const [typed, sent] of [
+    ["3,5", "3.5"],
+    ["−7", "-7"],
+    [" 12 ", "12"],
+    [" −3,5 ", "-3.5"],
+    ["007,50", "007.50"],
+    ["0,1234567890123456789", "0.1234567890123456789"],
+  ]) {
+    const answer = numberFromInput(typed);
+    assert.equal(answer, sent, `typed "${typed}"`);
+    assert.equal(valid(q, answer), true, `typed "${typed}"`);
+  }
+});
+
+test("a typed number with a thousands separator, several commas or no digits is refused", () => {
+  const q = item(0, "number");
+  for (const typed of [
+    "1.000,5",
+    "1,000.5",
+    "1 000",
+    "1,2,3",
+    "3,,5",
+    ",",
+    "",
+    "  ",
+  ])
+    assert.equal(valid(q, numberFromInput(typed)), false, `typed "${typed}"`);
+});
+
+test("only the form reads a decimal comma and a typographic minus, not the server", () => {
+  const q = item(0, "number", "3.5");
+  for (const unread of ["3,5", "−7"]) {
+    assert.equal(valid(q, unread), false, unread);
+    assert.equal(points(q, unread, 1), 0, unread);
+  }
 });
 
 test("breakdown counts only fully correct answers and distinguishes skipped", () => {
