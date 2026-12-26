@@ -197,6 +197,46 @@ test("a lost connection or a failed vote keeps the words of a player", async (t)
   assert.deepEqual((await last()).params.answer, ["Mint", "Tea"]);
 });
 
+test("words that were added are not lost when the time runs out", async (t) => {
+  const { p, show } = await screen(t);
+  await p.clock.install({ time: 0 });
+  const votes = () =>
+    p.evaluate(() =>
+      (window as any).calls
+        .filter(({ event }: any) => event === "vote")
+        .map(({ params }: any) => params),
+    );
+  const time = (index: number) => {
+    const serverTime = index * 60_000;
+    return { index, serverTime, deadline: serverTime + 20_000 };
+  };
+  for (const index of [0, 1]) {
+    await show("question", { ...cloud(3), ...time(index) });
+    for (const word of ["Mint", "Tea"]) {
+      await p.getByRole("textbox").fill(word);
+      await p.keyboard.press("Enter");
+    }
+    // Half a word is nothing that a player has chosen to say.
+    await p.getByRole("textbox").fill("Ic");
+    await p.clock.runFor(18_500);
+    assert.equal((await votes()).length, index, "there is time left");
+    await p.clock.runFor(1_000);
+    assert.equal((await votes()).length, index + 1);
+    await p.getByText("Answer received").waitFor();
+    await p.clock.runFor(2_000);
+  }
+  assert.deepEqual(await votes(), [
+    { index: 0, answer: ["Mint", "Tea"] },
+    { index: 1, answer: ["Mint", "Tea"] },
+  ]);
+  // A player who has added nothing sends nothing.
+  await show("question", { ...cloud(3), ...time(2) });
+  await p.getByRole("textbox").fill("Mint");
+  await p.clock.runFor(21_000);
+  await p.getByText("Time’s up.").waitFor();
+  assert.equal((await votes()).length, 2);
+});
+
 test("above an open keyboard, adding words never moves the field or Submit", async (t) => {
   const { p, show } = await screen(t);
   // What a keyboard leaves of a small phone and of a common one.

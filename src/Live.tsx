@@ -84,6 +84,9 @@ const instructions = {
   single: "Choose one answer",
 };
 
+const instructionFor = (q: Question) =>
+  q.type === "cloud" ? cloudTask(wordLimit(q)) : instructions[q.type];
+
 type CastVote = (answer: Answer) => void;
 
 function TypedAnswer({
@@ -187,9 +190,11 @@ function ChoiceGrid({
 }
 export function Vote({
   question: q,
+  timeLeft,
   onVote,
 }: {
   question: Question;
+  timeLeft?: number;
   onVote?: (answer: Answer) => void;
 }) {
   const [choice, select] = useState<number[]>([]);
@@ -215,9 +220,7 @@ export function Vote({
         "vote" + (options.some((o) => o.text.length > 75) ? " wordy" : "")
       }
     >
-      <p>
-        {q.type === "cloud" ? cloudTask(wordLimit(q)) : instructions[q.type]}
-      </p>
+      <p>{instructionFor(q)}</p>
       {options.length ? (
         <ChoiceGrid
           options={options}
@@ -227,12 +230,10 @@ export function Vote({
           many={many}
           rating={rating}
         />
-      ) : wordLimit(q) > 1 ? (
-        onVote && <SeveralWords q={q} onVote={onVote} />
+      ) : !onVote ? null : wordLimit(q) > 1 ? (
+        <SeveralWords q={q} timeLeft={timeLeft} onVote={onVote} />
       ) : (
-        onVote && (
-          <TypedAnswer q={q} text={text} write={write} onVote={onVote} />
-        )
+        <TypedAnswer q={q} text={text} write={write} onVote={onVote} />
       )}
       {many && onVote && (
         <button
@@ -1242,7 +1243,12 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           <p role="status">Time’s up. Waiting for results…</p>
         ) : (
           <fieldset disabled={busy || !online}>
-            <Vote key={s.index} question={q} onVote={host ? undefined : vote} />
+            <Vote
+              key={s.index}
+              question={q}
+              timeLeft={s.deadline && s.deadline - (s.serverTime ?? Date.now())}
+              onVote={host ? undefined : vote}
+            />
           </fieldset>
         )
       ) : (
