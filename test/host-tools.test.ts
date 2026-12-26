@@ -413,12 +413,12 @@ test("a host approves a typed answer on the results, and takes it back", async (
   const { page, phones, open, api } = await typedResults(
     t,
     "text",
-    "Bethoven",
+    "Straße",
     "Beethoven",
-    "bethoven",
+    "STRASSE",
   );
   const chip = page.getByRole("button", {
-    name: "bethoven ×2, count as right",
+    name: "straße ×2, count as right",
   });
   await chip.waitFor();
   const [ari, bo] = phones;
@@ -455,7 +455,7 @@ test("a host approves a typed answer on the results, and takes it back", async (
   const reading = await open("/", 1280);
   await click(reading, "Reports");
   await reading.getByText(/3 votes · 3 correct · 0 wrong/).click();
-  await reading.getByText(/Ari · Bethoven · 1000 pts/).waitFor();
+  await reading.getByText(/Ari · Straße · 1000 pts/).waitFor();
 });
 
 test("a host gets through a whole game with the Enter key", async (t) => {

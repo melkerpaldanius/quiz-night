@@ -1,0 +1,315 @@
+/* A tile in the color of the team, with an animal of its own. The name always
+   stands beside it, so nobody has to tell the colors apart. */
+.team-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 0.45em;
+  background: #2f6fde;
+}
+.team-mark[data-mark="Foxes"] {
+  background: #d9480f;
+}
+.team-mark[data-mark="Bats"] {
+  background: #7a4fd0;
+}
+.team-mark[data-mark="Badgers"] {
+  background: #c2326f;
+}
+.team-mark[data-mark="Moths"] {
+  background: #b07908;
+}
+.team-mark[data-mark="Hedgehogs"] {
+  background: #2f8a45;
+}
+.team-mark svg.critter,
+.live .team-mark svg {
+  width: 1.4em;
+  height: 1.4em;
+  margin: 0;
+}
+
+.live .team-count {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin-left: 0.8em;
+  font-size: 0.85em;
+}
+.live .team-count select {
+  padding-block: 6px;
+  font-size: 1rem;
+}
+
+/* The shared lobby. Every team stays in view, and a long list scrolls inside. */
+.team-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5em), 1fr));
+  gap: 0.45em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.team-roster li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 0.3em 0.5em;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.4em 0.5em;
+  border: 1px solid #ffffff3b;
+  border-radius: 10px;
+}
+.team-roster h3,
+.team-waiting h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0;
+  font-size: 0.95em;
+}
+.team-roster h3 {
+  margin-right: auto;
+}
+.team-roster small {
+  font-size: 0.7em;
+}
+.team-roster .live-roster {
+  flex: 1 0 100%;
+  max-height: 26vh;
+}
+.team-roster:not([data-count="2"], [data-count="3"]) .live-roster {
+  max-height: 13vh;
+}
+.live-lobby :is(.team-roster, .team-waiting) .live-roster {
+  gap: 0.25em;
+  font-size: 0.75em;
+}
+.live-lobby :is(.team-roster, .team-waiting) .live-roster button {
+  gap: 4px;
+  padding: 0.15em 0.45em;
+}
+.live-lobby :is(.team-roster, .team-waiting) .critter {
+  margin-right: 0;
+}
+.team-waiting {
+  display: grid;
+  gap: 0.35em;
+}
+.team-waiting .live-roster {
+  max-height: 10vh;
+}
+@media (min-width: 741px) {
+  .live-lobby:has(.team-roster) {
+    gap: 4vw;
+  }
+  .live-lobby:has(.team-roster) h1 {
+    font-size: clamp(30px, 3.2vw, 60px);
+  }
+  .live-lobby:has(.team-roster) > div:last-child {
+    gap: 0.5em;
+  }
+  .live-lobby:has(.team-roster) .live-start {
+    gap: 10px;
+    padding-block: 6px;
+  }
+}
+/* When the heading and the rules need more lines, the lists get shorter. The
+   height is that of the window without its header and edges. */
+@media (min-width: 741px) and (min-height: 661px) {
+  .live-lobby:has(.team-roster) > div:last-child {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    max-height: calc(100dvh - 5.6vh - 1.7em - 26px);
+  }
+  .live-lobby:has(.team-roster) > div:last-child > * {
+    flex: none;
+  }
+  .live-lobby > div:last-child > .team-roster {
+    flex: 0 1 auto;
+    grid-auto-rows: minmax(0, auto);
+    min-height: 0;
+  }
+  .team-roster li {
+    flex-flow: column;
+    align-items: stretch;
+    position: relative;
+  }
+  .team-roster li > small {
+    position: absolute;
+    top: 1.05em;
+    right: 0.7em;
+  }
+  .team-roster .live-roster {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 20vh;
+  }
+}
+
+/* A phone chooses with the whole tile. */
+.team-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.team-picker legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.team-picker p {
+  grid-column: 1 / -1;
+}
+.live-lobby .team-picker button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 64px;
+  padding: 9px 10px;
+  text-align: left;
+}
+.team-picker small {
+  grid-column: 1 / -1;
+  font-weight: 400;
+}
+.team-picker small:last-child {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.team-picker button[aria-pressed="true"] {
+  background: var(--mint);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* A phone during the game, under the name and points of its player. */
+.live header .my-team {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  width: 100%;
+  font-size: 0.9em;
+}
+.my-team span:last-child:not(.visually-hidden) {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.my-team small {
+  margin-left: 0.3em;
+}
+
+/* The choice stands beside the heading, so that it takes no height. */
+.live-final:has(> .standings-view),
+.live-results > div:has(> .standings-view) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  justify-content: space-between;
+  gap: 0.2em 1em;
+}
+.live-final:has(> .standings-view) {
+  justify-content: center;
+}
+.standings-view ~ .live-board {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.standings-view {
+  display: flex;
+}
+.live .standings-view button {
+  padding-inline: 14px;
+  border-radius: 0;
+}
+.live .standings-view button:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.live .standings-view button:last-child {
+  border-left: 0;
+  border-radius: 0 7px 7px 0;
+}
+/* As low as the arrows between the pages, which stand below. */
+@media (pointer: fine) {
+  .live-tv .live-results .standings-view button {
+    min-height: 34px;
+    padding-block: 4px;
+    font-size: 0.85em;
+  }
+}
+/* Makes up for the height of the choice in a room with many players. */
+.live-tv .standings-view ~ .dense li .critter {
+  width: 1.25em;
+  height: 1.25em;
+}
+.live .standings-view button[aria-pressed="true"] {
+  background: var(--mint);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.live .team-board li {
+  gap: 0.5em;
+  padding-block: 0.12em;
+  line-height: 1.2;
+}
+.team-board small {
+  font-size: 0.75em;
+}
+.live .team-board li > span {
+  white-space: normal;
+}
+.team-board li small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-podium div > small {
+  max-width: 100%;
+  line-height: 1.2;
+}
+.live-podium .team-mark {
+  font-size: 1.5em;
+}
+/* Three more teams stand below the podium. */
+@media (min-width: 741px) {
+  .live-tv .team-board:has(ol) .live-podium {
+    margin-top: 1vh;
+  }
+  .live-tv .team-board:has(ol) .live-podium b {
+    height: 11vh;
+    margin-top: 6px;
+    line-height: 1.3;
+  }
+  .live-tv .team-board:has(ol) .live-podium div[data-place="2"] b {
+    height: 9vh;
+  }
+  .live-tv .team-board:has(ol) .live-podium div[data-place="3"] b {
+    height: 7vh;
+  }
+  .live-tv .team-board:has(ol) .team-mark {
+    font-size: 1.2em;
+  }
+  .live-tv .team-board li .team-mark {
+    font-size: 1em;
+  }
+}
+
+/* A saved report. */
+.sheet li .team-mark {
+  margin-right: 0.35em;
+  vertical-align: middle;
+}
+.sheet li > small {
+  display: block;
+}

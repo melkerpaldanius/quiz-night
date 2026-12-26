@@ -12,6 +12,7 @@ test("handover contains compiled launchers and web assets without personal data 
     "dist/index.html",
     "dist/app.js",
     "dist/qr.js",
+    "dist/quiz-file.js",
     "dist/app.css",
     "Third party notices.txt",
     "Phone test/Phone check.json",
@@ -114,7 +115,13 @@ function startPortableRelease(
 async function checkPublicAssets(url: string) {
   const index = await fetch(url);
   assert.match(await index.text(), /Quiz Night/);
-  for (const path of ["/app.js", "/qr.js", "/app.css", "/api/check"])
+  for (const path of [
+    "/app.js",
+    "/qr.js",
+    "/quiz-file.js",
+    "/app.css",
+    "/api/check",
+  ])
     assert.equal((await fetch(url + path)).status, 200);
   for (const path of ["/app/server.mjs", "/quizzes.sqlite", "/sessions.sqlite"])
     assert.equal((await fetch(url + path)).status, 404, path);
@@ -209,7 +216,7 @@ test("the optional phone rehearsal imports every question type and includes pict
       ),
     ),
   );
-  assert.equal(sample.questions.length, 16);
+  assert.equal(sample.questions.length, 19);
   assert.deepEqual(
     new Set(sample.questions.map((q) => q.type)),
     new Set(kinds),
@@ -232,12 +239,17 @@ test("the optional phone rehearsal imports every question type and includes pict
     assert.ok(option.image === expected, "Wrong portrait for " + option.text);
   }
   assert.equal(new Set(photos.options.map((o) => o.image)).size, 4);
+  const spot = sample.questions[14];
+  assert.equal(spot.type, "spot");
+  assert.equal(spot.image, photos.options[1].image);
   const guide = readFileSync(
     join("release", "Quiz Night", "Phone test", "Run the check.html"),
     "utf8",
   );
   for (const q of sample.questions) assert.ok(guide.includes(q.prompt));
   assert.match(guide, /Round 11[^<]*owl[^<]*B/i);
+  const last = `After round ${sample.questions.length} choose <b>Show podium`;
+  assert.ok(guide.includes(last), last);
   assert.doesNotMatch(guide, /https?:\/\//i);
 });
 test("the guide includes groups of 20 and 100 with a selectable group size", () => {
@@ -395,7 +407,7 @@ test("phone worksheet matches the scoring rules for every group size from one th
         const answer =
           q.type === "rating"
             ? [Number(code)]
-            : q.options.length
+            : q.options.length || q.type === "spot"
               ? picks(q, code)
               : code;
         if (points(q, answer, 1) > 0) right++;
@@ -412,6 +424,23 @@ test("phone worksheet matches the scoring rules for every group size from one th
       assert.equal(row.displayed, Math.min(size, 8));
     }
   }
+});
+
+test("the worksheet keeps the expected counts in view beside the longest answers", async (t) => {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+  });
+  await page.setContent(
+    readFileSync("release/Quiz Night/Phone test/Run the check.html", "utf8"),
+  );
+  await page.getByRole("button", { name: "Eight phones" }).click();
+  const hidden = await page
+    .locator(".scroll")
+    .evaluate((table) => table.scrollWidth - table.clientWidth);
+  assert.equal(hidden, 0);
 });
 
 test("Bash launcher finds a compatible Node after an older one on PATH", () => {

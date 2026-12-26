@@ -2,7 +2,7 @@ import { kinds, type Kind } from "../src/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { duplicateQuiz } from "../src/draft.ts";
-import { parsePaste, validate, blank } from "../src/quiz.ts";
+import { parsePaste, quizFile, validate, blank } from "../src/quiz.ts";
 import { starters } from "../src/starter.ts";
 
 const image =
@@ -63,12 +63,15 @@ test("validate scoring keys, count and images", () => {
     );
 });
 
-test("all thirteen question types round-trip with appropriate answer keys", () => {
+test("all seventeen question types round-trip with appropriate answer keys", () => {
   const questions = kinds.map((type) => {
     const q = blank(type);
     q.prompt = type;
     if (type === "text") q.correct = "text";
     if (type === "number") q.correct = "12";
+    if (type === "ends") q.ends = ["Left", "Right"];
+    if (type === "spot")
+      Object.assign(q, { image, correct: [1, 2, 500, 10_000, 1] });
     if (type === "picture") q.options.forEach((o) => (o.image = image));
     else if (type !== "boolean")
       q.options.forEach((o, i) => (o.text = String(i)));
@@ -81,7 +84,7 @@ test("all thirteen question types round-trip with appropriate answer keys", () =
     theme: "#141748",
     questions,
   };
-  assert.equal(questions.length, 13);
+  assert.equal(questions.length, 17);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(quiz))), quiz);
 });
 
@@ -365,4 +368,18 @@ test("only an open question keeps the choice to show names", () => {
   assert.throws(() => read("open", { named: "yes" }));
   assert.throws(() => read("open", { correct: "A knife" }), /correct answers/);
   assert.throws(() => read("open", { options: [{ text: "A" }] }), /Unexpected/);
+});
+
+test("the file of a quiz reads back as the same quiz, and a broken one gives none", async () => {
+  const quiz = {
+    id: "first",
+    title: "Paris",
+    theme: "#5f35f2",
+    music: true,
+    questions: parsePaste(pasted),
+  };
+  const file = quizFile(quiz);
+  assert.equal(file.type, "application/json");
+  assert.deepEqual(validate(JSON.parse(await file.text())), quiz);
+  assert.throws(() => quizFile({ ...quiz, title: "" }));
 });

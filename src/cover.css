@@ -29,6 +29,12 @@
 .live-lobby:has(.cover-photo) .live-start {
   background: none;
 }
+/* Here the lobby scrolls behind the button to start, so the bar covers it. */
+@media (max-width: 740px), (max-height: 660px) {
+  .live-lobby:has(.cover-photo) .live-start {
+    background: #041a1ff2;
+  }
+}
 .live[data-contrast] .cover-photo {
   display: none;
 }

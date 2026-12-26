@@ -10,12 +10,16 @@ export const kinds = [
   "poll",
   "anonymous",
   "popular",
+  "favorites",
+  "ends",
   "text",
   "number",
   "order",
   "rating",
+  "ratings",
   "cloud",
   "open",
+  "spot",
 ] as const;
 // A title card stands between the questions and asks nothing. See src/cards.ts.
 export type Kind = (typeof kinds)[number] | "title";
@@ -33,12 +37,16 @@ export type Question = {
   text?: string;
   image?: string;
   stepPhoto?: boolean;
+  // A sound that the shared screen plays when the question opens.
+  clip?: string;
   options: { text: string; image?: string }[];
   correct: Key;
   // Other spellings of a typed answer that are just as right.
   accept?: string[];
   // A number where the nearest guess wins, instead of only the exact one.
   closest?: boolean;
+  // What stands at the left and at the right of Between two ends.
+  ends?: [string, string];
   // How many words of a cloud each player may send, when it is more than one.
   words?: number;
   // Shows who wrote each open answer.
@@ -143,6 +151,10 @@ export type State = {
   question?: Question;
   deadline: number;
   pictures?: string[];
+  // Where the shared screen finds the sound of the question that it loads.
+  clip?: string;
+  // The question has a sound. That is all that phones get of it.
+  listen?: boolean;
   waiting?: number;
   ranks: Rank[];
   // Only when the host has turned teams on.

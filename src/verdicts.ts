@@ -1,7 +1,9 @@
 import { answerText } from "./answers.ts";
 import { isLastQuestion } from "./cards.ts";
 import { isClosest, offBy } from "./closest.ts";
+import { roomFavorites } from "./favorites.ts";
 import { favorites, popularPoints } from "./popular.ts";
+import { topRated } from "./ratings.ts";
 import { fastestMs, worth } from "./scoring.ts";
 import type { Question, Result, State } from "./types.ts";
 
@@ -29,11 +31,17 @@ export function openHeadline(q: Question, votes: Result[]) {
   if (!votes.length) return "No votes this time";
   if (q.type === "cloud") return "Your words are in!";
   if (q.type === "open") return "Here is what you wrote!";
+  if (q.type === "ends") return "Here is where you stand!";
   if (q.type === "rating") {
     const total = votes.reduce((sum, { answer }) => sum + Number(answer[0]), 0);
     return (total / votes.length).toFixed(1) + " out of 5";
   }
-  const leaders = favorites(votes);
+  const leaders =
+    q.type === "ratings"
+      ? topRated(q.options.length, votes)
+      : q.type === "favorites"
+        ? roomFavorites(q, votes)
+        : favorites(votes);
   if (leaders.length > 1) return "It’s a tie!";
   // A long or missing text would not fit as a headline.
   const text = q.options[leaders[0]]?.text;

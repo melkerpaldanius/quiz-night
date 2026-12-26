@@ -38,7 +38,14 @@ async function check(child) {
   });
   try {
     const url = await started;
-    for (const path of ["/api/check", "/", "/app.js", "/qr.js", "/app.css"]) {
+    for (const path of [
+      "/api/check",
+      "/",
+      "/app.js",
+      "/qr.js",
+      "/quiz-file.js",
+      "/app.css",
+    ]) {
       const response = await fetch(url + path, {
         signal: AbortSignal.timeout(5000),
       });

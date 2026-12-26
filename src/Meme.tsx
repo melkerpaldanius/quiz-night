@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { memeDelay, memeSeconds } from "./meme.ts";
 import { isSeeThrough } from "./photoFile.ts";
 import { Picture } from "./Picture.tsx";
@@ -56,8 +57,13 @@ export function LiveMeme({ meme }: { meme: MemeData }) {
   return (
     <>
       <Meme key={replays} meme={meme} delay={replays ? 0 : memeDelay} />
-      <button className="secondary" onClick={() => set(replays + 1)}>
-        Replay meme
+      <button
+        className="secondary replay-meme"
+        aria-label="Replay meme"
+        onClick={() => set(replays + 1)}
+      >
+        <RotateCcw size={18} aria-hidden />
+        <span>Replay meme</span>
       </button>
     </>
   );

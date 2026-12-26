@@ -5,5 +5,45 @@
     "test/lan.mjs",
     "test/phones.browser.ts",
     "test/ephyra/worker.ts"
-  ]
+  ],
+  "boundaries": {
+    "zones": [
+      {
+        "name": "server",
+        "patterns": [
+          "src/api.ts",
+          "src/game.ts",
+          "src/generate.ts",
+          "src/network.ts",
+          "src/photos.ts",
+          "src/platform.ts",
+          "src/server.ts",
+          "src/start.ts",
+          "src/starter.ts",
+          "src/store.ts",
+          "src/submissions.ts"
+        ]
+      },
+      {
+        "name": "browser",
+        "patterns": [
+          "src/*.tsx",
+          "src/clipFile.ts",
+          "src/download.ts",
+          "src/photoFile.ts",
+          "src/pictureLoad.ts",
+          "src/playMusic.ts",
+          "src/player.ts",
+          "src/qr.ts"
+        ]
+      },
+      { "name": "rules", "patterns": ["src/*.ts"] }
+    ],
+    "rules": [
+      { "from": "rules", "allow": [] },
+      { "from": "server", "allow": ["rules"] },
+      { "from": "browser", "allow": ["rules"], "allowTypeOnly": ["server"] }
+    ]
+  },
+  "rulePacks": ["scripts/layers.json"]
 }

@@ -5,8 +5,10 @@ import {
   changeTypeAgain,
   copyQuestion,
   duplicateQuiz,
+  firstAdded,
   firstDraftIssue,
   insertQuestions,
+  moveQuestion,
   validTimer,
   withTimer,
 } from "../src/draft.ts";
@@ -113,9 +115,11 @@ test("open questions do not require a key, while scored questions point to the k
     "poll",
     "anonymous",
     "popular",
+    "favorites",
     "cloud",
     "open",
     "rating",
+    "ratings",
     "text",
     "number",
     "multi",
@@ -182,7 +186,13 @@ test("multiple or missing selections require a decision when switching to one an
 
 test("ordering positions and ungraded poll choices never become an answer key", () => {
   const source = draft().questions[0];
-  for (const kind of ["order", "poll", "anonymous", "popular"] as const) {
+  for (const kind of [
+    "order",
+    "poll",
+    "anonymous",
+    "popular",
+    "favorites",
+  ] as const) {
     const converted = changeQuestionType(source, kind);
     assert.deepEqual(converted.correct, kind === "order" ? [0, 1, 2] : []);
     for (const next of ["multi", "single", "picture"] as const)
@@ -258,6 +268,29 @@ test("picked questions land after the current one, in their own order", () => {
       expected,
     );
   assert.deepEqual(prompts(quiz.questions), ["a", "b", "c"]);
+});
+
+test("the first added question is where the host continues, also in an untouched draft", () => {
+  const quiz = { ...draft(), questions: asked("a", "b", "c") };
+  for (const index of [0, 1, 2]) {
+    const list = insertQuestions(quiz, index, asked("x", "y"));
+    assert.equal(list[firstAdded(quiz.questions, index)].prompt, "x");
+  }
+  const fresh = { ...draft(), questions: [blank()] };
+  const list = insertQuestions(fresh, 0, asked("x", "y"));
+  assert.equal(list[firstAdded(fresh.questions, 0)].prompt, "x");
+});
+
+test("a question trades places with its neighbour and takes nothing else along", () => {
+  const questions = asked("a", "b", "c", "d");
+  const moved = (index: number, delta: number) =>
+    prompts(moveQuestion(questions, index, delta)).join("");
+  assert.deepEqual(
+    [moved(0, 1), moved(1, 1), moved(2, 1)],
+    ["bacd", "acbd", "abdc"],
+  );
+  assert.deepEqual([moved(1, -1), moved(3, -1)], ["bacd", "abdc"]);
+  assert.equal(prompts(questions).join(""), "abcd");
 });
 
 test("picked questions bring everything along and are independent of the original", () => {

@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import QRCode from "qrcode";
 import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
+import { soundUrl, wav } from "../test/sound.ts";
 import { rounds } from "./rehearsal.mjs";
 
 const folder = new URL("../docs/screens/", import.meta.url).pathname;
@@ -56,6 +57,56 @@ const party = {
         text: "Three hearts, and I still forgot your birthday.",
         motion: "pop",
       },
+    },
+  ],
+};
+
+// A round of its own, so that the other pictures keep their numbers.
+const tunes = {
+  id: "tunes",
+  title: "Name that tune",
+  theme: "#3156d3",
+  music: false,
+  questions: [
+    {
+      type: "single",
+      prompt: "Which instrument is playing?",
+      options: options("Clarinet", "Cello", "Tuning fork", "Harp"),
+      correct: [2],
+      seconds: 30,
+      clip: soundUrl("wav", wav(60)),
+    },
+  ],
+};
+
+const dinner = {
+  ...tunes,
+  id: "dinner",
+  title: "After dinner",
+  theme: "#8a3b12",
+  questions: [
+    {
+      type: "ratings",
+      prompt: "How was the dinner?",
+      options: options("Toast", "Salmon", "Cheese", "Apple pie"),
+      correct: [],
+      seconds: 60,
+    },
+  ],
+};
+
+// Played apart from the party, so that its pictures stay as they are.
+const outing = {
+  ...party,
+  id: "outing",
+  title: "Plans for the summer",
+  questions: [
+    {
+      type: "favorites",
+      prompt: "Where should we go together next summer?",
+      options: options("Cabin", "City trip", "Beach", "Hiking"),
+      correct: [],
+      seconds: 60,
     },
   ],
 };
@@ -191,6 +242,16 @@ async function reveal(host, phone, name) {
   await Promise.all([inPhase(host, "results"), inPhase(phone, "results")]);
 }
 
+// Only one game can run at a time. Before the first results, the browser asks
+// instead of the app.
+async function endGame(host) {
+  host.once("dialog", (dialog) => dialog.accept());
+  await click(host, "End game");
+  const close = host.getByRole("button", { name: "Close without saving" });
+  if (await close.isVisible()) await close.click();
+  await host.getByRole("heading", { name: "My quizzes" }).waitFor();
+}
+
 async function capturePhones(link) {
   const names = ["Ari", "Bo", "Cleo", "Dani"];
   const phones = await Promise.all(names.map(() => open(link, 375, 750)));
@@ -276,6 +337,117 @@ async function captureGame(host) {
   await click(host, "Finish");
 }
 
+async function captureSound(host) {
+  await post("save", { quiz: tunes });
+  await click(host, "Library");
+  await host.locator(".pack").filter({ hasText: tunes.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+  await phone.getByLabel("Nickname").fill("Ari");
+  await click(phone, "Join game");
+  await host.getByText("1 joined").waitFor();
+  await click(host, "Start quiz");
+  await phone.getByText("Listen to the shared screen").waitFor();
+  await host.getByRole("button", { name: "Stop sound" }).waitFor();
+  await settle(host);
+  await pair("sound", host, phone);
+  await endGame(host);
+}
+
+// The long weekend splits the room, although its average is in the middle.
+const stands = {
+  Ari: [1, 8, 4],
+  Bo: [9, 7, 5],
+  Cleo: [0, 9, 3],
+  Dani: [10, 9, 6],
+  Eli: [1, 6, 4],
+  Fia: [9, 8, 4],
+};
+async function captureEnds() {
+  const question = {
+    type: "ends",
+    prompt: "Where would you rather be?",
+    ends: ["Beach", "Mountains"],
+    options: options(
+      "A long weekend",
+      "New Year’s Eve",
+      "A week with the kids",
+    ),
+    correct: [],
+    seconds: 60,
+  };
+  const quiz = {
+    ...party,
+    id: "ends",
+    title: "Holidays",
+    questions: [question],
+  };
+  await post("save", { quiz });
+  const host = await open("/", 1280, 720);
+  await host.locator(".pack").filter({ hasText: quiz.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const phones = [];
+  for (const name of Object.keys(stands)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await phone.getByRole("radio", { name: "Hedgehog" }).check();
+    await click(phone, "Join game");
+    phones.push(phone);
+  }
+  await host.getByText(phones.length + " joined").waitFor();
+  await click(host, "Start quiz");
+  for (const [i, steps] of Object.values(stands).entries()) {
+    const sliders = phones[i].getByRole("slider");
+    await sliders.first().waitFor();
+    for (const [j, step] of steps.entries()) {
+      // A step that the mark stands on already would not count as a touch.
+      await sliders.nth(j).fill("2");
+      await sliders.nth(j).fill(String(step));
+    }
+    await click(phones[i], "Submit");
+    await phones[i].locator(".receipt").waitFor();
+  }
+  await reveal(host, phones[0]);
+  await settle(host);
+  await pair("ends", host, phones[0]);
+  await endGame(host);
+}
+
+async function captureFavorites() {
+  await post("save", { quiz: outing });
+  const host = await open("/", 1280, 720);
+  await host.locator(".pack").filter({ hasText: outing.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const orders = {
+    Ari: ["Cabin", "Beach", "Hiking", "City trip"],
+    Bo: ["Beach", "Cabin", "City trip", "Hiking"],
+    Cleo: ["Cabin", "Beach", "City trip", "Hiking"],
+    Dani: ["Beach", "Cabin", "Hiking", "City trip"],
+    Eli: ["Cabin", "City trip", "Beach", "Hiking"],
+  };
+  const phones = [];
+  for (const name of Object.keys(orders)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await click(phone, "Join game");
+    phones.push(phone);
+    await host.getByText(phones.length + " joined").waitFor();
+  }
+  await click(host, "Start quiz");
+  for (const [i, order] of Object.values(orders).entries()) {
+    for (const name of order)
+      await phones[i].locator("button.vote-tile", { hasText: name }).click();
+    await click(phones[i], "Submit");
+    await phones[i].locator(".receipt").waitFor();
+  }
+  await reveal(host, phones[3]);
+  await pair("favorites", host, phones[3]);
+  await endGame(host);
+}
+
 function addSampleReport() {
   const db = new DatabaseSync(join(data, "sessions.sqlite"));
   try {
@@ -309,6 +481,45 @@ async function captureReports(host) {
   await host
     .getByRole("region", { name: "Combined standings" })
     .screenshot({ path: file("combined-standings") });
+}
+
+// A game of its own, after everything else, so that the other pictures stay as
+// they are. It leaves no report.
+async function captureTeams(host) {
+  await click(host, "Library");
+  await host.locator(".pack").filter({ hasText: party.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  await host.getByRole("combobox", { name: "Teams" }).selectOption("3");
+  const guests = [
+    ["Ari", "Hedgehog", "Owls"],
+    ["Bo", "Fox", "Owls"],
+    ["Cleo", "Frog", "Foxes"],
+    ["Dani", "Badger", "Foxes"],
+    ["Ed", "Wolf", "Foxes"],
+    ["Freja", "Cat", "Bats"],
+    ["Gustav", "Hare"],
+  ];
+  const phones = [];
+  for (const [i, [name, pet, team]] of guests.entries()) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    phones.push(phone);
+    await phone.getByRole("radio", { name: pet }).check();
+    await phone.getByLabel("Nickname").fill(name);
+    await click(phone, "Join game");
+    await host.getByText(i + 1 + " joined").waitFor();
+    if (!team) continue;
+    await phone.getByRole("button", { name: new RegExp("^" + team) }).click();
+    await phone.getByText("You are in the " + team).waitFor();
+  }
+  const [ari] = phones;
+  await ari.getByText("7 joined").waitFor();
+  await pair("teams", host, ari);
+  await click(host, "Start quiz");
+  await answer(host, phones, [1, 1, 1, 0, 1, 2, 1]);
+  await reveal(host, ari);
+  await pair("team-results", host, ari);
+  await endGame(host);
 }
 
 const post = (action, body) =>
@@ -361,6 +572,100 @@ async function captureConnect(host) {
   await save("assign");
 }
 
+// The photo of the sample question, as a file that a host could add.
+async function drawSky() {
+  const page = await browser.newPage({
+    viewport: { width: 1200, height: 750 },
+  });
+  const sky = readFileSync(new URL("night-sky.svg", import.meta.url), "utf8");
+  await page.setContent("<style>body{margin:0}</style>" + sky);
+  const png = await page.screenshot();
+  await page.close();
+  return "data:image/png;base64," + png.toString("base64");
+}
+
+// Six people look for the North Star, and two of them pick another one. Both
+// numbers are shares of the photo.
+const guesses = {
+  Ari: [0.58, 0.4],
+  Bo: [0.565, 0.375],
+  Cleo: [0.6, 0.42],
+  Dani: [0.77, 0.23],
+  Eli: [0.59, 0.385],
+  Fia: [0.47, 0.72],
+};
+async function captureSpot(host) {
+  const question = {
+    type: "spot",
+    prompt: "Where is the North Star?",
+    image: await drawSky(),
+    options: [],
+    correct: [5808, 3987, 600, 10_000, 6250],
+    seconds: 60,
+  };
+  const quiz = { ...party, id: "stars", title: "Stars", questions: [question] };
+  await post("save", { quiz });
+  await host.reload();
+  await host.locator(".pack").filter({ hasText: quiz.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const phones = [];
+  for (const name of Object.keys(guesses)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await phone.getByRole("radio", { name: "Hedgehog" }).check();
+    await click(phone, "Join game");
+    phones.push(phone);
+  }
+  await host.getByText(phones.length + " joined").waitFor();
+  await click(host, "Start quiz");
+  for (const [i, [x, y]] of Object.values(guesses).entries()) {
+    // The box has a style once the photo has loaded and given it a shape.
+    const photo = phones[i].locator(".spot[style]");
+    const { width, height } = await photo.boundingBox();
+    await photo.click({ position: { x: x * width, y: y * height } });
+    await click(phones[i], "Submit");
+    await phones[i].locator(".receipt").waitFor();
+  }
+  await reveal(host, phones[0], "spot");
+  await endGame(host);
+}
+
+async function captureRatings(host) {
+  await post("save", { quiz: dinner });
+  await click(host, "Library");
+  await host.locator(".pack").filter({ hasText: dinner.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  // Not everyone eats cheese.
+  const ratings = {
+    Ari: { Toast: 3, Salmon: 5, "Apple pie": 5 },
+    Bo: { Toast: 4, Salmon: 4, Cheese: 4, "Apple pie": 5 },
+    Cleo: { Toast: 3, Salmon: 4, "Apple pie": 4 },
+    Dani: { Toast: 2, Salmon: 4, Cheese: 5, "Apple pie": 5 },
+    Eli: { Toast: 4, Salmon: 5, Cheese: 3, "Apple pie": 4 },
+  };
+  const phones = [];
+  for (const [name, given] of Object.entries(ratings)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await click(phone, "Join game");
+    phones.push([phone, given]);
+  }
+  await host.getByText(phones.length + " joined").waitFor();
+  await click(host, "Start quiz");
+  for (const [phone, given] of phones) {
+    for (const [course, mark] of Object.entries(given))
+      await click(phone, course + ": " + mark);
+    await click(phone, "Submit");
+    await phone.locator(".receipt").waitFor();
+  }
+  const [[ari]] = phones;
+  await reveal(host, ari);
+  await pair("ratings", host, ari);
+  await endGame(host);
+}
+
 async function captureWorksheet() {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 720 },
@@ -378,7 +683,13 @@ try {
   await captureEditor(host);
   await captureGame(host);
   await captureReports(host);
+  await captureFavorites();
+  await captureEnds();
   await captureConnect(host);
+  await captureSpot(host);
+  await captureTeams(host);
+  await captureSound(await open("/", 1280, 720));
+  await captureRatings(await open("/", 1280, 720));
   await captureWorksheet();
 } finally {
   await browser.close();

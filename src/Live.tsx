@@ -17,12 +17,14 @@ import {
   Dices,
 } from "lucide-react";
 import type { Socket } from "socket.io-client";
-import type { Answer, Question, Result, State } from "./types.ts";
+import type { Answer, Question, Rank, Result, State } from "./types.ts";
 import {
   answerLimit,
   awardsPoints,
   breakdown,
+  isRanked,
   isScored,
+  numberFromInput,
   valid,
   place,
   wordCounts,
@@ -33,10 +35,25 @@ import { Reader, useReader } from "./Reader.tsx";
 import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
 import { animals, pickAnimal, type Animal } from "./animals.ts";
+import {
+  inRightOrder,
+  isComplete,
+  markedChoices,
+  tapChoice,
+  votesFor,
+} from "./choices.ts";
 import { Cover } from "./Cover.tsx";
 import { Critter } from "./Critter.tsx";
+import { SpotResult, SpotVote } from "./Spot.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
+import {
+  MyTeam,
+  Standings,
+  TeamCount,
+  TeamPicker,
+  TeamRoster,
+} from "./Teams.tsx";
 import {
   Door,
   EndGame,
@@ -48,6 +65,9 @@ import {
   RemovableNames,
   TypedAnswers,
 } from "./HostTools.tsx";
+import { ClipControls, ClipNotice, loadingText, useClip } from "./Clip.tsx";
+import { EndsBoard, EndsTask } from "./Ends.tsx";
+import { Favorites } from "./Favorites.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import { Notes } from "./Notes.tsx";
 import { TitleCard } from "./TitleCard.tsx";
@@ -57,10 +77,11 @@ import {
   Receipt,
   PersonalBadges,
 } from "./Reveal.tsx";
-import { loadPhoto } from "./pictureLoad.ts";
+import { loadPhoto, loadSound } from "./pictureLoad.ts";
 import { scoreFor } from "./music.ts";
 import { playMusic } from "./playMusic.ts";
 import { QuestionBox } from "./QuestionBox.tsx";
+import { RateEach, Ratings } from "./Ratings.tsx";
 import { answerText, letterOf } from "./answers.ts";
 import { isLastStep, questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
@@ -68,7 +89,7 @@ import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
 import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
-import { cloudTask, isWords, wordLimit } from "./words.ts";
+import { cloudTask, wordLimit } from "./words.ts";
 import { SeveralWords } from "./Words.tsx";
 
 function tiles(q: Question) {
@@ -86,14 +107,18 @@ const instructions = {
   multi: "Choose all that apply.",
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
+  favorites: "Tap your favorite first, then the next. Tap again to remove.",
+  ends: "Place each one between the two ends.",
   poll: "Poll",
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
   rating: "Rate from 1 to 5",
+  ratings: "Give 1 to 5. Leave out what you did not try. Tap again to undo.",
   picture: "Pick one picture",
   boolean: "True or false?",
   single: "Choose one answer",
   open: "Write what you think. Nobody sees who wrote what.",
+  spot: "Tap the spot. Drag your mark to adjust.",
   title: "",
 };
 function instructionFor(q: Question) {
@@ -104,6 +129,30 @@ function instructionFor(q: Question) {
 }
 
 type CastVote = (answer: Answer) => void;
+
+// The number keyboard of an iPhone has no minus sign.
+function ChangeSign({
+  text,
+  write,
+}: {
+  text: string;
+  write: (text: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="secondary change-sign"
+      aria-label="Change the sign"
+      onClick={(e) => {
+        write(/^\s*[-−]/.test(text) ? text.replace(/[-−]/, "") : "-" + text);
+        // Keep the keyboard open.
+        e.currentTarget.form?.querySelector("input")?.focus();
+      }}
+    >
+      ±
+    </button>
+  );
+}
 
 function TypedAnswer({
   q,
@@ -118,9 +167,10 @@ function TypedAnswer({
 }) {
   const numeric = q.type === "number";
   const answer = numeric
-    ? text.trim().replace(",", ".").replace("−", "-")
+    ? numberFromInput(text)
     : text.trim().replace(/\s+/g, " ");
   const ready = valid(q, answer);
+  const wrong = !!answer && answer !== "-" && !ready;
   const field = {
     "aria-label": "Your answer",
     placeholder: "Your answer",
@@ -141,17 +191,16 @@ function TypedAnswer({
         <input
           {...field}
           inputMode={numeric ? "decimal" : "text"}
-          aria-invalid={!!answer && !ready}
+          aria-invalid={wrong}
           onChange={(e) => write(e.target.value)}
         />
       )}
+      {numeric && <ChangeSign text={text} write={write} />}
       <button disabled={!ready}>
         <Send size={18} />
         Submit
       </button>
-      {answer && !ready && (
-        <p role="alert">Enter a number such as 7 or −3.5.</p>
-      )}
+      {wrong && <p role="alert">Enter a number such as 7 or −3.5.</p>}
     </form>
   );
 }
@@ -222,19 +271,13 @@ export function Vote({
 }) {
   const [choice, select] = useState<number[]>([]);
   const [text, write] = useState("");
-  const order = q.type === "order",
-    many = q.type === "multi" || order,
-    rating = q.type === "rating";
+  const order = isRanked(q),
+    many = q.type === "multi" || order;
   const options = tiles(q);
   function choose(index: number) {
     if (!onVote) return;
     if (!many) onVote([index]);
-    else
-      select(
-        choice.includes(index)
-          ? choice.filter((v) => v !== index)
-          : [...choice, index],
-      );
+    else select(tapChoice(choice, index));
   }
 
   return (
@@ -244,15 +287,21 @@ export function Vote({
       }
     >
       <p>{instructionFor(q)}</p>
-      {options.length ? (
+      {q.type === "ratings" && onVote ? (
+        <RateEach q={q} onVote={onVote} />
+      ) : q.type === "ends" ? (
+        <EndsTask q={q} onVote={onVote} />
+      ) : options.length ? (
         <ChoiceGrid
           options={options}
           choice={choice}
           choose={onVote ? choose : undefined}
           order={order}
           many={many}
-          rating={rating}
+          rating={q.type === "rating"}
         />
+      ) : q.type === "spot" ? (
+        onVote && <SpotVote src={q.image} onVote={onVote} />
       ) : !onVote ? null : wordLimit(q) > 1 ? (
         <SeveralWords q={q} timeLeft={timeLeft} onVote={onVote} />
       ) : (
@@ -261,7 +310,7 @@ export function Vote({
       {many && onVote && (
         <button
           className="vote-submit"
-          disabled={order ? choice.length !== options.length : !choice.length}
+          disabled={!isComplete(q, choice)}
           onClick={() => onVote(choice)}
         >
           Submit
@@ -307,7 +356,7 @@ function Summary({ s, q }: { s: State; q: Question }) {
         <>
           <strong>{outcome}</strong>
           <PersonalBadges me={s.me} mine={mine} streaks={scored} />
-          {mine && (
+          {mine && q.type !== "spot" && (
             <div className="your-choice">
               Your pick · {answerText(q, mine.answer)}
             </div>
@@ -331,11 +380,8 @@ function Bar({
   option: ReturnType<typeof tiles>[number];
   responses: Result[];
 }) {
-  const count = responses.filter(
-    ({ answer }) =>
-      Array.isArray(answer) && !isWords(answer) && answer.includes(index),
-  ).length;
-  const position = Array.isArray(q.correct) ? q.correct.indexOf(index) : -1;
+  const count = votesFor(responses, index);
+  const position = markedChoices(q).indexOf(index);
   const order = q.type === "order";
   return (
     <div className={"live-bar" + (position >= 0 ? " right" : "")}>
@@ -444,12 +490,26 @@ function OpenAnswers({ session, s }: StageProps) {
   );
 }
 
+// No points either, so the lines get the width of the leaderboard.
+function EndsResults({ s, q }: { s: State; q: Question }) {
+  const results = s.results ?? [];
+  return (
+    <>
+      <Summary s={s} q={q} />
+      <EndsBoard
+        q={q}
+        results={results}
+        mine={s.me && results.find(({ name }) => name === s.me?.name)}
+      />
+    </>
+  );
+}
+
 function Results({ session, s, q }: StageProps & { q: Question }) {
   const responses = s.results ?? [];
+  const mine = s.me && responses.find((r) => r.name === s.me?.name);
   const { correct } = q;
-  const options = tiles(q);
-  if (q.type === "order" && Array.isArray(correct))
-    options.sort((a, b) => correct.indexOf(a.index) - correct.indexOf(b.index));
+  const options = inRightOrder(q, tiles(q));
   const wordy = options.some((o) => o.text.length > 75);
   return (
     <>
@@ -463,14 +523,21 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
           {typeof correct === "string" && correct && (
             <h2>Answer · {correct}</h2>
           )}
-          {options.map((option) => (
-            <Bar
-              key={option.index}
-              q={q}
-              option={option}
-              responses={responses}
-            />
-          ))}
+          {q.type === "spot" && <SpotResult s={s} q={q} />}
+          {q.type === "favorites" ? (
+            <Favorites q={q} results={responses} mine={mine} />
+          ) : q.type === "ratings" ? (
+            <Ratings q={q} results={responses} mine={mine} />
+          ) : (
+            options.map((option) => (
+              <Bar
+                key={option.index}
+                q={q}
+                option={option}
+                responses={responses}
+              />
+            ))
+          )}
           <Words session={session} s={s} q={q} />
         </div>
         {s.secret ? (
@@ -478,12 +545,14 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
         ) : (
           <div>
             <h2>Leaderboard</h2>
-            <Board
-              ranks={s.ranks}
-              finished={false}
-              me={s.me}
-              previousOrder={s.previousOrder}
-            />
+            <Standings teams={s.teams} me={s.me?.name}>
+              <Board
+                ranks={s.ranks}
+                finished={false}
+                me={s.me}
+                previousOrder={s.previousOrder}
+              />
+            </Standings>
           </div>
         )}
       </div>
@@ -623,8 +692,10 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   const exit = useRef(onExit);
   exit.current = onExit;
 
+  const sounds = useSounds({ host, state, muted, expired, online });
   // Socket listeners keep only stable refs and setters between renders.
   const connection = {
+    playsIn: sounds.clip.playsIn,
     socket,
     host,
     initialPin,
@@ -641,8 +712,6 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     exit,
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
-  const reader = useReader(host, state, muted || expired || !online);
-  useMusic(host, state, muted || reader.reading || expired || !online);
   return {
     host,
     contrast: useContrast(host),
@@ -655,7 +724,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     busy,
     expired,
     setExpired,
-    reader,
+    ...sounds,
     muted,
     mute,
     join: (pin: string, name: string) =>
@@ -666,6 +735,19 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
 }
 
 type Session = ReturnType<typeof useSession>;
+type Sounds = Pick<Session, "host" | "state" | "muted" | "expired" | "online">;
+
+// One thing is heard at a time. The sound of the question goes first, then the
+// voice that reads it, and the music fills the rest. Music plays on every host
+// screen, so it also makes way for a sound that comes from another one.
+function useSounds({ host, state, muted, expired, online }: Sounds) {
+  const clip = useClip(state, muted);
+  const silent = muted || expired || !online;
+  const reader = useReader(host, state, silent, clip.playing);
+  const taken = clip.playing || clip.elsewhere || reader.reading;
+  useMusic(host, state, silent || taken);
+  return { clip, reader };
+}
 
 // Browsers play nothing before a click on the page. The host has clicked Start
 // game, but not after a reload. Then the first click anywhere starts the music.
@@ -702,6 +784,8 @@ function useMusic(host: boolean, state: State | undefined, silent: boolean) {
 }
 
 type Connection = Pick<Props, "socket" | "host" | "initialPin"> & {
+  // Whether this screen makes the sound of that game.
+  playsIn: (pin: string) => boolean;
   update: React.Dispatch<React.SetStateAction<State | undefined>>;
   setPin: (pin: string) => void;
   setName: (name: string) => void;
@@ -745,7 +829,9 @@ function request(
           )
             localStorage.removeItem("player-" + activeCode.current);
           sessionStorage.removeItem("current-game");
-        } catch {}
+        } catch {
+          // Storage may be blocked. Then there is nothing to forget.
+        }
         activeCode.current = "";
         update(undefined);
       }
@@ -799,7 +885,9 @@ function resume(session: Connection) {
   else {
     try {
       activeCode.current ||= sessionStorage.getItem("current-game") || "";
-    } catch {}
+    } catch {
+      // Storage may be blocked. The player types the PIN instead.
+    }
     const code = activeCode.current;
     if (!code) return;
     identity.current ??= identityFor(code);
@@ -816,7 +904,9 @@ function forgetPlayer({ activeCode, identity, update }: Connection) {
   try {
     sessionStorage.removeItem("current-game");
     localStorage.removeItem("player-" + activeCode.current);
-  } catch {}
+  } catch {
+    // Storage may be blocked. Then there is nothing to forget.
+  }
   identity.current = undefined;
   activeCode.current = "";
   update(undefined);
@@ -835,20 +925,23 @@ function closeSession(session: Connection) {
 }
 
 async function prepare(
-  { socket, setError }: Connection,
+  { socket, setError, playsIn }: Connection,
   photos: Map<string, string>,
-  pin: string,
-  index: number,
-  urls: string[],
+  { pin, index, pictures = [], clip }: State,
   signal: AbortSignal,
 ) {
+  const fetched = async (url: string, load: typeof loadPhoto) => {
+    const data = await load(url, signal);
+    if (!signal.aborted) photos.set(url, data);
+  };
+  // The game goes on without a sound. The player tries again and says so.
+  const sound =
+    clip && playsIn(pin) && fetched(clip, loadSound).catch(() => {});
   try {
-    await Promise.all(
-      urls.map(async (url) => {
-        const data = await loadPhoto(url, signal);
-        if (!signal.aborted) photos.set(url, data);
-      }),
-    );
+    await Promise.all([
+      sound,
+      ...pictures.map((url) => fetched(url, loadPhoto)),
+    ]);
   } catch {
     if (!signal.aborted)
       setError("A picture failed to load. Check Wi-Fi and reload the page.");
@@ -878,7 +971,7 @@ function roundReceiver(session: Connection) {
     if (s.phase === "loading" && s.pictures) {
       photos.clear();
       loading = new AbortController();
-      void prepare(session, photos, s.pin, s.index, s.pictures, loading.signal);
+      void prepare(session, photos, s, loading.signal);
     } else if (s.question && photos.size) {
       // Display the bytes we actually decoded, including a successful retry.
       const local = (src?: string) =>
@@ -887,6 +980,7 @@ function roundReceiver(session: Connection) {
         ...s,
         question: {
           ...s.question,
+          clip: local(s.question.clip),
           image: local(s.question.image),
           options: s.question.options.map((o) => ({
             ...o,
@@ -1073,16 +1167,23 @@ const isShow = ({ phase }: State) =>
 const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
 
 function SoundControls({ session, s }: StageProps) {
-  const { reader, muted, mute } = session;
+  const { reader, clip, muted, mute } = session;
   const voice = s.phase !== "finished" && reader.voice;
-  const sound = voice ? (s.music ? "music and voice" : "voice") : "music";
+  const sounds = [
+    s.music && "music",
+    clip.offered && "sound clip",
+    voice && "voice",
+  ].filter((sound) => typeof sound === "string");
   return (
     <>
       {s.phase !== "finished" && <Reader {...reader} />}
-      {(s.music || voice) && (
+      {sounds.length > 0 && (
         <button
           className="secondary"
-          aria-label={(muted ? "Enable " : "Mute ") + sound}
+          aria-label={
+            (muted ? "Enable " : "Mute ") +
+            new Intl.ListFormat("en-GB").format(sounds)
+          }
           onClick={() => mute(!muted)}
         >
           {muted ? <VolumeX /> : <Volume2 />}
@@ -1169,6 +1270,7 @@ function LiveHeader({ session, s }: StageProps) {
           )}
         </strong>
       )}
+      <MyTeam s={s} hidden={isShow(s)} />
       {host && <SoundControls session={session} s={s} />}
       {host && <HighContrast {...session.contrast} />}
       {host && <CheerSwitch session={session} s={s} />}
@@ -1228,13 +1330,44 @@ function StartControls({
   );
 }
 
+// Who has joined, and in which team if there are any.
+function Roster({ session, s }: StageProps) {
+  const { host, online } = session;
+  const waiting = session.busy || !online;
+  const names = (ranks: Rank[]) =>
+    host ? (
+      <RemovableNames
+        ranks={ranks}
+        disabled={waiting}
+        remove={(name) => session.request("remove", { ...expected(s), name })}
+      />
+    ) : (
+      ranks.map(({ name, animal }) => (
+        <span key={name}>
+          <Critter animal={animal} />
+          {name}
+        </span>
+      ))
+    );
+  if (!s.teams) return <div className="live-roster">{names(s.ranks)}</div>;
+  if (host) return <TeamRoster teams={s.teams} ranks={s.ranks} names={names} />;
+  return (
+    <TeamPicker
+      teams={s.teams}
+      me={s.me?.name}
+      waiting={waiting}
+      choose={(team) => session.request("team", { pin: s.pin, team })}
+    />
+  );
+}
+
 function Lobby({
   session,
   s,
   network,
   next,
 }: StageProps & { network: Props["network"]; next: () => void }) {
-  const { host, busy, online } = session;
+  const { host } = session;
   return (
     <div className="live-lobby">
       {s.cover && <Cover src={s.cover} />}
@@ -1256,27 +1389,21 @@ function Lobby({
         {lobbyRules(s).map((rule) => (
           <p key={rule}>{rule}</p>
         ))}
-        <h2 className="row">
-          <Users /> {s.ranks.length} joined
-        </h2>
-        <div className="live-roster">
-          {host ? (
-            <RemovableNames
-              ranks={s.ranks}
-              disabled={busy || !online}
-              remove={(name) =>
-                session.request("remove", { ...expected(s), name })
+        <div className="row">
+          <h2 className="row">
+            <Users /> {s.ranks.length} joined
+          </h2>
+          {host && (
+            <TeamCount
+              count={s.teams?.length}
+              disabled={!session.online}
+              change={(count) =>
+                session.request("teams", { ...expected(s), count })
               }
             />
-          ) : (
-            s.ranks.map(({ name, animal }) => (
-              <span key={name}>
-                <Critter animal={animal} />
-                {name}
-              </span>
-            ))
           )}
         </div>
+        <Roster session={session} s={s} />
         {host && <StartControls session={session} s={s} next={next} />}
       </div>
     </div>
@@ -1302,6 +1429,30 @@ function QuestionPhoto({ s, q }: { s: State; q: Question }) {
         animationDelay: -duration * sharpness + "ms",
       }}
     />
+  );
+}
+
+function QuestionPrompt({
+  s,
+  q,
+  host,
+}: {
+  s: State;
+  q: Question;
+  host?: boolean;
+}) {
+  const spot = q.type === "spot";
+  // A phone points at the photo itself, and the results show it with the marks.
+  const photo = q.image && (!spot || (host && s.phase === "question"));
+  return (
+    <div
+      className="live-prompt"
+      data-long={q.prompt.length > 80 || undefined}
+      data-spot={spot || undefined}
+    >
+      {photo && <QuestionPhoto s={s} q={q} />}
+      <h1>{q.prompt}</h1>
+    </div>
   );
 }
 
@@ -1347,13 +1498,10 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         </div>
       )}
       {(!asking || !s.voted || !isScored(q)) && (
-        <div
-          className="live-prompt"
-          data-long={q.prompt.length > 80 || undefined}
-        >
-          {q.image && <QuestionPhoto s={s} q={q} />}
-          <h1>{q.prompt}</h1>
-        </div>
+        <QuestionPrompt s={s} q={q} host={session.host} />
+      )}
+      {asking && s.listen && s.me && (
+        <p className="vote-rule">Listen to the shared screen</p>
       )}
       {asking && rule && (
         <p className="vote-rule" data-golden={q.golden}>
@@ -1364,6 +1512,8 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         <Asking session={session} s={s} q={q} />
       ) : q.type === "open" ? (
         <OpenAnswers session={session} s={s} />
+      ) : q.type === "ends" ? (
+        <EndsResults s={s} q={q} />
       ) : (
         <Results session={session} s={s} q={q} />
       )}
@@ -1395,11 +1545,12 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
     <footer className="row">
       <span>PIN {s.pin}</span>
       {!finished && <GameDoor session={session} s={s} />}
-      {s.phase === "results" && s.question?.meme && (
-        <LiveMeme key={s.index} meme={s.question.meme} />
-      )}
+      <ClipControls clip={session.clip} />
       {!!s.auto && ["results", "loading", "card"].includes(s.phase) && (
         <UpNext s={s} session={session} />
+      )}
+      {s.phase === "results" && s.question?.meme && (
+        <LiveMeme key={s.index} meme={s.question.meme} />
       )}
       {asking && (
         <SteadyButton
@@ -1443,12 +1594,13 @@ function Stage({
   if (s.phase === "loading")
     return (
       <div className="live-final" role="status">
-        <h1>Loading pictures…</h1>
-        <p>The timer starts when the pictures are ready.</p>
+        <h1>{loadingText(s).title}</h1>
+        <p>{loadingText(s).hint}</p>
         {host && (
           <p>
             Waiting for {s.waiting} {s.waiting === 1 ? "screen" : "screens"}.
-            You can start anyway if a phone is asleep.
+            You can start anyway
+            {s.pictures?.length ? " if a phone is asleep" : ""}.
           </p>
         )}
       </div>
@@ -1457,7 +1609,9 @@ function Stage({
     return (
       <div className="live-final">
         <h1>Final scores</h1>
-        <Board ranks={s.ranks} finished me={s.me} />
+        <Standings teams={s.teams} me={s.me?.name} finished>
+          <Board ranks={s.ranks} finished me={s.me} />
+        </Standings>
       </div>
     );
   if (s.phase === "results" && !q) return <h1>Question skipped</h1>;
@@ -1475,6 +1629,7 @@ export function Live(props: Props) {
   const lobby = s.phase === "lobby";
   const revealing = isShow(s);
   function next(s: State) {
+    session.clip.ready(s.pin);
     session.request("next", expected(s));
   }
   return (
@@ -1486,6 +1641,7 @@ export function Live(props: Props) {
     >
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
+      {host && <ClipNotice clip={session.clip} />}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
       <QuestionBox
         key={s.pin}

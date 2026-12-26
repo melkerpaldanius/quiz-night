@@ -185,7 +185,7 @@ test("an interrupted script download shows a retry link that preserves the game 
   assert.equal(await p.getByLabel("Game PIN").inputValue(), "123456");
 });
 
-test("only a screen that shows a QR code downloads what draws it", async (t) => {
+test("a phone joins without the modules for drawing QR codes and editing quizzes", async (t) => {
   const { server, browser } = await browserFixture(t);
   const visit = async () => {
     const page = await browser.newPage();
@@ -209,6 +209,7 @@ test("only a screen that shows a QR code downloads what draws it", async (t) => 
   await phone.page.getByText("You're in!").waitFor();
   assert.ok(phone.files.includes("/app.js"));
   assert.ok(!phone.files.includes("/qr.js"));
+  assert.ok(!phone.files.includes("/quiz-file.js"));
 });
 
 test(

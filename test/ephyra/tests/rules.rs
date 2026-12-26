@@ -47,9 +47,38 @@ fn only_the_exact_answer_earns_points(
     );
 }
 
+/// guide.md: "Everyone who points inside the circle is right. A mark on the
+/// edge counts", and the circle is round on a photo of any shape.
+#[ephyra::test(tests = 20_000)]
+fn a_mark_is_right_inside_a_round_circle_only(
+    #[ephyra(gen = (gens::int(0i64..=10_000), gens::int(0i64..=10_000)))] middle: (i64, i64),
+    #[ephyra(gen = gens::int(500i64..=5000))] radius: i64,
+    #[ephyra(gen = gens::int(1i64..=10_000))] shorter: i64,
+    tall: bool,
+    #[ephyra(gen = (gens::int(-1i64..=10_001), gens::int(-1i64..=10_001)))] mark: (i64, i64),
+) {
+    let (width, height) = if tall {
+        (shorter, 10_000)
+    } else {
+        (10_000, shorter)
+    };
+    let question = json!({"type": "spot", "prompt": "?", "options": [], "seconds": 20,
+        "correct": [middle.0, middle.1, radius, width, height]});
+    let across = i128::from((mark.0 - middle.0) * width);
+    let down = i128::from((mark.1 - middle.1) * height);
+    let on_photo = [mark.0, mark.1].iter().all(|n| (0..=10_000).contains(n));
+    let inside = across * across + down * down <= i128::from(radius * 10_000).pow(2);
+    ephyra::cover(on_photo && inside, "the mark is right");
+    ephyra::cover(on_photo && !inside, "the mark is wrong");
+    assert_eq!(
+        score(question, json!([mark.0, mark.1]), 1.0),
+        if on_photo && inside { 1000 } else { 0 }
+    );
+}
+
 /// Letters that Nordic hosts and phones actually produce.
 fn word() -> impl Gen<Value = String> {
-    let letters = "abzABZ019 -'.åäöÅÄÖéÉüñøæÆçšžßŁł🎲".chars().collect();
+    let letters = "abzABZ019 -'.åäöÅÄÖéÉüñøæÆçšžßẞŁł🎲".chars().collect();
     gens::string_len(gens::pick_from(letters), 1..=12)
         .filter("blank", |w: &String| !w.trim().is_empty())
 }
@@ -66,17 +95,7 @@ fn typed_answers_ignore_capitals_and_outer_spaces(
 ) {
     let pad = if padding { "  " } else { "" };
     let lower = format!("{pad}{}{pad}", key.to_lowercase());
-    // ß has no single capital on a keyboard, so leave it as it is.
-    let upper: String = key
-        .chars()
-        .map(|c| {
-            if c == 'ß' {
-                "ß".into()
-            } else {
-                c.to_uppercase().to_string()
-            }
-        })
-        .collect();
+    let upper = key.to_uppercase();
     assert_eq!(
         score(text_question(&key), json!(lower), 1.0),
         1000,
@@ -123,7 +142,7 @@ fn typed_answers_accept_what_a_phone_makes_of_them(#[ephyra(gen = word())] key: 
 /// the number of hyphens in a row do not count. `word()` has no other dashes.
 fn same_word(a: &str, b: &str) -> bool {
     let fold = |s: &str| {
-        let mut out = s.nfc().collect::<String>().trim().to_lowercase();
+        let mut out = s.nfc().collect::<String>().trim().to_lowercase().replace('ß', "ss");
         while out.contains("--") {
             out = out.replace("--", "-");
         }
@@ -197,11 +216,7 @@ fn every_accepted_spelling_counts_and_no_other(
     for spelling in &accept {
         assert_eq!(
             score(question.clone(), json!(spelling.to_uppercase()), left),
-            if same_word(&spelling.to_uppercase(), spelling) {
-                main
-            } else {
-                0
-            },
+            main,
             "{spelling:?}"
         );
         assert_eq!(score(question.clone(), json!(spelling), left), main);
@@ -313,6 +328,75 @@ fn the_nearest_guesses_win(key: (i64, i64), guesses: Vec<(i64, i64, Style)>) {
     assert_eq!(won, json!(expected), "nearest to {key} of {texts:?}");
 }
 
+/// guide.md: "asks for 1 to 5 for each of two to six things ... Players can
+/// leave out what they did not try, but they rate at least one thing".
+#[ephyra::test(tests = 20_000)]
+fn a_vote_rates_at_least_one_of_the_things(
+    #[ephyra(gen = gens::int(2usize..=6))] things: usize,
+    #[ephyra(gen = gens::vec(gens::int(-1i64..=6)).len(7..=7))] mut marks: Vec<i64>,
+    // Often as many as there are things, and sometimes any other number.
+    #[ephyra(gen = gens::int(0usize..=14))] length: usize,
+) {
+    marks.truncate(if length > 7 { things } else { length });
+    let question = json!({"type": "ratings", "prompt": "?", "seconds": 20, "correct": [],
+        "options": vec![json!({"text": "Soup"}); things]});
+    let allowed = marks.len() == things
+        && marks.iter().all(|mark| (0..=5).contains(mark))
+        && marks.iter().any(|mark| *mark > 0);
+    ephyra::cover(allowed, "the vote counts");
+    ephyra::cover(!allowed, "the vote is refused");
+    let answer = ask(&json!({"do": "points", "cases": [[question, marks, 1.0]]}));
+    assert_eq!(answer, json!([{"valid": allowed, "points": 0}]));
+}
+
+/// guide.md: "The reveal shows the average of each thing, best first. Things
+/// with the same average keep your order. Only those who rated a thing count in
+/// its average", and "a thing that nobody rated comes last".
+#[ephyra::test(tests = 20_000)]
+fn the_best_average_comes_first(
+    #[ephyra(gen = gens::int(2usize..=6))] things: usize,
+    #[ephyra(gen = gens::vec(gens::vec(gens::int(0u64..=5)).len(6..=6)).len(0..=9))] votes: Vec<
+        Vec<u64>,
+    >,
+) {
+    let answers: Vec<&[u64]> = votes.iter().map(|vote| &vote[..things]).collect();
+    let rated: Vec<(u64, u64)> = (0..things)
+        .map(|i| {
+            let given = answers.iter().map(|vote| vote[i]).filter(|mark| *mark > 0);
+            (given.clone().sum(), given.count() as u64)
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..things).collect();
+    // Whole numbers, so that equal averages are equal: a/b > c/d as ad > cb.
+    order.sort_by(|a, b| {
+        let ((sum, count), (other, others)) = (rated[*a], rated[*b]);
+        (other * count.max(1)).cmp(&(sum * others.max(1)))
+    });
+    let got = ask(&json!({"do": "ratings", "count": things, "answers": answers}));
+    let list = got.as_array().unwrap();
+    let field = |name: &str| {
+        list.iter()
+            .map(|row| row[name].as_u64())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        field("index"),
+        order.iter().map(|i| Some(*i as u64)).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        field("votes"),
+        order.iter().map(|i| Some(rated[*i].1)).collect::<Vec<_>>()
+    );
+    for (row, i) in list.iter().zip(&order) {
+        let (sum, count) = rated[*i];
+        let average = row["average"].as_f64().unwrap();
+        assert!(
+            (average * count.max(1) as f64 - sum as f64).abs() < 1e-9,
+            "{row}"
+        );
+    }
+}
+
 // --------------------------------------------------------------------- editor
 
 /// What a host can type into the fields, inside their maximum lengths.
@@ -364,6 +448,12 @@ enum Edit {
     Closest(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
     Named(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
     Golden(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
+    /// What stands at the left, or at the right.
+    End(
+        #[ephyra(gen = gens::int(0usize..=5))] usize,
+        bool,
+        #[ephyra(gen = typed())] String,
+    ),
     Card(#[ephyra(gen = gens::int(0usize..=5))] usize),
     Text(
         #[ephyra(gen = gens::int(0usize..=5))] usize,
@@ -400,6 +490,14 @@ fn a_refused_draft_always_shows_what_to_fix(items: Vec<Item>, edits: Vec<Edit>) 
             Edit::Closest(at, on) => json!({"do": "patch", "at": at, "patch": {"closest": on}}),
             Edit::Named(at, on) => json!({"do": "patch", "at": at, "patch": {"named": on}}),
             Edit::Golden(at, on) => json!({"do": "patch", "at": at, "patch": {"golden": on}}),
+            Edit::End(at, left, text) => {
+                let ends = if *left {
+                    [text, "Right"]
+                } else {
+                    ["Left", text]
+                };
+                json!({"do": "patch", "at": at, "patch": {"ends": ends}})
+            }
             Edit::Card(at) => json!({"do": "kind", "at": at, "kind": "title"}),
             Edit::Text(at, text) => json!({"do": "patch", "at": at, "patch": {"text": text}}),
         })
@@ -622,7 +720,6 @@ fn standings_survive_a_spreadsheet(players: Vec<(String, i64)>) {
     }
 }
 
-
 fn check_spreadsheet_name(name: &str, cell: &str) {
     // All original characters must survive, in order. Protection can insert
     // apostrophes before text that a spreadsheet could split into a new cell.
@@ -634,7 +731,10 @@ fn check_spreadsheet_name(name: &str, cell: &str) {
             assert_eq!(c, '\'', "unexpected character in {cell:?}");
         }
     }
-    assert!(original.next().is_none(), "{name:?} lost characters in {cell:?}");
+    assert!(
+        original.next().is_none(),
+        "{name:?} lost characters in {cell:?}"
+    );
 
     for (index, part) in cell.split([';', '\t', '\r', '\n']).enumerate() {
         let part = part.trim_start();
@@ -709,7 +809,10 @@ fn question_box_moderates_before_sharing(
             .collect();
         for guest in 0..3 {
             let remaining = 3 - questions.iter().filter(|q| q.0 == guest).count();
-            assert_eq!(actual[i][guest], json!({"ids": visible, "remaining": remaining}));
+            assert_eq!(
+                actual[i][guest],
+                json!({"ids": visible, "remaining": remaining})
+            );
         }
     }
 }

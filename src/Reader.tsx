@@ -6,7 +6,7 @@ function read(q: Question, voice: SpeechSynthesisVoice, done: () => void) {
     q.type === "rating"
       ? ["1", "2", "3", "4", "5"]
       : q.options.map((o, i) => o.text || String.fromCharCode(65 + i));
-  const lines = [q.prompt, ...choices];
+  const lines = [q.prompt, ...(q.ends ?? []), ...choices];
   let active = true;
   function finish() {
     if (!active) return;
@@ -40,6 +40,8 @@ export function useReader(
   host: boolean,
   state: State | undefined,
   silent: boolean,
+  // Another sound goes first. What has been read by then is not read again.
+  held = false,
 ) {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [uri, select] = useState("");
@@ -60,11 +62,12 @@ export function useReader(
       ? [state.pin, state.index, uri].join(":")
       : "";
   useEffect(() => {
+    if (held || (key && key === finished)) return;
     setFinished("");
     if (key && voice && state?.question)
       return read(state.question, voice, () => setFinished(key));
-  }, [key]);
-  return { voices, voice, select, reading: !!key && key !== finished };
+  }, [key, held]);
+  return { voices, voice, select, reading: !!key && !held && key !== finished };
 }
 
 export function Reader({

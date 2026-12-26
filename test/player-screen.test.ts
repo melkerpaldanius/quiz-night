@@ -94,27 +94,23 @@ test("a choice of several can be taken back, stands out and cannot be empty", as
   assert.deepEqual((await last()).params.answer, [1]);
 });
 
-test("a number may have a comma or a typographic minus", async (t) => {
+// Every way to type a number is in scoring.test.ts. This is the form around it.
+test("a number may have a comma and a typographic minus, and a wrong one is explained", async (t) => {
   const { p, show, last } = await screen(t);
-  for (const [typed, sent] of [
-    ["3,5", "3.5"],
-    ["−7", "-7"],
-    [" 12 ", "12"],
-  ]) {
-    await show("lobby", {});
-    await show("question", ask("number", { options: [] }));
-    await p.getByLabel("Your answer").fill(typed);
-    await p.getByRole("button", { name: "Submit" }).click();
-    assert.equal((await last()).params.answer, sent);
-  }
-  await show("lobby", {});
   await show("question", ask("number", { options: [] }));
-  await p.getByLabel("Your answer").fill("1.000,5");
-  await p.getByText("Enter a number such as 7").waitFor();
-  assert.equal(
-    await p.getByRole("button", { name: "Submit" }).isDisabled(),
-    true,
-  );
+  const answer = p.getByLabel("Your answer");
+  const submit = p.getByRole("button", { name: "Submit" });
+  const alert = p.getByRole("alert");
+  await answer.fill("1.000,5");
+  await alert.getByText("Enter a number such as 7 or −3.5.").waitFor();
+  assert.equal(await submit.isDisabled(), true);
+  await answer.fill(" −3,5 ");
+  await alert.waitFor({ state: "detached" });
+  await submit.click();
+  assert.deepEqual(await last(), {
+    event: "vote",
+    params: { index: 0, answer: "-3.5" },
+  });
 });
 
 test("an answer on its way cannot be sent twice, and silence is explained", async (t) => {

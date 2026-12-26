@@ -13,7 +13,7 @@ Quiz Night runs on a host computer. Players join over the local network using th
 
 ### Before a pull request
 
-1. Merge the latest `main` into the branch.
+1. Fetch the latest `main`. Start new work from it. For an existing branch, assess whether changes on `main` conflict with or affect the branch before updating it. Merge `main` into the branch and test the combined tree when there is overlap, a relevant dependency or uncertainty. Do not rebase or rebuild an otherwise independent, mergeable branch just because `main` advanced; never force-push to avoid an update.
 2. Run `npm run test:unit`, `npm run test:integration` and the browser tests for each changed screen.
 3. Run every check under [Dependencies](#dependencies), and `npm run quality` for a larger change.
 4. Update the changelog, the README, the guide and the affected pictures.
@@ -41,7 +41,7 @@ Identify coverage gaps before adding tests. Check which failures could still pas
 
 | When | Run |
 | --- | --- |
-| Every change | The new and affected tests, then `npm run test:unit` |
+| Every change | The new and affected tests, `npm run lint`, then `npm run test:unit` |
 | Before a pull request | `npm run test:integration`, and the browser tests for a changed screen |
 | Before a release | `npm test` and the release rehearsal |
 | Every week, automatically | Mutation testing and the Ephyra property tests |
@@ -58,7 +58,8 @@ Slow checks slow down development. Keep CI, tests and builds as fast as possible
 - Wait for a condition, never for a fixed time. Pass in short timings or a controlled clock when a rule depends on time.
 - Run fast checks on every push. Keep slow checks, and jobs that queue for scarce runners, from holding up a branch.
 - When something is slow, measure queue time and run time for each job and test first, then fix the largest one. Keep the scenarios that give the test its coverage when reducing repeated work.
-- When authorized to merge, refresh remote `main` and check for overlap with changes merged since testing. Wait for every applicable workflow on the pull request’s current head, including the release rehearsal when it runs on push. If a merge changes how independently tested features interact, test the combined tree before merging. After the merge, fetch `main` and verify that it contains the tested change.
+- When authorized to merge, refresh remote `main` and compare the tested head and its changes with changes merged since testing. If changes are clearly independent, the pull request is mergeable and every applicable workflow on its current head has succeeded, do not trigger another build unnecessarily. If shared rules, schemas, dependencies, tests, packaging or other behavior could interact, or if there are conflicts or uncertainty, update from `main` and test the combined tree first. Never bypass required checks or treat an unexecuted or stale check as evidence of a passing test, including the release rehearsal. After the merge, fetch `main`, verify that it contains the tested change and check the resulting CI.
+- When improving CI, measure the critical path and queue time across representative runs before and after the change. Parallelize independent test groups, balance shards by actual run time and reuse compatible artifacts only when they were produced from the same commit. Remove duplicate work only if equivalent coverage is verified on that commit. Keep expensive exploratory checks on their appropriate cadence. Preserve merge gates and do not weaken tests to make the pipeline faster.
 - Say so when a change makes a suite noticeably slower, and why it is worth it. Never gain speed by skipping, weakening or retrying a test.
 
 ### Avoid flaky tests
@@ -113,7 +114,7 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 
 ### Which fixture to use
 
-- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`.
+- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`. Wait for a step with `untilPhase` or `untilPhaseEnds`, never with a loop of your own. They give up in time and tell which phase they saw last.
 - `test/access.test.ts` asks the real server what a phone may do. Add every new API action and host message to its lists.
 - `test/stage.ts` shows the real screens with states that the test makes up. Use it for layout, wording and what a button sends. A made-up state can be one that the server never sends, so never test a rule with it.
 - `test/evening.ts` gives a real server and a page per person. Use it for a flow, and add a step to an existing one before starting another.
@@ -136,8 +137,20 @@ When closing a gap, verify that the test detects the missing or incorrect behavi
 The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
 - The [fallow](https://github.com/fallow-rs/fallow) health score MUST stay at or above 90. Aim for a score above 95. Scores from 90 through 95 pass the score check. Functions MUST be 60 lines or fewer, including in tests. `npm run quality` enforces both checks. It leaves out the penalty for files that change often, which a plain `fallow health` includes.
+- Every import MUST stay within its layer, and there MUST be no circular import at run time. `npm run quality` enforces both. `.fallowrc.json` holds the layers and `scripts/layers.json` what the rules must not import:
+
+  | Layer | Files in `src/` | May import |
+  | --- | --- | --- |
+  | Rules | Every `.ts` file that no other layer names | Only rules. Not React, Socket.IO, Express or modules of Node.js |
+  | Server | The files under `server`, such as `store.ts` and `game.ts` | Server and rules |
+  | Browser | Every `.tsx` file, and the files under `browser`, such as `download.ts` | Browser and rules. From the server only types |
+
+- A new `.ts` file belongs to the rules. Name it under `server` or `browser` only when that is where it runs, never to silence the check. The check follows imports, so it does not notice a rule that uses `document` or `fetch`.
+- `npm run lint` MUST pass. [oxlint](https://oxc.rs) checks `src/` with the few rules in `.oxlintrc.json`, above all for errors that disappear in an empty `catch` and for promises that nobody waits for. It takes a second, so run it for every change in `src/`.
+- Write `void` before a promise only when it handles its own errors. An empty `catch` MUST say in a comment why the error does not matter.
+- Keep the rules of oxlint few. Add one only after a mistake that it would have found.
 - You SHOULD run `npm run quality` for larger changes, such as a new module, a refactoring or a feature that touches several files. You MAY skip it for small ones.
-- Branch pushes and pull requests run both checks. Fix failures before merging.
+- Branch pushes and pull requests run these checks. Fix failures before merging.
 - You MUST NOT raise the score by excluding files, suppressing findings or splitting code that belongs together. A standalone script that nothing imports SHOULD be listed under `entry` in `.fallowrc.json`.
 - You SHOULD check each finding before acting on it. Fallow estimates test coverage from imports, so it can call tested code untested.
 - When you split a large function, the rules in it SHOULD move to a pure module with unit tests.
@@ -148,9 +161,9 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 
 | Where | How to check and update |
 | --- | --- |
-| `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages |
+| `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages. `oxlint-tsgolint` follows the version of TypeScript, so raise them together |
 | `.github/workflows/` | Compare the major version of each `uses:` line with `git ls-remote --tags https://github.com/<owner>/<action>` |
-| `scripts/quality.ts` | `npm view fallow version`. The version appears twice |
+| `scripts/quality.ts` | `npm view fallow version` |
 | `test/ephyra/` and `ephyra-cli` in `properties.yml` | `cargo update --manifest-path test/ephyra/Cargo.toml`, and `cargo search` for the pinned versions |
 
 - You MUST read the release notes of a new major version and run `npm test` after updating. A browser test covers what types and unit tests miss.
@@ -174,19 +187,25 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/verdicts.ts` chooses the words of the reveal.
 - `src/award.ts` works out the standings after a round, always from the standings before it, and what changes when a host approves a typed answer.
 - `src/popular.ts` decides who wins a popular vote, and `src/closest.ts` who made the closest guess.
-- `src/teams.ts` scores teams beside the players, always from the rounds so far. No total of a team is kept anywhere. While the standings are secret, screens get `teamRoster`, which knows no scores.
-- `src/mix.ts` changes the order of questions and answers. A game, an assignment and a practice each use one mixed copy from start to end.
+- `src/favorites.ts` combines everyone's favorites into the order of the room, and `src/Favorites.tsx` shows it.
+- `src/ratings.ts` holds the rules of Rate several things, and `src/Ratings.tsx` and `src/ratings.css` show it. An answer has one number for each thing, 0 for one that was left out. Never read it as places of answers. `src/averages.ts` writes averages so that different ones look different.
+- `src/ends.ts` holds the rules of Between two ends. An answer has a step from 0 to 10 for each thing, in the order of the question, so never read its numbers as places of answers. `src/Ends.tsx` and `src/ends.css` have the sliders of a phone and the lines of the room, and `src/EndsFields.tsx` the names of the ends in the editor.
+- `src/mix.ts` changes the order of questions, of their answers and of votes without names. A game, an assignment and a practice each use one mixed copy from start to end. For the votes, `src/game.ts` passes in the draws of `node:crypto`, which `src/mix.ts` cannot import because phones load it.
+- `src/teams.ts` scores teams beside the players, always from the rounds so far. No total of a team is kept anywhere. While the standings are secret, screens get `teamRoster`, which knows no scores. `src/Teams.tsx` and `src/teams.css` have everything that people see of teams, from the lobby to the report.
 - `src/secrecy.ts` holds what the screens get while the standings are secret. `withoutAnswer` in `src/answers.ts` strips a question before its answer is out. Add every new field that gives something away to the matching one.
 - `src/cards.ts` holds the rules of title cards, which stand between the questions and ask nothing. Count and number questions with it, never by their place in the quiz. `src/TitleCard.tsx` shows a card and `src/CardFields.tsx` edits it.
+- `src/spot.ts` holds the rules of Find the spot. Positions are whole shares of the photo, and the key is a circle that knows the shape of its photo. `src/Spot.tsx` and `src/spot.css` point at a photo and show the marks, and `src/SpotFields.tsx` draws the circle.
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
+- `src/clip.ts` holds the rules of sound clips and `src/soundTags.ts` takes the title out of a file. `src/player.ts` plays one sound at a time, `src/Clip.tsx` has the buttons for the shared screen and for a device of one's own, and `src/ClipFields.tsx` with `src/clipFile.ts` adds a sound in the editor. In a live game, pass a question through `withoutClip` before it goes to a phone.
 - `src/practice.ts` scores practice and counts streaks.
 - `src/assignment.ts` ranks the people who answered an assignment and decides when its last date has passed. `src/Assignments.tsx` and `src/assignments.css` show both under **Connect**. What a phone gets must never hold the table.
 - `src/music.ts` decides what the shared screen plays at each step, and `src/playMusic.ts` plays it.
 - `src/notes.ts` divides open answers into pages and columns for the shared screen. `src/Notes.tsx` shows them, and `src/notes.css` follows its numbers. `src/Pages.tsx` has the arrows of every list with pages.
 - `src/animals.ts` lists the animals that players can be, and `src/Critter.tsx` draws them beside a name.
-- `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
+- `src/text.ts` handles written text. Use `readAnswer` for grading and grouping typed answers. Nicknames and word clouds use `readAs` or `seenAs`.
 - `src/words.ts` holds the rules of word clouds where a player sends several words, and `src/Words.tsx` the phone's fields and the editor's choice. Several words are one answer, a list of texts. One word alone stays a plain text. Pass a result through `shownResult` before it goes to a screen, so that hidden words stay on the host computer.
-- `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
+- `src/choices.ts` holds the rules for answers to choose from: the marks of the host, the taps of a player and the votes on a screen.
+- `src/draft.ts` contains editor rules. `src/quizDraft.ts` builds questions and reads pasted text. `src/quiz.ts` validates quizzes and writes the JSON file, which the screen downloads, and the browser loads it only for host actions that need it. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/Cheers.tsx` draws cheers on phones and the shared screen. `src/Reader.tsx` reads questions aloud on the host computer. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.
 - `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion. `src/Cover.tsx` shows the cover of a quiz, which is its `image`.
 - `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. The library lists quizzes without photos. Ask for one with `quiz` when its questions are needed, because all photos together can hold up a running game. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses, `src/qr.ts` draws the QR code in a file that phones never load and `src/generate.ts` talks to the local AI. `src/submissions.ts` stores assignments with their attempts and last date, and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
@@ -202,6 +221,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Check | Command |
 | --- | --- |
 | Type checking and build | `npm run build` |
+| Hidden errors and forgotten promises in `src/` | `npm run lint` |
 | Fast unit tests without a browser, database or server | `npm run test:unit` |
 | Build, game, server and storage integration | `npm run test:integration` |
 | Weekly mutation analysis of pure modules, not for every change | `npm run test:mutation` |

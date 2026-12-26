@@ -18,7 +18,7 @@ function usePhotoFile({ change, run }: Pick<PhotoProps, "change" | "run">) {
   const [stopped, setStopped] = useState<string>();
   function accept(file?: File) {
     if (!file || input.current?.matches(":disabled")) return;
-    run("Preparing photo…", async () => {
+    void run("Preparing photo…", async () => {
       const { image, stopped } = await preparePhoto(file);
       change(image);
       setStopped(stopped ? image : undefined);

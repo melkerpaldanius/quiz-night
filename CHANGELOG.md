@@ -10,9 +10,13 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Play a sound clip with a question on the shared screen, for a music round or a famous voice. Version 1.1.0 and earlier open such a quiz without its sounds, and saving it there leaves them out.
+- Play in two to six teams with your own phones. Players choose their team in the lobby, and the average of its players counts. The teams stand first on the results, on the podium and in the report, and the standings file gets a column for them.
 - Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
 - Open a moderated question box for guests to ask the host questions and support each other's questions.
-
+- Ask the room to put its **Favorites in order**. The shared screen shows the combined order and how close it was, and each phone its player's own order beside it. Earlier versions cannot open a quiz with this question type.
+- **Rate several things** in one question, such as the courses of a dinner. Players give each 1 to 5 and leave out what they did not try. The shared screen shows the averages, best first, and each phone its player’s own ratings beside them. Earlier versions cannot open a quiz with this question type.
+- Ask where the room stands **Between two ends**, such as beach and mountains, with one to six things to place between them. The shared screen shows the average and a mark for every answer, and each phone its player's own marks beside them. Earlier versions cannot open a quiz with this question type.
 - Combine standings from several reports and download per-game scores and totals as CSV.
 - See who did best in an assignment. **Connect** has one table with everyone who answered, where the first attempt counts, and a CSV file of it.
 - Set a last date for an assignment. After that, the page says that it is closed. Move or remove the date at any time.
@@ -37,6 +41,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Download every answer of a game or assignment as a CSV file.
 - Suggest a fun nickname when someone joins.
 - Ask an open question and show what everyone wrote as notes on the shared screen, with or without names. Earlier versions cannot open a quiz with one.
+- Find the spot: ask players to point at the right place in a photo, such as a town on a map. The reveal shows every mark and the right spot. Earlier versions cannot open a quiz with one.
 - Give a quiz a cover picture. It stands behind the title in the library and in the lobby.
 - Quiet music in the lobby, and three tunes to choose from. Listen to them in the editor. Quizzes with music keep their tune.
 - Pick one of twelve night animals when you join. It stands beside your name in the lobby, on the leaderboard, at the reveal, on the podium and in the report.
@@ -59,6 +64,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Fixed
 
+- Count `Straße` and `STRASSE` as the same typed answer when grading or approving answers.
 - Preserve plain-text questions when quotes and tabs make part of the paste look like spreadsheet cells.
 - Hiding a word or an open answer no longer counts its author as having skipped the question.
 
@@ -75,6 +81,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - A damaged report or assignment no longer keeps the whole library from opening.
 - A name or answer cannot hide a formula behind a semicolon in a downloaded CSV file.
 - The reveal fits a host's own phone without breaking words.
+- A phone whose number keyboard has no minus sign, such as an iPhone, can answer below zero with the **±** button.
+- The buttons on a co-host's phone cover less of the results when a question has a meme.
 
 ## 1.1.0 - 2026-12-25
 

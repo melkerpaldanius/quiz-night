@@ -1,7 +1,7 @@
 import { Picture } from "./Picture.tsx";
 import { useEffect, useState } from "react";
-import { insertQuestions } from "./draft.ts";
-import { kindNames } from "./quiz.ts";
+import { firstAdded, insertQuestions } from "./draft.ts";
+import { kindNames } from "./quizDraft.ts";
 import type { Quiz, QuizSummary } from "./types.ts";
 
 type Props = {
@@ -81,10 +81,8 @@ export function QuestionPicker({ library, load, state }: Props) {
     if (!quiz) return;
     const picked = quiz.questions.filter((_, i) => ticked.includes(i));
     try {
-      const questions = insertQuestions(draft, index, picked);
-      edit({ questions });
-      // The first new one. An untouched draft was replaced.
-      setIndex(questions.length === picked.length ? 0 : index + 1);
+      edit({ questions: insertQuestions(draft, index, picked) });
+      setIndex(firstAdded(draft.questions, index));
       setPanel(null);
     } catch (e) {
       setError((e as Error).message);

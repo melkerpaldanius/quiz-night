@@ -600,6 +600,10 @@ impl Game {
         let gave = |round: &Round| self.quiz[round.0].awards_points();
         let movement = |team: usize| {
             let (latest, earlier) = rounds.split_last()?;
+            // Gone once the next question or card opens, like that of a player.
+            if latest.0 != self.index {
+                return None;
+            }
             let first = *self.members(team).first()?;
             let had_place = earlier.iter().any(|r| gave(r) && first < r.2);
             (gave(latest) && had_place).then(|| place(team, earlier) - place(team, rounds))
@@ -628,17 +632,20 @@ impl Game {
             p.vote = None;
             p.movement = None;
         }
+        let pictures = self.item().photo().is_some() || self.item().kind == Kind::Picture;
         // guide.md: "The card stays up until you go on, also in a game that
         // moves on by itself."
         if self.item().card {
             self.phase = Phase::Card;
             self.deadline = 0;
-        } else if self.item().image.is_some() || self.item().kind == Kind::Picture {
+        } else if pictures || self.item().clip.is_some() {
             self.phase = Phase::Loading;
+            // guide.md: "A sound clip is loaded by the shared screen only."
             self.waiting = self
                 .seats
-                .keys()
-                .copied()
+                .iter()
+                .filter(|(_, seat)| pictures || seat.is_none())
+                .map(|(dev, _)| *dev)
                 .filter(|d| self.unconfirmed != Some(*d))
                 .collect();
             self.schedule(now);
@@ -910,6 +917,12 @@ impl Model {
                     }
                     (Pick::Right, Some(i)) => i.right(),
                     (Pick::Wrong, Some(i)) => i.wrong(),
+                    // Two zeros are a corner of the photo.
+                    (Pick::Garbage(5), Some(i)) if i.kind == Kind::Spot => json!([0, 0, 0]),
+                    // Two zeros are a step for each of two things.
+                    (Pick::Garbage(5), Some(i)) if i.kind == Kind::Ends => {
+                        json!(vec![11; i.options])
+                    }
                     (Pick::Garbage(n), _) => [
                         json!([]),
                         json!([9]),
@@ -1325,6 +1338,7 @@ fn words(q: &Value) -> Value {
         q["prompt"],
         q["seconds"],
         q["words"],
+        q["ends"],
         q["options"]
             .as_array()
             .map(|o| o.iter().map(|o| o["text"].clone()).collect::<Vec<_>>())
@@ -1382,6 +1396,13 @@ fn nothing_leaks(message: &Value, phone: bool) {
         assert!(
             message["question"]["meme"].is_null(),
             "a meme in {phase}, phone: {phone}"
+        );
+    }
+    // guide.md: "They are not sent the sound."
+    if phone {
+        assert!(
+            message["clip"].is_null() && message["question"]["clip"].is_null(),
+            "a sound on a phone in {phase}"
         );
     }
     if message["question"]["type"] == "anonymous" {
@@ -1572,7 +1593,20 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
             words(&item.json()),
             "question on device {dev}"
         );
+        if seat.is_none() {
+            assert_eq!(
+                view["question"]["clip"].is_string(),
+                item.clip.is_some(),
+                "sound on device {dev}"
+            );
+        }
     }
+    // guide.md: "The phones say Listen to the shared screen".
+    assert_eq!(
+        view["listen"] == true,
+        item.clip.is_some() && matches!(g.phase, Phase::Loading | Phase::Question),
+        "a word about the sound on device {dev}"
+    );
     if g.phase == Phase::Card {
         let mut shown = view["question"].clone();
         let mut card = item.json();
@@ -1840,7 +1874,9 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         for (a, b) in got_rounds.iter().zip(want_rounds) {
             let mut a = a.clone();
             straighten(&mut a);
-            if a["question"]["type"] == "anonymous" {
+            let question = &a["question"];
+            let kind = &question["type"];
+            if kind == "anonymous" || kind == "open" && question["named"] != true {
                 a["results"]
                     .as_array_mut()
                     .unwrap()
@@ -2008,16 +2044,17 @@ fn the_order_of_anonymous_votes_gives_nobody_away(choices: Vec<usize>) {
     let out = ask(
         &json!({"do": "session", "quizzes": [quiz_json("a", "Friday", &vec![poll; rounds])], "steps": steps}),
     );
-    let votes: Vec<Value> = choices.iter().map(|c| json!([c])).collect();
-    let mut shuffled = false;
+    let mut orders = BTreeSet::new();
     for at in reveals {
         let results = out["log"][at]["views"][0][1]["results"]
             .as_array()
             .expect("the reveal");
-        assert_eq!(results.len(), votes.len());
-        shuffled |= results.iter().zip(&votes).any(|(r, v)| r["answer"] != *v);
+        assert_eq!(results.len(), choices.len());
+        let order: Vec<&Value> = results.iter().map(|r| &r["answer"]).collect();
+        orders.insert(json!(order).to_string());
     }
-    assert!(shuffled, "votes were shown in the order the players joined");
+    // Any fixed order gives them away, not only the one they joined in.
+    assert!(orders.len() > 1, "every round showed the votes as {orders:?}");
 }
 
 fn person() -> impl Gen<Value = String> {

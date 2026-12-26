@@ -25,12 +25,17 @@ import {
   ArrowLeft,
   RefreshCw,
 } from "lucide-react";
+import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
+import { EndsBoard } from "./Ends.tsx";
+import { SpotPhoto } from "./Spot.tsx";
 import { Live, Vote } from "./Live.tsx";
+import { TeamReport } from "./Teams.tsx";
 import { Editor } from "./Editor.tsx";
 import { Assignments } from "./Assignments.tsx";
 import { dateText, type Assignment } from "./assignment.ts";
 import { CsvDownload } from "./CsvDownload.tsx";
+import { downloadFile } from "./download.ts";
 import {
   answersCsv,
   combinedStandings,
@@ -38,7 +43,7 @@ import {
   standingsCsv,
 } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
-import { blank, exportQuiz } from "./quiz.ts";
+import { blank } from "./quizDraft.ts";
 import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
@@ -283,6 +288,7 @@ function ReportRound({
   number: number;
 }) {
   const { question } = round;
+  const spot = question.type === "spot";
   const { summary, label, answer, responses } = describeRound(round);
   return (
     <details>
@@ -290,8 +296,19 @@ function ReportRound({
         {number}. {question.prompt}
         <span className="stats">{summary}</span>
       </summary>
-      {question.image && (
+      {question.image && !spot && (
         <Picture className="sample" src={question.image} alt="Question" />
+      )}
+      {question.clip && <ClipButton src={question.clip} />}
+      {spot && (
+        <SpotPhoto
+          src={question.image}
+          area={question.correct}
+          marks={round.results.map(({ answer }) => answer)}
+        />
+      )}
+      {question.type === "ends" && round.results.length > 0 && (
+        <EndsBoard q={question} results={round.results} />
       )}
       {question.options.map(
         (option, index) =>
@@ -448,6 +465,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
           </summary>
           {open === r.id && (
             <>
+              {r.teams && <TeamReport teams={r.teams} />}
               <ol>
                 {r.ranks.map((p) => (
                   <li key={p.name} value={place(r.ranks, p.score)}>
@@ -459,7 +477,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
               <CsvDownload
                 name={"standings-" + r.id}
                 label="Download standings (CSV)"
-                csv={() => standingsCsv(r.ranks)}
+                csv={() => standingsCsv(r.ranks, r.teams)}
               />
               <ReportDetails id={r.id} />
             </>
@@ -508,7 +526,7 @@ function StudyAnswer({
       {Array.isArray(q.correct) &&
         q.correct.map(
           (i) =>
-            q.options[i].image && (
+            q.options[i]?.image && (
               <Picture key={i} className="sample" src={q.options[i].image} />
             ),
         )}
@@ -615,11 +633,13 @@ function StudyRound({ session }: { session: StudySession }) {
     assigned,
     name,
     rename,
+    answer,
     answered,
     cards,
     record,
     error,
   } = session;
+  const spot = q.type === "spot";
   return (
     <>
       <p>
@@ -640,7 +660,15 @@ function StudyRound({ session }: { session: StudySession }) {
         </p>
       )}
       <h1>{q.prompt}</h1>
-      {q.image && <Picture className="sample" src={q.image} />}
+      {q.image && !spot && <Picture className="sample" src={q.image} />}
+      {spot && (cards || answered) && (
+        <SpotPhoto
+          src={q.image}
+          area={answered ? q.correct : undefined}
+          mine={answer}
+        />
+      )}
+      {q.clip && <ClipButton key={"clip" + index} src={q.clip} />}
       {!answered &&
         (cards ? (
           <button onClick={() => record([])}>Show answer</button>
@@ -752,7 +780,10 @@ function useWholeQuiz({
     latest.current++;
     wait(false);
   }
-  function withQuiz(id: string, use: (whole: WholeQuiz) => void) {
+  function withQuiz(
+    id: string,
+    use: (whole: WholeQuiz, wanted: () => boolean) => void | Promise<void>,
+  ) {
     return run(async (request) => {
       const turn = ++latest.current;
       const wanted = () =>
@@ -760,7 +791,7 @@ function useWholeQuiz({
       wait(true);
       try {
         const whole = await loadQuiz(id);
-        if (wanted()) use(whole);
+        if (wanted()) await use(whole, wanted);
       } catch (e) {
         if (wanted()) throw e;
       } finally {
@@ -787,7 +818,7 @@ function useHome(initial: Library) {
   function nav(page: string) {
     show(page);
     share("");
-    run(refresh);
+    void run(refresh);
   }
   return {
     ...library,
@@ -1287,7 +1318,14 @@ function QuizActions({
         <Copy />
         Duplicate quiz
       </button>
-      <button onClick={() => withQuiz(q.id, ({ quiz }) => exportQuiz(quiz))}>
+      <button
+        onClick={() =>
+          withQuiz(q.id, async ({ quiz }, wanted) => {
+            const { quizFile } = await import("./quiz.ts");
+            if (wanted()) downloadFile(quiz.title + ".json", quizFile(quiz));
+          })
+        }
+      >
         <Download />
         Export
       </button>
@@ -1295,7 +1333,7 @@ function QuizActions({
         aria-label="Delete quiz"
         onClick={() => {
           if (confirm("Delete “" + q.title + "”?"))
-            run(async (request) => {
+            void run(async (request) => {
               await api("delete", { id: q.id, stamp: q.stamp });
               await refresh(request);
             });

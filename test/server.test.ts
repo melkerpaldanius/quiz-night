@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { qr } from "../src/qr.ts";
+import { describeRound } from "../src/report.ts";
 import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
 import { validate } from "../src/quiz.ts";
@@ -429,9 +430,10 @@ test("the player app is served precompressed with a working uncompressed fallbac
   assert.equal(raw.headers.get("content-encoding"), null);
   assert.equal(packed.headers.get("content-encoding"), "gzip");
   assert.match(packed.headers.get("vary") || "", /Accept-Encoding/i);
-  assert.ok(Number(packed.headers.get("content-length")) < 160 * 1024);
+  const bytes = Number(packed.headers.get("content-length"));
+  assert.ok(bytes < 160 * 1024, `Compressed player app: ${bytes} bytes`);
   assert.equal(await packed.text(), await raw.text());
-  for (const path of ["/", "/app.css", "/qr.js"]) {
+  for (const path of ["/", "/app.css", "/qr.js", "/quiz-file.js"]) {
     const response = await fetch(app.url + path);
     assert.equal(response.headers.get("content-encoding"), "gzip");
     assert.ok((await response.text()).length > 200);
@@ -908,6 +910,83 @@ test("an assignment mixes an ordering question once, and the right order scores"
     (i: number) => round.question.options[i].text,
   );
   assert.deepEqual(key, texts);
+});
+
+test("an assignment takes a whole order of favorites, without points or a verdict", async (t) => {
+  const { data, post } = await fixture(t);
+  const texts = ["Popcorn", "Crisps", "Sweets"];
+  const question = {
+    type: "favorites",
+    prompt: "Which snack is best?",
+    options: texts.map((text) => ({ text })),
+    correct: [],
+    seconds: 20,
+  };
+  const [scored] = photoQuiz.questions;
+  const quiz = { ...photoQuiz, id: "snacks", questions: [question, scored] };
+  await data("save", { quiz });
+  const { id } = await data("assign", { id: quiz.id });
+  const [asked] = (await data("task", { id })).questions;
+  const shown = asked.options.map(({ text }: { text: string }) => text);
+  assert.deepEqual(shown.toSorted(), texts.toSorted());
+  assert.deepEqual(asked.correct, []);
+  const submit = (favorites: number[]) => {
+    const answers = [favorites, scored.correct];
+    return post("submit", { id, name: "Ari", answers });
+  };
+  for (const part of [
+    [0, 1],
+    [0, 1, 1],
+  ])
+    assert.equal((await submit(part)).status, 400);
+  const wanted = ["Sweets", "Popcorn", "Crisps"];
+  const answer = wanted.map((text) => shown.indexOf(text));
+  assert.deepEqual(await (await submit(answer)).json(), { score: 1000 });
+  const { reports } = await data("library");
+  assert.equal(reports.length, 1);
+  const { rounds } = await data("report", { id: reports[0].id });
+  const { responses, summary, answer: order } = describeRound(rounds[0]);
+  assert.deepEqual(responses, [
+    { text: "Ari · Sweets → Popcorn → Crisps", fastest: false },
+  ]);
+  assert.equal(summary, "1 vote · 0 skipped");
+  // The order of one person is no order of a room.
+  assert.equal(order, undefined);
+});
+
+test("an assignment takes ratings for a part of the things, without points or a verdict", async (t) => {
+  const { data, post } = await fixture(t);
+  const courses = ["Starter", "Main course", "Dessert"];
+  const question = {
+    type: "ratings",
+    prompt: "How was the dinner?",
+    options: courses.map((text) => ({ text })),
+    correct: [],
+    seconds: 20,
+  };
+  const [scored] = photoQuiz.questions;
+  const quiz = { ...photoQuiz, id: "dinner", questions: [question, scored] };
+  await data("save", { quiz });
+  const saved = (await data("quiz", { id: quiz.id })).quiz;
+  assert.deepEqual(saved.questions[0], question);
+  const { id } = await data("assign", { id: quiz.id });
+  assert.deepEqual((await data("task", { id })).questions[0], question);
+  const submit = (name: string, ratings: number[]) =>
+    post("submit", { id, name, answers: [ratings, scored.correct] });
+  for (const bad of [[], [0, 0, 0], [5, 5], [1, 2, 6]])
+    assert.equal((await submit("Ari", bad)).status, 400);
+  const sent = await submit("Ari", [5, 5, 0]);
+  assert.deepEqual(await sent.json(), { score: 1000 });
+  const { reports } = await data("library");
+  assert.equal(reports.length, 1);
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.deepEqual(describeRound(rounds[0]), {
+    summary: "1 vote · 0 skipped",
+    label: "The room’s averages",
+    // Those of one person are listed already.
+    answer: undefined,
+    responses: [{ text: "Ari · Starter: 5, Main course: 5", fastest: false }],
+  });
 });
 
 test("an assignment counts a golden question twice", async (t) => {

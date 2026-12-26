@@ -1,4 +1,6 @@
-import { reportedAnswer, answerText } from "./answers.ts";
+import { reportedAnswer, answerText, optionNames } from "./answers.ts";
+import { roomOrder } from "./favorites.ts";
+import { roomAverages } from "./ratings.ts";
 import {
   awardsPoints,
   breakdown,
@@ -7,7 +9,29 @@ import {
   isNameless,
   isScored,
 } from "./scoring.ts";
-import type { Report } from "./types.ts";
+import type { Question, Report, Result } from "./types.ts";
+
+// What the round came to, when there is more to say than who answered what.
+function outcome(question: Question, results: Result[]) {
+  if (question.type === "favorites")
+    return {
+      label: "The room’s order",
+      answer: roomOrder(question, results),
+    };
+  if (question.type === "ratings")
+    return {
+      label: "The room’s averages",
+      answer: roomAverages(optionNames(question), results),
+    };
+  return {
+    label: question.type === "popular" ? "Most votes" : "Answer",
+    // Only a popular vote without votes has points to give and no answer.
+    answer:
+      awardsPoints(question) && question.correct.length
+        ? answerText(question, question.correct)
+        : undefined,
+  };
+}
 
 export function describeRound({
   question,
@@ -40,14 +64,6 @@ export function describeRound({
     },
   );
 
-  return {
-    summary: summary.join(" · "),
-    label: question.type === "popular" ? "Most votes" : "Answer",
-    // Only a popular vote without votes has points to give and no answer.
-    answer:
-      awardsPoints(question) && question.correct.length
-        ? answerText(question, question.correct)
-        : undefined,
-    responses,
-  };
+  const { label, answer } = outcome(question, results);
+  return { summary: summary.join(" · "), label, answer, responses };
 }

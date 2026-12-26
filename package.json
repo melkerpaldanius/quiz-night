@@ -4,12 +4,13 @@
   "license": "MIT",
   "description": "Local multiplayer quiz night",
   "scripts": {
-    "test:unit": "node --test --test-isolation=none test/animals.test.ts test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/cards.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/notes.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts test/words.test.ts",
-    "test:integration": "npm run build && node --test --test-concurrency=2 test/access.test.ts test/approval.test.ts test/assignments.test.ts test/game-rules.test.ts test/game.test.ts test/host-control.test.ts test/large-library.test.ts test/photo-storage.test.ts test/question-box.test.ts test/real-timings.test.ts test/self-running.test.ts test/server.test.ts test/several-words.test.ts test/store.test.ts test/team-play.test.ts test/title-cards.test.ts test/untimed.test.ts",
+    "test:unit": "node --test --test-isolation=none test/animals.test.ts test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/cards.test.ts test/choices.test.ts test/clip.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/ends.test.ts test/favorites.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/notes.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/ratings.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/room.test.ts test/scoring.test.ts test/secrecy.test.ts test/sound-tags.test.ts test/spellings.test.ts test/spot.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts test/words.test.ts",
+    "test:integration": "npm run build && node --test --test-concurrency=2 test/access.test.ts test/approval.test.ts test/assignments.test.ts test/clip-rules.test.ts test/clip-storage.test.ts test/ends-live.test.ts test/favorites-game.test.ts test/game-rules.test.ts test/game.test.ts test/host-control.test.ts test/large-library.test.ts test/photo-storage.test.ts test/question-box.test.ts test/ratings-game.test.ts test/real-timings.test.ts test/self-running.test.ts test/server.test.ts test/several-words.test.ts test/spot-live.test.ts test/store.test.ts test/team-play.test.ts test/title-cards.test.ts test/untimed.test.ts",
     "test:phones": "npm run build && node test/phones.browser.ts",
     "test:mutation": "stryker run stryker.config.json",
     "screens": "node scripts/screens.mjs",
     "quality": "node scripts/quality.ts",
+    "lint": "oxlint --type-aware src",
     "test:properties": "npm run build && cargo test --manifest-path test/ephyra/Cargo.toml --no-fail-fast",
     "test": "npm run build && node --test test/*.test.ts && node test/editor.browser.mjs",
     "build": "tsc && node scripts/build.mjs",
@@ -34,6 +35,7 @@
     "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
     "typescript": "^7.1.2",
+    "unicode-case-folding": "^2.1.0",
     "zod": "^4.6.7"
   },
   "private": true,
@@ -44,6 +46,8 @@
     "@stryker-mutator/core": "10.2.0",
     "@types/pngjs": "^6.0.5",
     "jsqr": "^1.4.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "playwright": "^1.66.1",
     "pngjs": "^7.0.0"
   }

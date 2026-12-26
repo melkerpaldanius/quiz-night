@@ -21,7 +21,7 @@ export function Picture({ src, ...rest }: ImgHTMLAttributes<HTMLImageElement>) {
   useEffect(() => {
     if (!src || !moves) return;
     let current = true;
-    firstFrame(src)
+    void firstFrame(src)
       // A broken file fails in the image itself, like any other photo.
       .catch(() => src)
       .then((frame) => {

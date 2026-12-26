@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import type { Preferences } from "./generate.ts";
 import type { Question } from "./types.ts";
-import { kindNames } from "./quiz.ts";
+import { kindNames } from "./quizDraft.ts";
 
 export type Generate = (settings: Preferences) => Promise<Question[]>;
 

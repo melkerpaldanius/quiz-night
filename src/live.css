@@ -448,6 +448,10 @@ button[data-waiting] {
 .vote input {
   flex: 1;
 }
+.vote textarea {
+  width: 100%;
+  resize: none;
+}
 .vote-grid,
 .vote-stars {
   display: grid;

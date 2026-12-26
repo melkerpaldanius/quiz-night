@@ -5,7 +5,9 @@ import type { Question, Quiz } from "./types.ts";
 type Random = (max: number) => number;
 const dice: Random = (max) => Math.floor(Math.random() * max);
 
-function shuffle<T>(list: T[], random: Random): T[] {
+// The caller has to name its source. Answers without names need one that nobody
+// can predict, so there is no default to fall back on.
+export function shuffle<T>(list: T[], random: Random): T[] {
   const mixed = [...list];
   for (let i = mixed.length - 1; i > 0; i--) {
     const j = random(i + 1);
@@ -37,9 +39,21 @@ function permutations(list: number[]): number[][] {
   );
 }
 
+const anyOrder = (q: Question, random: Random) =>
+  rearrange(
+    q,
+    shuffle(
+      q.options.map((_, i) => i),
+      random,
+    ),
+  );
+
 // Hosts type the answers in the right order. Pick one of the wrong orders, so
 // that nobody scores by tapping from top to bottom.
 export function mixOrdering(q: Question, random = dice): Question {
+  // Favorites have no right order. Someone who does not care taps from top to
+  // bottom too, and should not always help what the host typed first.
+  if (q.type === "favorites") return anyOrder(q, random);
   if (q.type !== "order") return q;
   const right = q.correct.toString();
   const wrong = permutations(q.options.map((_, i) => i)).filter(
@@ -52,8 +66,7 @@ export function mixOrdering(q: Question, random = dice): Question {
 export function mixAnswers(q: Question, random = dice): Question {
   if (q.type === "order") return mixOrdering(q, random);
   if (q.type === "boolean" || !q.options.length) return q;
-  const places = q.options.map((_, i) => i);
-  return rearrange(q, shuffle(places, random));
+  return anyOrder(q, random);
 }
 
 // A title card introduces the questions after it, so they stay behind it.

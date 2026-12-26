@@ -9,6 +9,7 @@ import * as scoring from "../../src/scoring.ts";
 import * as quizzes from "../../src/quiz.ts";
 import * as drafts from "../../src/draft.ts";
 import { nearest } from "../../src/closest.ts";
+import { combineRatings } from "../../src/ratings.ts";
 import { questionBox } from "../../src/questionBox.ts";
 import { standingsCsv } from "../../src/standings.ts";
 import { games } from "../../src/game.ts";
@@ -107,10 +108,11 @@ class Device {
   }
 }
 
-// The tests name the answers of an ordering question by their place in the
-// saved quiz. Find the same words on the screen, where they are mixed.
+// The tests name the answers of an ordering and of favorites by their place in
+// the saved quiz. Find the same words on the screen, where they are mixed.
 function onScreen(question: Question | undefined, answer: Json): Json {
-  if (question?.type !== "order" || !Array.isArray(answer)) return answer;
+  if (!question || !scoring.isRanked(question) || !Array.isArray(answer))
+    return answer;
   const shown = question.options.map(({ text }) => text);
   return answer.map((i) => {
     const place = shown.indexOf("Option " + i);
@@ -527,6 +529,11 @@ async function answer(r: Json): Promise<unknown> {
       return attempt(() => quizzes.parsePaste(r.text));
     case "questionBox":
       return questionsForHost(r.steps);
+    case "ratings":
+      return combineRatings(
+        r.count,
+        r.answers.map((answer: number[]) => ({ answer })),
+      );
     case "nearest":
       return nearest(r.key, r.guesses);
     case "csv":

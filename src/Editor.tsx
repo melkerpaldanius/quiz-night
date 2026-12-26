@@ -11,26 +11,39 @@ import {
 import {
   kindNames,
   blank,
+  fewestAnswers,
   parsePaste,
-  validate,
   hasChoiceKey,
-} from "./quiz.ts";
+} from "./quizDraft.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
 import { asked, isCard, nameAt } from "./cards.ts";
+import {
+  addChoice,
+  markChoice,
+  markedChoices,
+  placeChoice,
+  removeChoice,
+} from "./choices.ts";
 import { CardFields } from "./CardFields.tsx";
+import { ClipFields } from "./ClipFields.tsx";
 import { scoreFor, tuneNames, type Tune } from "./music.ts";
 import { playMusic } from "./playMusic.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
 import { awardsPoints } from "./scoring.ts";
+import { SpotFields } from "./SpotFields.tsx";
+import { EndsFields } from "./EndsFields.tsx";
 import { reward } from "./verdicts.ts";
 import { WordsPerPlayer } from "./Words.tsx";
 import {
   type DraftIssue,
+  changePhoto,
   changeTypeAgain,
   firstDraftIssue,
+  firstAdded,
   isUntouched,
+  moveQuestion,
   validTimer,
   copyQuestion,
   insertQuestions as insertAfter,
@@ -44,13 +57,19 @@ const hint: Partial<Record<Kind, string>> = {
   boolean: "Mark the correct answer.",
   poll: "A vote without points.",
   anonymous: "A vote without names or points.",
+  favorites:
+    "Players put all the answers in order, with their favorite first. The room gets one combined order. No points.",
+  ends: "Name two ends and one to six things. Players place each thing on the line between them, and the shared screen shows where the room stands. No points.",
   text: "Players type an answer. Capitals and quote styles are ignored. Accents count.",
   number: "Enter the exact number players should guess.",
   order:
     "Pick a different position for each answer. Players must get the whole sequence right.",
   rating: "Players rate from 1 to 5. No points.",
+  ratings:
+    "Players give each of these 1 to 5 and can leave some out. The shared screen shows the averages, best first. No points.",
   cloud: "Players submit a word or short phrase. No points.",
   open: "Players write up to 180 characters, and the shared screen shows every answer. No points.",
+  spot: "Click the photo below to place a circle on the right spot. Drag it to move it. Players point at the photo, and everyone inside the circle is right.",
 };
 
 function hintFor(q: Question) {
@@ -74,10 +93,11 @@ type Props = {
 
 function useDraftFeedback() {
   const [error, setError] = useState<string | DraftIssue>("");
+  const [busy, setBusy] = useState("");
   const form = useRef<HTMLFieldSetElement>(null);
   const issue = typeof error === "string" ? null : error;
   useLayoutEffect(() => {
-    if (!issue) return;
+    if (!issue || busy) return;
     const field = form.current?.querySelector<HTMLElement>(
       '[aria-invalid="true"]',
     );
@@ -87,13 +107,12 @@ function useDraftFeedback() {
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     field?.focus({ preventScroll: true });
     field?.scrollIntoView({ block: "center" });
-  }, [issue]);
+  }, [issue, busy]);
   function feedback(field: string) {
     return issue?.field === field
       ? { "aria-invalid": true, "aria-describedby": "draft-issue" }
       : {};
   }
-  const [busy, setBusy] = useState("");
   async function run(task: string, action: () => Promise<void>) {
     setBusy(task);
     setError("");
@@ -217,14 +236,19 @@ function DraftHeader({
     return () => removeEventListener("beforeunload", ask);
   }, [changed]);
   function save() {
-    try {
-      const checked = validate(draft);
-      run("Saving…", () => onSave(checked));
-    } catch (e) {
-      const problem = firstDraftIssue(draft);
-      if (problem?.index !== undefined) setIndex(problem.index);
-      setError(problem ?? (e as Error).message);
-    }
+    void run("Saving…", async () => {
+      const { validate } = await import("./quiz.ts");
+      let checked: Quiz;
+      try {
+        checked = validate(draft);
+      } catch (e) {
+        const problem = firstDraftIssue(draft);
+        if (problem?.index !== undefined) setIndex(problem.index);
+        setError(problem ?? (e as Error).message);
+        return;
+      }
+      await onSave(checked);
+    });
   }
   return (
     <div className="qe-head">
@@ -261,6 +285,7 @@ async function readQuiz(source: Blob) {
       "Use a Quiz Night JSON export. For plain text, choose Paste quiz.",
     );
   }
+  const { validate } = await import("./quiz.ts");
   return validate(data, { fromFile: true });
 }
 
@@ -273,7 +298,7 @@ function QuizTools({
   state: Draft;
   library: QuizSummary[];
 }) {
-  const { panel, setPanel, draft, edit, questions, q, setIndex, run } = state;
+  const { panel, setPanel, draft, edit, questions, setIndex, run } = state;
   const [paste, setPaste] = useState("");
 
   async function importQuiz(source: Blob) {
@@ -384,7 +409,7 @@ function QuizToolbar({
         onChange={(e) => {
           const source = e.target.files?.[0];
           e.target.value = "";
-          if (source) run("Importing…", () => importQuiz(source));
+          if (source) void run("Importing…", () => importQuiz(source));
         }}
       />
     </div>
@@ -476,9 +501,9 @@ function ToolButtons({
   canPick,
 }: {
   canPick: boolean;
-  state: Pick<Draft, "panel" | "setPanel" | "draft" | "setError">;
+  state: Pick<Draft, "panel" | "setPanel" | "draft" | "run">;
 }) {
-  const { panel, setPanel, draft, setError } = state;
+  const { panel, setPanel, draft, run } = state;
   return (
     <>
       <button
@@ -488,12 +513,11 @@ function ToolButtons({
             setPanel(null);
             return;
           }
-          try {
+          void run("Preparing quiz…", async () => {
+            const { validate } = await import("./quiz.ts");
             validate(draft);
             setPanel("copy");
-          } catch (e) {
-            setError((e as Error).message);
-          }
+          });
         }}
       >
         Copy quiz
@@ -526,8 +550,8 @@ function CopyPanel({ draft }: { draft: Quiz }) {
   return (
     <div className="qe-panel">
       <p>
-        Press ⌘C or Ctrl+C to keep this quiz with its photos. Use Paste quiz to
-        import it into a new draft.
+        Press ⌘C or Ctrl+C to keep this quiz with its photos and sounds. Use
+        Paste quiz to import it into a new draft.
       </p>
       <textarea
         aria-label="Quiz JSON"
@@ -569,7 +593,7 @@ function PastePanel({
   function insert() {
     try {
       if (paste.trimStart().startsWith("{")) {
-        run("Importing…", () => importQuiz(new Blob([paste])));
+        void run("Importing…", () => importQuiz(new Blob([paste])));
         return;
       }
       insertQuestions(state, parsePaste(paste));
@@ -611,9 +635,8 @@ function QuestionList({
   const { draft, index, questions, edit, setIndex, issue, setError } = state;
   // Cards belong between questions, so a new one follows the open question.
   function addCard() {
-    const list = insertAfter(draft, index, [blank("title")]);
-    edit({ questions: list });
-    setIndex(list.length > questions.length ? index + 1 : 0);
+    edit({ questions: insertAfter(draft, index, [blank("title")]) });
+    setIndex(firstAdded(questions, index));
   }
   return (
     <aside>
@@ -745,9 +768,9 @@ function Timer({
 function QuestionPrompt({
   state,
 }: {
-  state: Pick<Draft, "q" | "update" | "feedback" | "run">;
+  state: Pick<Draft, "q" | "update" | "feedback" | "issue" | "run">;
 }) {
-  const { q, update, feedback, run } = state;
+  const { q, update, feedback, issue, run } = state;
   return (
     <>
       <div className="qe-line">
@@ -764,17 +787,16 @@ function QuestionPrompt({
         <Photo
           run={run}
           label="Question photo"
+          invalid={issue?.field === "photo"}
           value={q.image}
-          change={(image) =>
-            update({ image, stepPhoto: image ? q.stepPhoto : undefined })
-          }
+          change={(image) => update(changePhoto(q, image))}
         />
       </div>
       <small>
         Add a picture beside the question or any answer. Click the photo button,
         drop an image on it or focus it and paste.
       </small>
-      {q.image && (
+      {q.image && q.type !== "spot" && (
         <label>
           <input
             type="checkbox"
@@ -786,6 +808,7 @@ function QuestionPrompt({
           Show the photo step by step
         </label>
       )}
+      <ClipFields state={state} />
       <p>{hintFor(q)}</p>
     </>
   );
@@ -793,27 +816,19 @@ function QuestionPrompt({
 
 type AnswerFields = Pick<Draft, "q" | "update" | "feedback" | "issue" | "run">;
 function Answers({ state }: { state: AnswerFields }) {
-  const { q, update, feedback } = state;
+  const { q, update } = state;
   const { options, type } = q;
-  const key = Array.isArray(q.correct) ? q.correct : [];
   return (
     <>
+      {type === "ends" && <EndsFields state={state} />}
       {options.map((_, i) => (
         <Choice key={i} state={state} index={i} />
       ))}
       {options.length > 0 &&
         options.length < maxAnswers &&
         type !== "boolean" && (
-          <button
-            className="secondary"
-            onClick={() =>
-              update({
-                options: [...options, { text: "" }],
-                correct: type === "order" ? [...key, options.length] : key,
-              })
-            }
-          >
-            Add answer
+          <button className="secondary" onClick={() => update(addChoice(q))}>
+            Add {type === "ends" ? "thing" : "answer"}
           </button>
         )}
       {typeof q.correct === "string" && <TypedKey state={state} />}
@@ -828,6 +843,7 @@ function Answers({ state }: { state: AnswerFields }) {
           Show names beside the answers
         </label>
       )}
+      {type === "spot" && <SpotFields state={state} />}
     </>
   );
 }
@@ -883,41 +899,37 @@ function Choice({ state, index: i }: { state: AnswerFields; index: number }) {
   const { q, update, feedback, issue, run } = state;
   const { options, type } = q;
   const o = options[i];
-  const key = Array.isArray(q.correct) ? q.correct : [];
+  const name = (type === "ends" ? "Thing " : "Answer ") + (i + 1);
   function setChoice(i: number, patch: Partial<Question["options"][number]>) {
     update({
       options: options.map((o, j) => (j === i ? { ...o, ...patch } : o)),
     });
-  }
-  function remove(i: number) {
-    const correct = key.filter((k) => k !== i).map((k) => (k > i ? k - 1 : k));
-    update({ options: options.filter((_, j) => j !== i), correct });
   }
   return (
     <div className="qe-line">
       <AnswerKey state={state} index={i} />
       <input
         type="text"
-        aria-label={"Answer " + (i + 1)}
+        aria-label={name}
         {...feedback("option-" + i)}
         value={o.text}
         disabled={type === "boolean"}
-        placeholder={"Answer " + (i + 1)}
+        placeholder={name}
         maxLength={120}
         onChange={(e) => setChoice(i, { text: e.target.value })}
       />
       <Photo
         run={run}
-        label={"Answer " + (i + 1) + " photo"}
+        label={name + " photo"}
         invalid={issue?.field === "photo-" + i}
         value={o.image}
         change={(image) => setChoice(i, { image })}
       />
-      {options.length > 2 && (
+      {options.length > fewestAnswers(type) && (
         <button
           className="secondary"
-          aria-label={"Remove answer " + (i + 1)}
-          onClick={() => remove(i)}
+          aria-label={"Remove " + name.toLowerCase()}
+          onClick={() => update(removeChoice(q, i))}
         >
           ×
         </button>
@@ -935,42 +947,25 @@ function AnswerKey({
 }) {
   const { q, update, feedback } = state;
   const { options, type } = q;
-  const key = Array.isArray(q.correct) ? q.correct : [];
+  const marked = markedChoices(q);
   const scored = hasChoiceKey(type);
-  function check(i: number) {
-    update({
-      correct:
-        type !== "multi"
-          ? [i]
-          : key.includes(i)
-            ? key.filter((k) => k !== i)
-            : [...key, i].sort(),
-    });
-  }
-  function position(i: number, rank: number) {
-    const correct = [...key];
-    const old = correct.indexOf(i);
-    correct[old] = correct[rank];
-    correct[rank] = i;
-    update({ correct });
-  }
   return (
     <>
       {scored && (
         <input
           type={type === "multi" ? "checkbox" : "radio"}
           name={type === "multi" ? undefined : "correct"}
-          checked={key.includes(i)}
+          checked={marked.includes(i)}
           aria-label={"Correct answer " + (i + 1)}
           {...(i === 0 && feedback("correct"))}
-          onChange={() => check(i)}
+          onChange={() => update(markChoice(q, i))}
         />
       )}
       {type === "order" && (
         <select
           aria-label={"Position of answer " + (i + 1)}
-          value={key.indexOf(i)}
-          onChange={(e) => position(i, Number(e.target.value))}
+          value={marked.indexOf(i)}
+          onChange={(e) => update(placeChoice(q, i, Number(e.target.value)))}
         >
           {options.map((_, j) => (
             <option key={j} value={j}>
@@ -991,10 +986,7 @@ function QuestionActions({
   const { questions, index, q, edit, setIndex } = state;
   const what = isCard(q) ? "title card" : "question";
   function move(delta: number) {
-    const list = [...questions];
-    list.splice(index, 1);
-    list.splice(index + delta, 0, q);
-    edit({ questions: list });
+    edit({ questions: moveQuestion(questions, index, delta) });
     setIndex(index + delta);
   }
   function duplicateQuestion() {

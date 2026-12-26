@@ -1,0 +1,30 @@
+/* The combined order of favorites, on the shared screen and the phones. */
+.favorites-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5em;
+  margin-bottom: 0.3em;
+}
+.favorites-title small {
+  font-size: 0.65em;
+  font-weight: 600;
+}
+.favorites {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.favorite-place {
+  display: grid;
+  justify-items: center;
+  flex: none;
+  min-width: 2.6em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.favorite-place small {
+  font-size: 0.72em;
+  font-weight: 600;
+  white-space: nowrap;
+}

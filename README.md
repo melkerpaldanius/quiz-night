@@ -11,8 +11,8 @@ Free and open source, for macOS, Windows and Linux.
 - **Play tonight.** Start with seven ready-made quizzes and 110 questions.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
-- **Keep them guessing.** There are 13 question types, from photos and ordering to votes where the room decides who wins.
-- **Keep it yours.** Quizzes, photos and results stay on your computer.
+- **Keep them guessing.** There are 17 question types, from photos and ordering to votes where the room decides who wins.
+- **Keep it yours.** Quizzes, photos, sounds and results stay on your computer.
 
 ## Features
 
@@ -21,6 +21,7 @@ Free and open source, for macOS, Windows and Linux.
 ![First, second and third place on the host and phone podiums](docs/screens/podium.png)
 
 - **Guess the photo.** Let a blurred picture come into focus as the clock runs down. How early can you name it?
+- **Name that tune.** Add a sound clip to any question for a music round, a famous voice or a singing bird. It plays on the shared screen when the question opens, and you can play it again.
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **No rush.** Turn off the clock, and each question waits until everyone has answered. Slow readers get to shine too.
@@ -28,7 +29,9 @@ Free and open source, for macOS, Windows and Linux.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
+- **Couples, tables or the whole family in teams.** Everyone answers on their own phone, and the average of the team counts, so two can beat ten.
 - **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
+- **Point at it.** Where on the map is Lisbon? Who is the baby in this photo? Everyone taps the photo on their phone, and the reveal shows where the whole room pointed.
 - **Hear everyone out.** Ask an open question and put every answer on the big screen as notes, with or without names.
 - **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
@@ -39,19 +42,53 @@ Free and open source, for macOS, Windows and Linux.
 - **Bright room?** Turn on high contrast for solid answer colors and thicker borders. Each phone follows its own contrast setting.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
 
+### Play in teams
+
+Choose two to six teams in the lobby, and let everyone tap the one they want. The Owls against the Foxes, or the bride's side against the groom's. The shared screen shows how the teams climb, and nobody has to be last alone. The players' own places are one press away.
+
+![Three teams with their players in the lobby on the shared screen, while a phone has chosen the Owls](docs/screens/teams.png)
+
+![The teams' places and points on the shared screen, and on a phone the place of its team under the player's own](docs/screens/team-results.png)
+
+Only one phone per table? Join with the name of the team instead. The guide explains [both ways to play in teams](docs/guide.md#playing-in-teams).
+
 ### Memes, starring your friends
 
 Add a photo and a quote to any question. When the results are up, it glides, pops or bounces across the shared screen. Just make sure that the star of the photo is fine with it.
 
 ![An owl with a speech bubble moves across the results on the shared screen while the phone shows only the results](docs/screens/meme.png)
 
+### Name that tune
+
+Put a sound on a question and let the room listen. The phones stay silent and point to the shared screen, and the host can play it again.
+
+![A question with a sound on the shared screen, with buttons to stop it and set the volume, while the phone says to listen to the shared screen](docs/screens/sound.png)
+
 ### Votes where the room decides
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.
 
+Pizza or popcorn? With **Favorites in order**, everyone ranks the options on their phone. The shared screen shows what the whole room likes best, and how close it was.
+
+![The shared screen shows the combined order of four holiday ideas while a phone shows its player's own order beside it](docs/screens/favorites.png)
+
+How were the starter, the main course and the dessert? With **Rate several things**, everyone gives each of them 1 to 5 in one go. The best one ends up on top.
+
+![The shared screen shows the average of four courses, best first, while a phone shows its player's own ratings beside them](docs/screens/ratings.png)
+
+Beach or mountains? Early bird or night owl? Name the two ends in **Between two ends**, and everyone slides up to six things to where they stand. The shared screen shows the average and a mark for every answer, so you also see when the room is split in two.
+
+![The shared screen shows three plans between beach and mountains with the average and a mark for each answer, while a phone also shows its player's own marks](docs/screens/ends.png)
+
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
+
+### Find the spot
+
+Add a map, a group photo or the view from your window, and draw a circle around the right place. Players point at it with a finger, and the reveal shows how close everyone came.
+
+![Marks from six players on a photo of the night sky, with a circle around the North Star, on the shared screen and a phone](docs/screens/spot.png)
 
 ### Golden questions
 
@@ -66,11 +103,11 @@ Say which question is worth twice as much, and let the owl do the rest.
 - **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you. Small GIFs keep moving, and cut-outs keep their see-through background.
 - **Your style.** Choose a color theme, music and timers for each quiz, with up to 100 questions.
 - **A head start.** Edit, duplicate or delete any quiz, including the ready-made ones. Duplicate, move or delete questions, and switch question type without starting over.
-- **Mix and match.** Pick questions from your other quizzes, photos and memes included.
+- **Mix and match.** Pick questions from your other quizzes, with their photos, sounds and memes.
 - **Fair to spellers.** Let `Sthlm` and `NYC` count too. Add up to ten other spellings to a typed answer.
 - **The room decides.** Everyone agrees that `Bethoven` should count? Approve it on the results, and points and places follow at once.
 - **Fast to fill.** Paste questions as text or straight from a spreadsheet, or have a local AI draft questions from a topic or your own text. Choose the number, language and difficulty, mix in true or false and typed answers, then pick the questions to keep. Set one timer for all questions at once.
-- **Easy to share.** Copy, import and export a quiz with its pictures.
+- **Easy to share.** Copy, import and export a quiz with its pictures and sounds.
 - **Help along the way.** The editor points to the first field that needs fixing, and warns you when someone else has changed the same quiz.
 
 ### Fun between quiz nights
@@ -110,10 +147,14 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Text** | Type the answer. Capitals do not matter, and you decide which other spellings count | 500–1,000 |
 | **Number** | Type the exact number, or let the closest guess win | 500–1,000 |
 | **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
+| **Find the spot** | Tap the right place in a photo. Everyone inside the circle is right | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
+| **Favorites in order** | Put all the answers in order, favorite first, and see what the room likes best | None |
+| **Between two ends** | Place one to six things on a line between two extremes, and see where the room stands | None |
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
+| **Rate several things** | Give each of two to six things 1 to 5, and leave out what you did not try | None |
 | **Word cloud** | Send a word or short phrase, or up to three if you allow it. Hosts can hide words | None |
 | **Open answers** | Write up to 180 characters. Every answer goes on the shared screen, with names only if you say so. Without names in live games only | None |
 
@@ -182,7 +223,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for teams, new players and the pace, and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
@@ -230,11 +271,12 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 A quiz night should not stop halfway. Every change is tested automatically, from single scoring rules to full games.
 
-- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 16 rounds with 20 simulated phones.
+- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 19 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.
-- **Code quality** is checked on every branch push and pull request. Run `npm run quality` locally to check both requirements. We require a [Fallow](https://github.com/fallow-rs/fallow) score of at least **90/100**. Our goal is **above 95/100**. Every measured function must be **60 lines or fewer**, including in tests.
+- **Code quality** is checked on every branch push and pull request. Run `npm run quality` locally to check the requirements. We require a [Fallow](https://github.com/fallow-rs/fallow) score of at least **90/100**. Our goal is **above 95/100**. Every measured function must be **60 lines or fewer**, including in tests. The rules of the game stay **apart from screens, network and storage**, and the check stops an import that mixes them.
+- **Hidden errors** and forgotten promises in the code are found by [oxlint](https://oxc.rs) on every branch push. Run `npm run lint` locally.
 
 The tests use simulated phones in Google Chrome. Try your own phones and Wi-Fi before a big evening.
 

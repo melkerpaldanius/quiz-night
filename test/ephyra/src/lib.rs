@@ -111,10 +111,14 @@ pub enum Kind {
     Order,
     Rating,
     Cloud,
+    Favorites,
     Open,
+    Spot,
+    Ratings,
+    Ends,
 }
 
-pub const KINDS: [Kind; 13] = [
+pub const KINDS: [Kind; 17] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
@@ -122,12 +126,16 @@ pub const KINDS: [Kind; 13] = [
     Kind::Poll,
     Kind::Anonymous,
     Kind::Popular,
+    Kind::Favorites,
+    Kind::Ends,
     Kind::Text,
     Kind::Number,
     Kind::Order,
     Kind::Rating,
+    Kind::Ratings,
     Kind::Cloud,
     Kind::Open,
+    Kind::Spot,
 ];
 
 impl Kind {
@@ -140,26 +148,34 @@ impl Kind {
             Kind::Poll => "poll",
             Kind::Anonymous => "anonymous",
             Kind::Popular => "popular",
+            Kind::Favorites => "favorites",
             Kind::Text => "text",
             Kind::Number => "number",
             Kind::Order => "order",
             Kind::Rating => "rating",
+            Kind::Ratings => "ratings",
             Kind::Cloud => "cloud",
             Kind::Open => "open",
+            Kind::Spot => "spot",
+            Kind::Ends => "ends",
         }
     }
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
-    /// polls, ratings, word clouds and open answers. They award no points and
-    /// preserve streaks." A popular vote has no key either. The room decides.
+    /// polls, favorites in order, two ends, ratings of one or several things, word
+    /// clouds and open answers. They award no points and preserve streaks." A
+    /// popular vote has no key either. The room decides.
     pub fn has_key(self) -> bool {
         !matches!(
             self,
             Kind::Poll
                 | Kind::Anonymous
                 | Kind::Popular
+                | Kind::Favorites
                 | Kind::Rating
+                | Kind::Ratings
                 | Kind::Cloud
                 | Kind::Open
+                | Kind::Ends
         )
     }
 }
@@ -169,6 +185,12 @@ pub const PICTURES: [&str; 3] = [
     "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=",
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
     "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//",
+];
+
+/// The start of a WAV and of an MP3, which is all that a save looks at.
+pub const SOUNDS: [&str; 2] = [
+    "data:audio/wav;base64,UklGRgAAAABXQVZF",
+    "data:audio/mpeg;base64,SUQzBAAAAAAAAAAA",
 ];
 
 pub const WORDS: [&str; 10] = [
@@ -200,6 +222,13 @@ fn picture() -> impl Gen<Value = Option<u8>> {
     ])
 }
 
+fn sound() -> impl Gen<Value = Option<u8>> {
+    gens::frequency(vec![
+        (5, gens::constant(None).boxed()),
+        (1, gens::int(0u8..=1).map(Some).boxed()),
+    ])
+}
+
 /// A picture, a quote and a movement for the shared screen.
 fn meme_parts() -> impl Gen<Value = Option<(u8, usize, u8)>> {
     let meme = (
@@ -227,6 +256,8 @@ pub struct Item {
     pub seconds: u64,
     #[ephyra(gen = picture())]
     pub image: Option<u8>,
+    #[ephyra(gen = sound())]
+    pub clip: Option<u8>,
     #[ephyra(gen = meme_parts())]
     pub meme: Option<(u8, usize, u8)>,
     /// Asked for in the editor. Only some kinds can use each of these.
@@ -265,6 +296,19 @@ fn subset(len: usize, n: usize) -> Vec<usize> {
     (0..len).filter(|i| mask >> i & 1 == 1).collect()
 }
 
+/// guide.md: "Each player puts every thing on one of eleven steps, from 0 at the
+/// left end to 10 at the right one."
+fn steps(things: usize, n: usize) -> Vec<usize> {
+    (0..things).map(|thing| (n + 3 * thing) % 11).collect()
+}
+
+/// guide.md: "Players can leave out what they did not try, but they rate at
+/// least one thing". 0 stands for one that is left out. Never all of them,
+/// because two numbers in a row differ.
+fn marks(len: usize, n: usize) -> Vec<usize> {
+    (n..n + len).map(|mark| mark % 6).collect()
+}
+
 impl Item {
     /// A question with nothing special about it.
     pub fn of(kind: Kind) -> Item {
@@ -275,6 +319,7 @@ impl Item {
             key: 0,
             seconds: 20,
             image: None,
+            clip: None,
             meme: None,
             golden: false,
             closest: false,
@@ -326,9 +371,42 @@ impl Item {
     pub fn choices(&self) -> usize {
         match self.kind {
             Kind::Boolean => 2,
-            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud | Kind::Open => 0,
+            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud | Kind::Open | Kind::Spot => 0,
             _ => self.options,
         }
+    }
+    /// The smallest circle, on a photo that is up to five times as wide as it
+    /// is high, or the other way around. It never reaches the top left corner.
+    fn circle(&self) -> [usize; 5] {
+        let shorter = 10_000 / (self.options - 1);
+        let (width, height) = if self.key % 2 == 0 {
+            (10_000, shorter)
+        } else {
+            (shorter, 10_000)
+        };
+        let place = |n: usize| 1000 * (1 + n % 9);
+        [place(self.key), place(self.key / 9), 500, width, height]
+    }
+    /// A mark so many shares of the longer side away from the middle.
+    fn mark(&self, away: usize) -> Value {
+        let [x, y, _, width, _] = self.circle();
+        if width == 10_000 {
+            json!([x + away, y])
+        } else {
+            json!([x, y + away])
+        }
+    }
+    /// The answer key as the editor saves it.
+    fn answer_key(&self) -> Value {
+        match self.kind {
+            Kind::Spot => json!(self.circle()),
+            _ if self.kind.has_key() => self.right(),
+            _ => json!([]),
+        }
+    }
+    /// guide.md: "Find the spot" needs a photo to point at.
+    pub fn photo(&self) -> Option<u8> {
+        self.image.or((self.kind == Kind::Spot).then_some(0))
     }
     /// guide.md: "Word clouds take one word ... from each player. ... you can
     /// allow up to two or three."
@@ -357,13 +435,17 @@ impl Item {
         let n = self.choices();
         match self.kind {
             Kind::Multi => json!(subset(n, self.key)),
-            Kind::Order => json!(permutation(n, self.key)),
+            Kind::Order | Kind::Favorites => json!(permutation(n, self.key)),
             Kind::Text => json!(WORDS[self.key % WORDS.len()]),
             Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
             Kind::Rating => json!([1 + self.key % 5]),
+            Kind::Ratings => json!(marks(n, self.key)),
             Kind::Cloud if self.words > 1 => json!(["cloudy", "windy", "mild"][..self.words]),
             Kind::Cloud => json!("cloudy"),
             Kind::Open => json!("a knife"),
+            // guide.md: "A mark on the edge counts."
+            Kind::Spot => self.mark(500),
+            Kind::Ends => json!(steps(n, self.key)),
             _ => json!([self.key % n]),
         }
     }
@@ -372,13 +454,16 @@ impl Item {
         let n = self.choices();
         match self.kind {
             Kind::Multi => json!(subset(n, self.key + 1)),
-            Kind::Order => json!(permutation(n, self.key + 1)),
+            Kind::Order | Kind::Favorites => json!(permutation(n, self.key + 1)),
             Kind::Text => json!("something else"),
             Kind::Number => json!("8"),
             Kind::Rating => json!([1 + (self.key + 1) % 5]),
+            Kind::Ratings => json!(marks(n, self.key + 1)),
             Kind::Cloud if self.words > 1 => json!(["Sunny", "sunny"]),
             Kind::Cloud => json!("sunny"),
             Kind::Open => json!("🏝️".repeat(60)),
+            Kind::Spot => self.mark(501),
+            Kind::Ends => json!(steps(n, self.key + 1)),
             _ => json!([(self.key + 1) % n]),
         }
     }
@@ -413,8 +498,11 @@ impl Item {
             return self.card_json();
         }
         let mut q = json!({"type": self.kind.name(), "prompt": format!("Question about {}?", WORDS[self.prompt])});
-        if let Some(i) = self.image {
+        if let Some(i) = self.photo() {
             q["image"] = json!(PICTURES[i as usize]);
+        }
+        if let Some(i) = self.clip {
+            q["clip"] = json!(SOUNDS[i as usize]);
         }
         q["options"] = (0..self.choices())
             .map(|i| match self.kind {
@@ -423,16 +511,15 @@ impl Item {
                 _ => json!({"text": format!("Option {i}")}),
             })
             .collect();
-        q["correct"] = if self.kind.has_key() {
-            self.right()
-        } else {
-            json!([])
-        };
+        q["correct"] = self.answer_key();
         if self.accept && self.kind == Kind::Text {
             q["accept"] = json!(SPELLINGS);
         }
         if self.is_closest() {
             q["closest"] = json!(true);
+        }
+        if self.kind == Kind::Ends {
+            q["ends"] = json!(["Left", "Right"]);
         }
         if self.named && self.kind == Kind::Open {
             q["named"] = json!(true);
@@ -478,8 +565,7 @@ pub fn quiz_json(id: &str, title: &str, items: &[Item]) -> Value {
 
 /// Field order matches src/quiz.ts, which decides a saved quiz's version.
 pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
-    let mut quiz =
-        json!({"id": id, "title": title, "theme": "#005050", "music": rules.tune > 0});
+    let mut quiz = json!({"id": id, "title": title, "theme": "#005050", "music": rules.tune > 0});
     if rules.tune > 1 {
         quiz["tune"] = json!(["moon", "firefly"][rules.tune as usize - 2]);
     }
@@ -497,10 +583,11 @@ pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
 }
 
 /// guide.md: "The answers of an ordering question are mixed for each game,
-/// assignment and practice." Generated answers are called "Option 0" and so on
-/// in the order of the saved quiz. Returns the saved place of each shown one.
+/// assignment and practice." Favorites in order are mixed as well. Generated
+/// answers are called "Option 0" and so on in the order of the saved quiz.
+/// Returns the saved place of each shown one.
 pub fn shown_order(question: &Value) -> Option<Vec<usize>> {
-    if question["type"] != "order" {
+    if question["type"] != "order" && question["type"] != "favorites" {
         return None;
     }
     let options = question["options"].as_array()?;
@@ -570,7 +657,7 @@ fn quiz_metrics(items: &Vec<Item>, _size: usize) -> Vec<(&'static str, f64)> {
             "with pictures",
             items
                 .iter()
-                .filter(|i| i.image.is_some() || i.kind == Kind::Picture)
+                .filter(|i| i.photo().is_some() || i.kind == Kind::Picture)
                 .count() as f64,
         ),
     ]

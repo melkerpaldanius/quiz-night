@@ -5,11 +5,11 @@ import { isAnimatedGif } from "./animation.ts";
 const maxGif = 1024 * 1024;
 const maxText = 2_000_000;
 
-const asText = (file: File) =>
+export const asText = (file: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(Error("Could not read the photo."));
+    reader.onerror = () => reject(Error("Could not read the file."));
     reader.readAsDataURL(file);
   });
 

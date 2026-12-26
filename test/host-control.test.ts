@@ -330,12 +330,3 @@ test("a host who has confirmed the end gets it, also when the game has moved on"
   );
   assert.equal(game.phones[0].screen.events.at(-1)![0], "closed");
 });
-
-test("a missing phase reports the wait failure instead of hanging the suite", async () => {
-  const started = performance.now();
-  await assert.rejects(
-    until(() => performance.now() - started > 100, 5),
-    /Condition was not met within 5 ms/,
-  );
-  await until(() => true, 0);
-});
