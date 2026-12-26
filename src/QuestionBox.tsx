@@ -14,15 +14,9 @@ type Controls = Omit<Props, "host">;
 function HostQuestionBox({ box, disabled, review, send }: Controls) {
   const moderate = (action: string, id?: number) =>
     send("questionBox", { action, id });
+  if (!box?.featured && !(review && box?.entries.length)) return null;
   return (
     <aside className="question-box" aria-label="Question box">
-      <button
-        className="secondary"
-        disabled={disabled}
-        onClick={() => moderate(box?.open ? "close" : "open")}
-      >
-        {box?.open ? "Close question box" : "Open question box"}
-      </button>
       {review && !!box?.entries.length && (
         <details>
           <summary>Review questions</summary>
@@ -54,7 +48,6 @@ function HostQuestionBox({ box, disabled, review, send }: Controls) {
           </ul>
         </details>
       )}
-      {box?.open && !review && <p>Review questions on a paired device.</p>}
       {box?.featured && (
         <section aria-label="Question from the room">
           <h2>Question from the room</h2>

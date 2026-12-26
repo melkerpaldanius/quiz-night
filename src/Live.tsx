@@ -10,6 +10,7 @@ import {
   Volume2,
   VolumeX,
   Users,
+  MessageSquare,
   Timer,
   Send,
   ArrowRight,
@@ -1037,6 +1038,28 @@ function CheerSwitch({ session, s }: StageProps) {
   );
 }
 
+function QuestionBoxToggle({ session, s }: StageProps) {
+  const open = Boolean(s.questionBox?.open);
+  if (!open && !["lobby", "results", "card"].includes(s.phase)) return null;
+  const name = open ? "Close question box" : "Open question box";
+  return (
+    <button
+      className="secondary"
+      aria-label={name}
+      title={name}
+      disabled={!session.online || session.busy}
+      onClick={() =>
+        session.request("questionBox", {
+          ...expected(s),
+          action: open ? "close" : "open",
+        })
+      }
+    >
+      <MessageSquare />
+    </button>
+  );
+}
+
 function LiveHeader({ session, s }: StageProps) {
   const { host, online } = session;
   const lobby = s.phase === "lobby",
@@ -1073,6 +1096,7 @@ function LiveHeader({ session, s }: StageProps) {
       {host && <HighContrast {...session.contrast} />}
       {host && <CheerSwitch session={session} s={s} />}
       {host && <FullScreen />}
+      {host && <QuestionBoxToggle session={session} s={s} />}
       {host && !finished && (
         <EndGame
           counted={s.phase === "results" || (card && questionNumber(s) > 0)}
