@@ -7,6 +7,7 @@
     "src/animals.ts",
     "src/animation.ts",
     "src/answers.ts",
+    "src/assignment.ts",
     "src/award.ts",
     "src/cards.ts",
     "src/closest.ts",
@@ -24,7 +25,8 @@
     "src/spreadsheet.ts",
     "src/teams.ts",
     "src/text.ts",
-    "src/verdicts.ts"
+    "src/verdicts.ts",
+    "src/words.ts"
   ],
   "ignorePatterns": [
     "dist",

@@ -32,7 +32,7 @@ export function changeQuestionType(q: Question, next: Kind): Question {
     }
   }
   // These only make sense for the typed answer that they were chosen for.
-  const { accept: _, closest: __, golden, ...kept } = q;
+  const { accept: _, closest: __, words: ___, golden, ...kept } = q;
   // A title card does not show its time, so nobody could correct it there.
   const hidden = next === "title" && !validTimer(q.seconds);
   const seconds = hidden ? init.seconds : q.seconds;

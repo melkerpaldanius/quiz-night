@@ -129,6 +129,196 @@ test("an answer on its way cannot be sent twice, and silence is explained", asyn
   assert.equal(await tile("Rome").isDisabled(), false);
 });
 
+const cloud = (words?: number) => ask("cloud", { options: [], words });
+
+test("a player collects words with Enter and sends them together", async (t) => {
+  const { p, show, last } = await screen(t);
+  await show("question", cloud(3));
+  await p.getByText("Add up to 3 words to the word cloud").waitFor();
+  await p.getByText("3 words left", { exact: true }).waitFor();
+  const submit = p.getByRole("button", { name: "Submit" });
+  const field = p.getByRole("textbox");
+  const focused = () =>
+    p.evaluate(() => document.activeElement?.textContent || "field");
+  assert.equal(await submit.isDisabled(), true);
+  await field.click();
+  // The keyboard stays open from the first word to the last.
+  for (const [word, left] of [
+    [" Mint ", "2 words left, or submit now"],
+    ["Tea", "1 word left, or submit now"],
+  ]) {
+    await p.keyboard.type(word);
+    await p.keyboard.press("Enter");
+    await p.getByText(left).waitFor();
+    assert.equal(await focused(), "field");
+  }
+  // Nothing to add, so nothing happens.
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("Ice");
+  await p.keyboard.press("Enter");
+  await p.getByText("No words left. Submit to send them.").waitFor();
+  assert.equal(await field.isDisabled(), true);
+  assert.equal(await field.getAttribute("placeholder"), "All 3 added");
+  assert.equal(await focused(), "Submit");
+  assert.equal(await p.evaluate("window.calls.length"), 0);
+  await p.keyboard.press("Enter");
+  const { event, params } = await last();
+  assert.equal(event, "vote");
+  assert.deepEqual(params.answer, ["Mint", "Tea", "Ice"]);
+  await p.getByText("Answer received").waitFor();
+});
+
+test("the same word again gets a kind word, and a word can be taken back", async (t) => {
+  const { p, show, last } = await screen(t);
+  await show("question", cloud(2));
+  const field = p.getByRole("textbox");
+  const add = p.getByRole("button", { name: "Add" });
+  await field.fill("Mint");
+  await add.click();
+  await field.fill("MINT ");
+  await add.click();
+  const kind = p.getByText("You already have “MINT”. Try another word.");
+  await kind.waitFor();
+  assert.equal(await p.locator(".my-words li").count(), 1);
+  // The next letter replaces the word.
+  await p.keyboard.type("Tea");
+  await kind.waitFor({ state: "detached" });
+  await add.click();
+  assert.equal(await field.isDisabled(), true);
+  await p.getByRole("button", { name: "Remove Mint" }).click();
+  await p.getByText("1 word left, or submit now").waitFor();
+  assert.equal(await field.evaluate((e) => e === document.activeElement), true);
+  await field.fill("Ice");
+  // What is still in the field goes along.
+  await p.getByRole("button", { name: "Submit" }).click();
+  assert.deepEqual((await last()).params.answer, ["Tea", "Ice"]);
+});
+
+test("one word is enough, and a cloud of single words looks as before", async (t) => {
+  const { p, show, last } = await screen(t);
+  const submit = p.getByRole("button", { name: "Submit" });
+  await show("question", cloud(3));
+  await p.getByRole("textbox").fill(" Mint ");
+  await submit.click();
+  assert.equal((await last()).params.answer, "Mint");
+  await show("lobby", {});
+  await show("question", cloud());
+  await p.getByText("Add to the word cloud", { exact: true }).waitFor();
+  await p.getByLabel("Your answer").fill("Tea");
+  await p.keyboard.press("Enter");
+  assert.equal((await last()).params.answer, "Tea");
+});
+
+test("a lost connection or a failed vote keeps the words of a player", async (t) => {
+  const { p, show, last } = await screen(t);
+  await show("question", cloud(3));
+  await p.getByRole("textbox").fill("Mint");
+  await p.keyboard.press("Enter");
+  await p.evaluate("window.fire('disconnect')");
+  await p.getByText("Reconnecting…").waitFor();
+  await p.evaluate("window.fire('connect')");
+  await show("question", cloud(3));
+  await p.getByText("2 words left").waitFor();
+  await p.getByRole("textbox").fill("Tea");
+  await p.keyboard.press("Enter");
+  await p.evaluate("window.error = 'Voting is closed'");
+  await p.getByRole("button", { name: "Submit" }).click();
+  await p.getByText("Voting is closed").waitFor();
+  await p.evaluate("window.error = undefined");
+  await p.getByRole("button", { name: "Submit" }).click();
+  assert.deepEqual((await last()).params.answer, ["Mint", "Tea"]);
+});
+
+test("words that were added are not lost when the time runs out", async (t) => {
+  const { p, show } = await screen(t);
+  // Only the test moves the time, however slow the computer is.
+  await p.clock.install({ time: 0 });
+  await p.clock.pauseAt(1_000);
+  const votes = () =>
+    p.evaluate(() =>
+      (window as any).calls
+        .filter(({ event }: any) => event === "vote")
+        .map(({ params }: any) => params),
+    );
+  const time = (index: number) => {
+    const serverTime = index * 60_000;
+    return { index, serverTime, deadline: serverTime + 20_000 };
+  };
+  for (const index of [0, 1]) {
+    await show("question", { ...cloud(3), ...time(index) });
+    for (const word of ["Mint", "Tea"]) {
+      await p.getByRole("textbox").fill(word);
+      await p.keyboard.press("Enter");
+    }
+    // Half a word is nothing that a player has chosen to say.
+    await p.getByRole("textbox").fill("Ic");
+    await p.clock.runFor(18_500);
+    assert.equal((await votes()).length, index, "there is time left");
+    await p.clock.runFor(1_000);
+    assert.equal((await votes()).length, index + 1);
+    await p.getByText("Answer received").waitFor();
+    await p.clock.runFor(2_000);
+  }
+  assert.deepEqual(await votes(), [
+    { index: 0, answer: ["Mint", "Tea"] },
+    { index: 1, answer: ["Mint", "Tea"] },
+  ]);
+  // A player who has added nothing sends nothing.
+  await show("question", { ...cloud(3), ...time(2) });
+  await p.getByRole("textbox").fill("Mint");
+  await p.clock.runFor(21_000);
+  await p.getByText("Time’s up.").waitFor();
+  assert.equal((await votes()).length, 2);
+  // Words that are on their way are not sent again.
+  await show("question", { ...cloud(3), ...time(3) });
+  await p.getByRole("textbox").fill("Mint");
+  await p.keyboard.press("Enter");
+  await p.clock.runFor(16_000);
+  await p.evaluate("window.silent = true");
+  await p.getByRole("button", { name: "Submit" }).click();
+  await p.clock.runFor(3_500);
+  assert.equal((await votes()).length, 3);
+});
+
+test("above an open keyboard, adding words never moves the field or Submit", async (t) => {
+  const { p, show } = await screen(t);
+  // What a keyboard leaves of a small phone and of a common one.
+  for (const [width, height] of [
+    [360, 370],
+    [390, 430],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await show("lobby", {});
+    await show("question", {
+      ...cloud(3),
+      question: {
+        ...cloud(3).question,
+        prompt: "Which words describe the year that we are leaving behind?",
+      },
+    });
+    const field = p.getByRole("textbox");
+    const submit = p.getByRole("button", { name: "Submit" });
+    await field.click();
+    await submit.scrollIntoViewIfNeeded();
+    const top = async () => (await field.boundingBox())!.y;
+    const before = await top();
+    for (const word of ["W".repeat(40), "Tea", "m".repeat(40)]) {
+      await p.keyboard.type(word);
+      await p.keyboard.press("Enter");
+      await p.getByRole("button", { name: "Remove " + word }).waitFor();
+      assert.equal(await top(), before);
+      const box = (await submit.boundingBox())!;
+      assert.ok(before >= 0 && box.y + box.height <= height);
+    }
+    for (const button of await p.locator(".vote button").all()) {
+      const box = (await button.boundingBox())!;
+      assert.ok(box.height >= 44, "large enough for a finger");
+      assert.ok(box.x >= 0 && box.x + box.width <= width);
+    }
+    assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
+  }
+});
+
 test("the clock follows the host, whatever the phone's own clock says", async (t) => {
   const { p, show } = await screen(t);
   for (const off of [-3_600_000, 0, 3_600_000]) {
@@ -246,8 +436,13 @@ test("text for screen readers takes no place on the screen", async (t) => {
   const { p, show } = await screen(t);
   const results = [{ name: "Mimi", answer: [1], points: 900 }];
   await show("spotlight", { ...ask("single", { correct: [1] }), results });
-  const box = await p.locator(".visually-hidden").first().boundingBox();
-  assert.ok(box!.width <= 1 && box!.height <= 1);
+  // The reveal pops in larger than life. That moves nothing, so measure the
+  // place that the text takes and not how it looks for a moment.
+  const size = await p
+    .locator(".visually-hidden")
+    .first()
+    .evaluate((e: HTMLElement) => [e.offsetWidth, e.offsetHeight]);
+  assert.deepEqual(size, [1, 1]);
 });
 
 test("a player gets an animal, can change it and joins with it", async (t) => {
