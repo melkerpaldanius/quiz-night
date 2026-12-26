@@ -75,7 +75,7 @@ test("a name needs something to see, and an emoji is enough", () => {
     assert.equal(join(name).error, undefined, name);
 });
 
-test("the order of anonymous votes does not follow the order of the players", async () => {
+test("the order of anonymous votes does not follow the order of the players", async (t) => {
   const rounds = 20;
   const { device, reports } = room(
     Array.from({ length: rounds }, () => item(4, "anonymous", [])),
@@ -88,6 +88,8 @@ test("the order of anonymous votes does not follow the order of the players", as
     phone.send("join", { pin, name: "Player " + i });
     return phone;
   });
+  // Someone could predict Math.random, so the order must not depend on it.
+  t.mock.method(Math, "random", () => 0);
   const next = () => {
     const { index, phase } = host.screen.state!;
     assert.equal(host.send("next", { pin, index, phase }).error, undefined);
@@ -106,8 +108,13 @@ test("the order of anonymous votes does not follow the order of the players", as
   );
   for (const order of orders)
     assert.deepEqual([...order].sort(), [...votes].sort(), "every vote counts");
-  // Twenty untouched shuffles in a row are practically impossible.
-  assert.ok(orders.some((order) => order.join() !== votes.join()));
+  // One fixed order would show who voted for what. Six votes have 180 orders, so
+  // 20 fair rounds are all alike once in 180 ** 19 games.
+  const different = new Set(orders.map((order) => order.join()));
+  assert.ok(
+    different.size > 1,
+    `all ${rounds} rounds came out as ${orders[0]}`,
+  );
   host.send("end", { pin, index: rounds - 1, phase: "finished" });
 });
 
