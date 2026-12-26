@@ -273,6 +273,7 @@ function Summary({ s, q }: { s: State; q: Question }) {
     q,
     responses,
     s.participants ?? s.ranks.length,
+    s.count,
   );
   // Late arrivals were not in the round, so they did not skip it.
   const missed =
@@ -280,8 +281,7 @@ function Summary({ s, q }: { s: State; q: Question }) {
       ? "No answer · 0 points"
       : "Skipped · 0 points";
   const outcome = mine ? outcomeOf(q, mine) : missed;
-  const votes =
-    responses.length + (responses.length === 1 ? " response" : " responses");
+  const votes = s.count + (s.count === 1 ? " response" : " responses");
   return (
     <div className="live-summary" role="status">
       {s.me && awardsPoints(q) && (

@@ -119,6 +119,14 @@ test("anonymous results count skips and never assign right or wrong answers", ()
   );
 });
 
+test("whoever wrote a hidden word did not skip, even when no word is left", () => {
+  const cloud = item(0, "cloud", []);
+  const word = { answer: "Tea", points: 0 };
+  // Three of four players answered.
+  for (const shown of [[word, word, word], [word], []])
+    assert.equal(breakdown(cloud, shown, 4, 3).skipped, 1);
+});
+
 test("a popular vote counts who voted with the winner and who was outvoted", () => {
   const results = [
     { answer: [1], points: 1000 },

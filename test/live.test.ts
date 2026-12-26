@@ -184,6 +184,7 @@ test("mobile reveal separates people from selections, gives personal feedback an
       {
         question: picture,
         results: name === "P5" ? results : [],
+        count: name === "P5" ? 7 : 0,
         me: { name, score: 0 },
       },
     );
