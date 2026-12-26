@@ -99,12 +99,12 @@ function questionFromRow(row: Row): Question {
   return pasted(prompt, readAnswers(cells));
 }
 
-// Text can hold a tab too. Read it as a spreadsheet when most rows are whole
-// questions, or when it makes no sense as text and starts with several cells.
+// A paste with tabs can be either format. Keep valid blocks when only some
+// rows look like questions, and report row errors when a table is more likely.
 export function parsePaste(source: string): Question[] {
   const rows = spreadsheetRows(source);
   const whole = rows.filter((row) => !rowProblem(row)).length;
-  if (whole && whole * 2 >= rows.length) return rows.map(questionFromRow);
+  if (whole && whole === rows.length) return rows.map(questionFromRow);
   // Rows with an empty first cell beside rows with several cells are a table,
   // too. As text, one question would swallow the answers of the next.
   const several = (row?: Row) =>
@@ -114,7 +114,8 @@ export function parsePaste(source: string): Question[] {
   try {
     return parseBlocks(source);
   } catch (problem) {
-    if (several(rows[0])) return rows.map(questionFromRow);
+    if ((whole && whole * 2 >= rows.length) || several(rows[0]))
+      return rows.map(questionFromRow);
     throw problem;
   }
 }

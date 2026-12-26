@@ -1,3 +1,4 @@
+import type { QuestionBoxView } from "./questionBox.ts";
 import type { Animal } from "./animals.ts";
 
 export const kinds = [
@@ -94,6 +95,7 @@ export type Report = {
   }[];
 };
 export type State = {
+  questionBox?: QuestionBoxView | null;
   cheersOff?: boolean;
   serverTime?: number;
   pin: string;
