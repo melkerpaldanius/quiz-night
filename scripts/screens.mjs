@@ -29,6 +29,15 @@ const party = {
     },
     { ...mascot.question, seconds: 45 },
     {
+      type: "title",
+      prompt: "Round 2: Snacks",
+      text: "Fill your glass first.\nWe start again at 21.15.",
+      image: mascot.question.image,
+      options: [],
+      correct: [],
+      seconds: 20,
+    },
+    {
       type: "popular",
       prompt: "Which is the best snack for a quiz night?",
       options: options("Popcorn", "Crisps", "Sweets", "Pizza"),
@@ -165,7 +174,7 @@ async function captureEditor(host) {
   const picker = host.getByLabel("Quiz to add from");
   await picker.selectOption(party.title);
   await host.locator(".qe-picks input").nth(1).check();
-  await host.locator(".qe-picks input").nth(3).check();
+  await host.locator(".qe-picks input").nth(4).check();
   await save("pick");
   await click(host, "Cancel");
 }
@@ -203,6 +212,10 @@ async function reveal(host, phone, name) {
 async function capturePhones(link) {
   const names = ["Ari", "Bo", "Cleo", "Dani"];
   const phones = await Promise.all(names.map(() => open(link, 375, 750)));
+  // The page picks an animal by chance, so choose one for the same picture.
+  const pets = ["Hedgehog", "Fox", "Frog", "Badger"];
+  for (const [i, phone] of phones.entries())
+    await phone.getByRole("radio", { name: pets[i] }).check();
   await phones[0].getByLabel("Nickname").fill(names[0]);
   writeFileSync(
     file("join"),
@@ -252,6 +265,12 @@ async function captureGame(host) {
   await capturePictures(host, ari, bo);
   await answer(host, phones, [0, 1, 1, 0]);
   await reveal(host, ari);
+  await click(host, "Show title card");
+  await Promise.all([inPhase(host, "card"), inPhase(ari, "card")]);
+  await host.waitForFunction(
+    () => document.querySelector(".title-card img").naturalWidth,
+  );
+  await pair("title-card", host, ari);
   await click(host, "Next question");
   await ari.locator("button.vote-tile").first().waitFor();
   await pair("popular", host, ari);

@@ -6,7 +6,7 @@ import type { Question } from "./types.ts";
 export class LivePhotos {
   private urls = new Map<string, string>();
   private assets = new Map<string, { type: string; bytes: Buffer }>();
-  private url(image?: string) {
+  publish(image?: string) {
     if (!image) return;
     const cached = this.urls.get(image);
     if (cached) return cached;
@@ -25,10 +25,10 @@ export class LivePhotos {
     const { clip, meme } = q;
     return {
       ...q,
-      ...(meme && { meme: { ...meme, image: this.url(meme.image) } }),
-      ...(clip && { clip: this.url(clip) }),
-      image: this.url(q.image),
-      options: q.options.map((o) => ({ ...o, image: this.url(o.image) })),
+      ...(meme && { meme: { ...meme, image: this.publish(meme.image) } }),
+      ...(clip && { clip: this.publish(clip) }),
+      image: this.publish(q.image),
+      options: q.options.map((o) => ({ ...o, image: this.publish(o.image) })),
     };
   }
   get(key: string) {

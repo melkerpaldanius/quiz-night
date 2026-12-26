@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io } from "socket.io-client";
-import { qr } from "./qr.ts";
 import {
   ChartColumn,
   Wifi,
@@ -42,9 +41,12 @@ import { blank, exportQuiz } from "./quiz.ts";
 import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
+import { asked, onlyCards } from "./cards.ts";
 import { describeRound } from "./report.ts";
 import { answerText, letterOf } from "./answers.ts";
 import type { Answer, Question, Quiz, QuizSummary, Report } from "./types.ts";
+import { LibraryCover } from "./Cover.tsx";
+import { Critter } from "./Critter.tsx";
 import { Mark, Nightscape } from "./Owl.tsx";
 import "./home.css";
 
@@ -113,6 +115,11 @@ async function api(action: string, body: object = {}) {
   if (!res.ok) throw Error(data.error);
   return data;
 }
+// Phones never show a QR code, so what draws it is a file of its own.
+async function drawCode(url: string) {
+  const { qr } = await import("./qr.ts");
+  return qr(url);
+}
 function useNetwork(path: string) {
   const [network, setNetwork] = useState<Pick<Library, "addresses" | "port">>();
   const [preferred, choose] = useState<string>(
@@ -151,7 +158,7 @@ function useNetwork(path: string) {
   useEffect(() => {
     if (!url) return;
     let current = true;
-    qr(url)
+    drawCode(url)
       .then((src) => {
         if (current) setCode({ url, src });
       })
@@ -465,6 +472,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
               <ol>
                 {r.ranks.map((p) => (
                   <li key={p.name} value={place(r.ranks, p.score)}>
+                    <Critter animal={p.animal} />
                     {p.name} · {p.score} pts
                   </li>
                 ))}
@@ -531,9 +539,11 @@ function StudyAnswer({
 
 function useStudy(source: Quiz, mode: string) {
   // An assignment was mixed when it was created. Flashcards show no choices.
-  const [quiz] = useState(() =>
-    mode === "Practice" ? mixOrderings(source) : source,
-  );
+  // Title cards are for a room that plays together.
+  const [quiz] = useState(() => {
+    const own = { ...source, questions: asked(source.questions) };
+    return mode === "Practice" ? mixOrderings(own) : own;
+  });
   const [answers, set] = useState<Answer[]>([]);
   const [attemptId] = useState(operationId);
   const [name, rename] = useState("");
@@ -701,6 +711,8 @@ function Study({
   );
 }
 
+const loadLibrary = (): Promise<Library> => api("library", { summaries: true });
+
 function useLibrary(initial: Library) {
   const [l, update] = useState(initial);
   const revision = useRef(0);
@@ -712,7 +724,7 @@ function useLibrary(initial: Library) {
     });
   }
   async function refresh(request: number) {
-    const data = await api("library");
+    const data = await loadLibrary();
     if (request !== revision.current) return;
     update(data);
     checkActive(request);
@@ -744,6 +756,7 @@ const noChoices = { id: "", mix: false, untimed: false };
 
 type WholeQuiz = { quiz: Quiz; version: string };
 const loadQuiz = (id: string): Promise<WholeQuiz> => api("quiz", { id });
+const loadCover = async (id: string) => (await api("cover", { id })).image;
 
 // Fetches a quiz with its photos for what the host wants to do with it. Another
 // choice in the meantime wins, so that no old one opens by surprise.
@@ -851,13 +864,14 @@ function LibraryEditor({
           await refresh(++revision.current);
         } catch {
           // The write succeeded, so list what it saved.
-          const { title, theme, questions } = quiz;
+          const { title, theme, questions, image } = quiz;
           const saved = {
             id,
             title,
             theme,
             stamp,
             questions: questions.length,
+            ...(image && { cover: true as const }),
           };
           update({
             ...l,
@@ -915,6 +929,7 @@ function Home({ initial }: { initial: Library }) {
       <Live
         socket={socket}
         host
+        reviewQuestions={!l.laptop}
         initialPin={live}
         onExit={() => {
           play("");
@@ -1200,6 +1215,7 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
         style={{ "--stage": q.theme } as React.CSSProperties}
       >
         <Nightscape />
+        {q.cover && <LibraryCover quiz={q} load={loadCover} />}
         <div className="copy">
           <b>{count(q.questions, "question")}</b>
           <h2>{q.title}</h2>
@@ -1232,7 +1248,10 @@ function StudyActions({
 }) {
   const { run, show, share, revision, refresh, q, withQuiz, learn } = state;
   const study = (mode: string) =>
-    withQuiz(q.id, ({ quiz }) => learn({ mode, quiz }));
+    withQuiz(q.id, ({ quiz }) => {
+      if (!asked(quiz.questions).length) throw Error(onlyCards);
+      learn({ mode, quiz });
+    });
   return (
     <div className="row">
       <button className="secondary" onClick={() => study("Practice")}>
@@ -1329,7 +1348,7 @@ async function start() {
   if (token) {
     // Back after a dropout, or after a restart that needs new access.
     socket.io.on("reconnect", () => void api("network").catch(() => {}));
-    root.render(<Home initial={await api("library")} />);
+    root.render(<Home initial={await loadLibrary()} />);
   } else {
     // Pasting a pairing link on the PIN page changes only the URL fragment.
     window.addEventListener("hashchange", () => {

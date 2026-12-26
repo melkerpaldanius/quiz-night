@@ -1,0 +1,77 @@
+.notes {
+  display: grid;
+  gap: 0.6em;
+}
+.notes ul {
+  display: grid;
+  gap: 0.6em;
+  align-content: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.note {
+  padding: 0.5em 0.8em;
+  border-radius: 12px;
+  background: var(--mint);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+}
+.note:nth-child(3n + 2) {
+  background: var(--yellow);
+}
+.note small {
+  display: block;
+  font-size: 1em;
+  font-weight: 500;
+}
+.note:has(button) {
+  padding: 0;
+}
+.note button.secondary {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: inherit;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+.notes-bar {
+  justify-content: center;
+}
+.notes-bar .pages {
+  margin: 0;
+}
+.no-notes {
+  text-align: center;
+}
+/* Three columns whatever the width, with the letters and lines that
+   src/notes.ts counts on: 26 ordinary letters in a line, or 17 large ones. */
+.live-tv .notes {
+  --size: min(2.5vh, 1.85vw);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, calc((100% - 2 * 1em) / 3));
+  justify-content: center;
+  gap: 1em;
+  font-size: var(--size);
+}
+.live-tv .notes[data-large] {
+  --size: min(3.75vh, 2.8vw);
+}
+.live-tv .notes ul {
+  gap: 0.45em;
+}
+.live-tv .note button.secondary {
+  padding: 0.4em 0.8em;
+}
+/* Everyone has read the question by now. */
+.live-tv .live-prompt[data-long]:has(~ .notes) h1 {
+  font-size: 1.1em;
+}

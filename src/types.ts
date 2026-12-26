@@ -1,3 +1,7 @@
+import type { Tune } from "./music.ts";
+import type { QuestionBoxView } from "./questionBox.ts";
+import type { Animal } from "./animals.ts";
+
 export const kinds = [
   "single",
   "multi",
@@ -11,8 +15,10 @@ export const kinds = [
   "order",
   "rating",
   "cloud",
+  "open",
 ] as const;
-export type Kind = (typeof kinds)[number];
+// A title card stands between the questions and asks nothing. See src/cards.ts.
+export type Kind = (typeof kinds)[number] | "title";
 export type Answer = number[] | string;
 export type Motion = "glide" | "pop" | "bounce";
 // A draft can lack the photo. A saved quiz cannot.
@@ -20,6 +26,8 @@ export type Meme = { image?: string; text: string; motion: Motion };
 export type Question = {
   type: Kind;
   prompt: string;
+  // What a title card says under its heading.
+  text?: string;
   image?: string;
   stepPhoto?: boolean;
   // A sound that the shared screen plays when the question opens.
@@ -30,6 +38,8 @@ export type Question = {
   accept?: string[];
   // A number where the nearest guess wins, instead of only the exact one.
   closest?: boolean;
+  // Shows who wrote each open answer.
+  named?: boolean;
   // Worth twice as much, and announced as such.
   golden?: boolean;
   seconds: number;
@@ -40,22 +50,30 @@ export type Quiz = {
   title: string;
   theme: string;
   music: boolean;
+  // Which one, if it is not the first.
+  tune?: Tune;
   // Every correct answer earns the same, however fast it was.
   samePoints?: boolean;
   // Nobody sees totals or places before the podium.
   secret?: boolean;
+  // The cover. It has the name of every other photo, and is stored like them.
+  image?: string;
   questions: Question[];
 };
 // A quiz as the library lists it, without its photos.
 export type QuizSummary = Pick<Quiz, "id" | "title" | "theme"> & {
-  // How many there are.
+  // How many there are, without title cards.
   questions: number;
   // Changes when the saved quiz does.
   stamp: string;
+  // Whether there is one to ask for.
+  cover?: true;
 };
 export type Rank = {
   name: string;
   score: number;
+  // Reports up to 1.1.0 have none.
+  animal?: Animal;
   movement?: number;
   streak?: number;
 };
@@ -89,12 +107,14 @@ export type Report = {
   }[];
 };
 export type State = {
+  questionBox?: QuestionBoxView | null;
   cheersOff?: boolean;
   serverTime?: number;
   pin: string;
   title: string;
   theme: string;
   music: boolean;
+  tune?: Tune;
   samePoints?: boolean;
   secret?: boolean;
   phase:
@@ -105,8 +125,15 @@ export type State = {
     | "locked"
     | "spotlight"
     | "results"
+    | "card"
     | "finished";
+  // The place in the quiz, title cards included. Messages refer to it.
   index: number;
+  // How many title cards there are up to here, which have no number.
+  cards?: number;
+  // A title card comes next, instead of a question or the podium.
+  cardNext?: boolean;
+  // Questions only.
   total: number;
   question?: Question;
   deadline: number;
@@ -129,6 +156,8 @@ export type State = {
   paused?: boolean;
   // Why such a game stopped. Only hosts can do something about it.
   problem?: string;
+  // The address of the picture behind the lobby on the shared screen.
+  cover?: string;
   // Answers that a host has approved since the results came up. Hosts only.
   approved?: string[];
   hasHiddenWords?: boolean;

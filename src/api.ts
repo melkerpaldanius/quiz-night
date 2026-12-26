@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
+import { asked, onlyCards } from "./cards.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate, generateDraft } from "./generate.ts";
 import { withoutMeme } from "./meme.ts";
@@ -191,14 +192,15 @@ function assign(db: DatabaseSync, store: Store, id: string) {
   if (!quiz) return fail("Quiz missing");
   if (quiz.questions.some(isLiveOnly))
     return fail(
-      "Anonymous polls, popular votes and Closest wins are live only. Remove them before assigning.",
+      "Anonymous polls, open answers without names, popular votes and Closest wins are live only. Remove them before assigning.",
     );
+  // Title cards are for a room that plays together.
+  const questions = asked(quiz.questions).map(withoutMeme);
+  if (!questions.length) return fail(onlyCards);
   const key = randomUUID();
   // Answers are graded by their place, so mix once for everyone.
-  const copy = mixOrderings({
-    ...quiz,
-    questions: quiz.questions.map(withoutMeme),
-  });
+  // The cover is for the library and the lobby.
+  const copy = mixOrderings({ ...quiz, questions, image: undefined });
   db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(copy));
   return reply({ id: key });
 }
@@ -221,12 +223,24 @@ function damaged(db: DatabaseSync) {
   ];
 }
 
-function library({ db, store, port }: ApiOptions, laptop: boolean) {
+// Pages already open during an update still expect full quizzes and versions.
+function libraryQuizzes(store: Store, warnings: string[], summaries: boolean) {
+  if (summaries) return { quizzes: store.list(warnings) };
+  const quizzes = store.legacyList(warnings);
+  return {
+    quizzes,
+    versions: Object.fromEntries(
+      quizzes.map((quiz) => [quiz.id, version(quiz)]),
+    ),
+  };
+}
+
+function library({ db, store, port }: ApiOptions, { body, laptop }: Call) {
   const warnings: string[] = [];
-  const quizzes = store.list(warnings);
+  const shelf = libraryQuizzes(store, warnings, body.summaries === true);
   warnings.push(...damaged(db));
   return large({
-    quizzes,
+    ...shelf,
     warnings,
     addresses: addresses(),
     port: port(),
@@ -278,8 +292,9 @@ export function createApi(options: ApiOptions) {
     ["pair", pair],
     ["network", () => reply({ addresses: addresses(), port: port() })],
     ["report", ({ id }) => report(db, store, id)],
-    ["library", ({ laptop }) => library(options, laptop)],
+    ["library", (call) => library(options, call)],
     ["quiz", ({ id }) => open(store, id)],
+    ["cover", ({ id }) => large({ image: store.cover(id) })],
     [
       "save",
       (call) => refusing(() => save(store, validate(call.body.quiz), call)),

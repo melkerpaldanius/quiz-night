@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ephyra::{gens, Arbitrary, BoxGen, Gen, GenExt, Source};
 use quiz_night_properties::{
-    ask, items, quiz_json, quiz_with, shown_order, straighten, Item, Junk, Kind, Rules, SPELLINGS,
+    ask, items, quiz_json, quiz_with, quizzes, shown_order, straighten, Item, Junk, Kind, Rules,
+    SPELLINGS,
 };
 use serde_json::{json, Value};
 use unicode_normalization::UnicodeNormalization;
@@ -20,6 +21,12 @@ const LOST_MS: u64 = 60_000;
 const GOLDEN_MS: u64 = 2600;
 const LOCKED_MS: u64 = 1450;
 const SPOTLIGHT_MS: u64 = 2400;
+/// guide.md: a player picks one of twelve animals. The last two are none of them.
+const ANIMALS: [&str; 5] = ["fox", "firefly", "hedgehog", "unicorn", ""];
+fn animal_of(dev: u8, name: usize) -> &'static str {
+    ANIMALS[(dev as usize + name) % ANIMALS.len()]
+}
+
 const TEAMS: [&str; 6] = ["Owls", "Foxes", "Bats", "Badgers", "Moths", "Hedgehogs"];
 /// No team here has more than eight players, and 840 divides by all of 1 to 8.
 /// A team's average counted in these parts is a whole number.
@@ -252,9 +259,9 @@ fn step(g: &mut Source) -> Step {
 
 #[derive(Clone, Debug, PartialEq, Arbitrary)]
 struct Evening {
-    #[ephyra(gen = items())]
+    #[ephyra(gen = quizzes())]
     quiz: Vec<Item>,
-    #[ephyra(gen = items())]
+    #[ephyra(gen = quizzes())]
     other: Vec<Item>,
     rules: Rules,
     /// Removed in the lobby, before anything else happens.
@@ -339,6 +346,8 @@ struct Vote {
 #[derive(Clone, Debug)]
 struct Player {
     name: String,
+    /// The one that the player joined with first.
+    animal: Option<&'static str>,
     key: Option<u8>,
     score: i64,
     streak: Option<i64>,
@@ -361,6 +370,7 @@ enum Phase {
     Locked,
     Spotlight,
     Results,
+    Card,
     Finished,
 }
 
@@ -374,6 +384,7 @@ impl Phase {
             "locked",
             "spotlight",
             "results",
+            "card",
             "finished",
         ][self as usize]
     }
@@ -472,6 +483,13 @@ fn place(players: &[Player], score: i64) -> i64 {
 impl Game {
     fn item(&self) -> &Item {
         &self.quiz[self.index]
+    }
+    fn is_last(&self) -> bool {
+        self.index + 1 == self.quiz.len()
+    }
+    /// guide.md: "End the evening early after any question", or during a break.
+    fn has_scores(&self) -> bool {
+        self.phase == Phase::Results || (self.phase == Phase::Card && !self.rounds.is_empty())
     }
     fn has_screen(&self) -> bool {
         self.seats.values().any(Option::is_none)
@@ -600,10 +618,10 @@ impl Game {
         let name = |i: usize| self.players[i].name.clone();
         self.members(team).into_iter().map(name).collect()
     }
-    /// The next question, or its pictures.
+    /// The next question, its pictures, or a title card.
     fn open(&mut self, now: u64) {
         self.settle_teams();
-        self.index += usize::from(self.phase == Phase::Results);
+        self.index += usize::from(matches!(self.phase, Phase::Results | Phase::Card));
         self.before = None;
         self.paused = false;
         for p in &mut self.players {
@@ -611,7 +629,12 @@ impl Game {
             p.movement = None;
         }
         let pictures = self.item().image.is_some() || self.item().kind == Kind::Picture;
-        if pictures || self.item().clip.is_some() {
+        // guide.md: "The card stays up until you go on, also in a game that
+        // moves on by itself."
+        if self.item().card {
+            self.phase = Phase::Card;
+            self.deadline = 0;
+        } else if pictures || self.item().clip.is_some() {
             self.phase = Phase::Loading;
             // guide.md: "A sound clip is loaded by the shared screen only."
             self.waiting = self
@@ -783,7 +806,7 @@ impl Model {
             self.now = due;
             match g.phase {
                 Phase::Loading => g.begin(self.now),
-                Phase::Results if g.index + 1 == g.quiz.len() => self.finish(),
+                Phase::Results if g.is_last() => self.finish(),
                 Phase::Results => g.open(self.now),
                 Phase::Golden => g.vote_now(self.now),
                 Phase::Question => g.lock(self.now),
@@ -859,11 +882,13 @@ impl Model {
             }
             Step::Join { dev, name, key } => {
                 let key = (key > 0).then_some(key);
-                let mut request = json!({"do": "join", "dev": dev, "name": NAMES[name]});
+                let animal = animal_of(dev, name);
+                let mut request =
+                    json!({"do": "join", "dev": dev, "name": NAMES[name], "animal": animal});
                 if let Some(k) = key {
                     request["joinKey"] = json!(format!("{k:032x}"));
                 }
-                (request, Some(self.join(dev, NAMES[name], key)))
+                (request, Some(self.join(dev, NAMES[name], key, animal)))
             }
             Step::Rejoin { dev, player } => {
                 let ok = self.game.as_mut().is_some_and(|g| {
@@ -934,7 +959,7 @@ impl Model {
                 let asked = self
                     .game
                     .as_ref()
-                    .is_some_and(|g| g.seats.get(&dev) == Some(&None) && g.phase == Phase::Results);
+                    .is_some_and(|g| g.seats.get(&dev) == Some(&None) && g.has_scores());
                 let ok = asked && !disk_full;
                 if ok {
                     self.finish();
@@ -1117,7 +1142,7 @@ impl Model {
         true
     }
 
-    fn join(&mut self, dev: u8, name: &str, key: Option<u8>) -> bool {
+    fn join(&mut self, dev: u8, name: &str, key: Option<u8>, animal: &'static str) -> bool {
         let now = self.now;
         let Some(g) = &mut self.game else {
             return false;
@@ -1148,6 +1173,7 @@ impl Model {
         }
         g.players.push(Player {
             name: name.into(),
+            animal: (!["unicorn", ""].contains(&animal)).then_some(animal),
             key,
             score: 0,
             streak: None,
@@ -1219,7 +1245,7 @@ impl Model {
             Phase::Finished | Phase::Golden | Phase::Locked | Phase::Spotlight => return false,
             Phase::Loading => g.begin(now),
             Phase::Question => g.lock(now),
-            Phase::Results if g.index + 1 == g.quiz.len() => {
+            Phase::Results | Phase::Card if g.is_last() => {
                 if disk_full {
                     g.stop(now);
                     return false;
@@ -1228,7 +1254,7 @@ impl Model {
             }
             // guide.md: "At least one player is required."
             Phase::Lobby if g.players.is_empty() => return false,
-            Phase::Results | Phase::Lobby => g.open(now),
+            Phase::Results | Phase::Card | Phase::Lobby => g.open(now),
         }
         true
     }
@@ -1236,7 +1262,7 @@ impl Model {
 
 fn result(g: &Game, item: &Item, player: usize, v: &Vote) -> Value {
     let mut r = json!({"answer": v.answer, "points": v.points});
-    if item.kind != Kind::Anonymous {
+    if !item.nameless() {
         r["name"] = json!(g.players[player].name);
     }
     if let Some(ms) = v.elapsed {
@@ -1245,10 +1271,10 @@ fn result(g: &Game, item: &Item, player: usize, v: &Vote) -> Value {
     r
 }
 
-/// Anonymous votes are shuffled, so compare those without their order.
+/// Votes without names are shuffled, so compare those without their order.
 fn normal(item: &Item, results: &Value) -> Value {
     let mut list = results.as_array().cloned().unwrap_or_default();
-    if item.kind == Kind::Anonymous {
+    if item.nameless() {
         list.sort_by_key(Value::to_string);
     }
     json!(list)
@@ -1429,6 +1455,10 @@ fn shown_teams_match(g: &Game, dev: u8, view: &Value, secret: bool) {
 /// The names in the order of joining, or the leaderboard.
 fn standings_match(g: &Game, dev: u8, view: &Value, secret: bool) {
     let ranks = by_name(&view["ranks"]);
+    for rank in view["ranks"].as_array().unwrap() {
+        let player = g.players.iter().find(|p| rank["name"] == *p.name).unwrap();
+        assert_eq!(rank["animal"].as_str(), player.animal, "animal on {dev}");
+    }
     if secret {
         let names: Vec<_> = g.players.iter().map(|p| (p.name.clone(), 0)).collect();
         assert_eq!(ranks, names, "names on device {dev}");
@@ -1475,10 +1505,22 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
     assert_eq!(
         view["index"],
         json!(g.index),
-        "question number on device {dev}"
+        "place in the quiz on device {dev}"
     );
     assert_eq!(view["title"], g.title);
-    assert_eq!(view["total"], json!(g.quiz.len()));
+    // guide.md: "after a card, question 6 of 10 is still question 6 of 10".
+    let cards = |items: &[Item]| items.iter().filter(|i| i.card).count();
+    assert_eq!(view["total"], json!(g.quiz.len() - cards(&g.quiz)));
+    assert_eq!(
+        view["cards"].as_u64().unwrap_or(0) as usize,
+        cards(&g.quiz[..=g.index]),
+        "cards so far on device {dev}"
+    );
+    assert_eq!(
+        view["cardNext"] == true,
+        g.quiz.get(g.index + 1).is_some_and(|i| i.card),
+        "what comes next on device {dev}"
+    );
     if !settled {
         return;
     }
@@ -1551,6 +1593,16 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
         item.clip.is_some() && matches!(g.phase, Phase::Loading | Phase::Question),
         "a word about the sound on device {dev}"
     );
+    if g.phase == Phase::Card {
+        let mut shown = view["question"].clone();
+        let mut card = item.json();
+        // The address of a photo is random.
+        for q in [&mut shown, &mut card] {
+            q["image"] = json!(q["image"].is_string());
+        }
+        assert_eq!(shown, card, "title card on device {dev}");
+        assert!(view["results"].is_null(), "old votes on device {dev}");
+    }
     if revealed || g.phase == Phase::Locked {
         assert_eq!(
             view["participants"],
@@ -1650,7 +1702,11 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     let quiz: Vec<Item> = quiz
         .into_iter()
         .map(|item| Item {
-            kind: if typed { Kind::Text } else { item.kind },
+            kind: if typed && !item.card {
+                Kind::Text
+            } else {
+                item.kind
+            },
             ..item
         })
         .collect();
@@ -1710,6 +1766,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     let mut model = Model::new(rules, &chosen);
     let mut rounds = 0;
     let mut early_podium = false;
+    let mut breaks = false;
     let mut all_in = false;
     let mut lost = false;
     let mut approvals = 0;
@@ -1759,6 +1816,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         views.values_mut().for_each(straighten);
         if let Some(g) = &model.game {
             rounds = rounds.max(g.rounds.len());
+            breaks |= g.phase == Phase::Card && rounds > 0;
             if g.teams > 0 && !g.rounds.is_empty() {
                 let list = g.team_standings();
                 teams_apart |= list.len() > 1 && list[0].1 > list[1].1;
@@ -1825,6 +1883,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     ephyra::cover(rounds >= 2, "two rounds were closed");
     ephyra::cover(!reports.is_empty(), "a report was saved");
     ephyra::cover(early_podium, "an evening ended early");
+    ephyra::cover(breaks, "a title card came after a round");
     ephyra::cover(approvals > 0, "a host approved an answer");
     ephyra::cover(undone, "a host took an approval back");
     ephyra::cover(teams_apart, "one team was ahead of another");

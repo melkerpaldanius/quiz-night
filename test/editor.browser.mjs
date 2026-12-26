@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { confirmDialog } from "./dialog.ts";
 
 const compiled = await build({
   stdin: {
@@ -115,12 +116,16 @@ try {
   ])
     assert.match(item.image, /^data:image\/jpeg;base64,/);
   await label("Quiz title").fill("Changed");
-  page.on("dialog", (d) => d.accept());
-  await label("Import quiz").setInputFiles({
-    name: "quiz.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(first)),
-  });
+  const importQuiz = () =>
+    label("Import quiz").setInputFiles({
+      name: "quiz.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(first)),
+    });
+  const message = "Replace this draft with the imported quiz?";
+  await confirmDialog(page, message, false, importQuiz);
+  assert.equal(await label("Quiz title").inputValue(), "Changed");
+  await confirmDialog(page, message, true, importQuiz);
   assert.deepEqual(await save(), first);
   await click("Copy quiz");
   const copy = await label("Quiz JSON").inputValue();
@@ -129,7 +134,7 @@ try {
   await label("Paste questions").fill(
     JSON.stringify({ ...first, title: "Pasted" }),
   );
-  await click("Insert questions");
+  await confirmDialog(page, message, true, () => click("Insert questions"));
   assert.deepEqual(await save(), { ...first, title: "Pasted" });
   await label("Question type").selectOption("popular");
   await page.getByText(/most votes earns 1,000 points/i).waitFor();

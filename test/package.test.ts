@@ -11,6 +11,7 @@ test("handover contains compiled launchers and web assets without personal data 
     "app/server.mjs",
     "dist/index.html",
     "dist/app.js",
+    "dist/qr.js",
     "dist/app.css",
     "Third party notices.txt",
     "Phone test/Phone check.json",
@@ -113,7 +114,7 @@ function startPortableRelease(
 async function checkPublicAssets(url: string) {
   const index = await fetch(url);
   assert.match(await index.text(), /Quiz Night/);
-  for (const path of ["/app.js", "/app.css", "/api/check"])
+  for (const path of ["/app.js", "/qr.js", "/app.css", "/api/check"])
     assert.equal((await fetch(url + path)).status, 200);
   for (const path of ["/app/server.mjs", "/quizzes.sqlite", "/sessions.sqlite"])
     assert.equal((await fetch(url + path)).status, 404, path);
@@ -134,7 +135,7 @@ async function checkSavedLibrary(url: string, firstStart: boolean) {
       })
     ).json();
   const { token } = await post("bootstrap");
-  const { quizzes } = await post("library", {}, token);
+  const { quizzes } = await post("library", { summaries: true }, token);
   const { quiz } = await post("quiz", { id: quizzes[0].id }, token);
   assert.equal(quizzes.length, firstStart ? 7 : 8);
   if (firstStart)
@@ -208,7 +209,7 @@ test("the optional phone rehearsal imports every question type and includes pict
       ),
     ),
   );
-  assert.equal(sample.questions.length, 15);
+  assert.equal(sample.questions.length, 16);
   assert.deepEqual(
     new Set(sample.questions.map((q) => q.type)),
     new Set(kinds),

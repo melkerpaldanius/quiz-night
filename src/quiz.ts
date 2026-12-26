@@ -1,8 +1,10 @@
 import { maxAnswers, maxSpellings, otherSpellings } from "./answers.ts";
+import { isCard, nameAt } from "./cards.ts";
 import { clipFormats, fitsClip, isClip } from "./clip.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
+import { tuneNames, type Tune } from "./music.ts";
 import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
 import { spreadsheetRows, type Row } from "./spreadsheet.ts";
 import * as z from "zod";
@@ -28,6 +30,8 @@ export const kindNames: Record<Kind, string> = {
   order: "Ordering",
   rating: "Rating",
   cloud: "Word cloud",
+  open: "Open answers",
+  title: "Title card",
 };
 
 export function hasChoiceKey(type: Kind) {
@@ -38,7 +42,7 @@ export function blank(type: Kind = "single"): Question {
   const values =
     type === "boolean"
       ? ["True", "False"]
-      : ["text", "number", "rating", "cloud"].includes(type)
+      : ["text", "number", "rating", "cloud", "open", "title"].includes(type)
         ? []
         : ["", ""];
   return {
@@ -98,12 +102,12 @@ function questionFromRow(row: Row): Question {
   return pasted(prompt, readAnswers(cells));
 }
 
-// Text can hold a tab too. Read it as a spreadsheet when most rows are whole
-// questions, or when it makes no sense as text and starts with several cells.
+// A paste with tabs can be either format. Keep valid blocks when only some
+// rows look like questions, and report row errors when a table is more likely.
 export function parsePaste(source: string): Question[] {
   const rows = spreadsheetRows(source);
   const whole = rows.filter((row) => !rowProblem(row)).length;
-  if (whole && whole * 2 >= rows.length) return rows.map(questionFromRow);
+  if (whole && whole === rows.length) return rows.map(questionFromRow);
   // Rows with an empty first cell beside rows with several cells are a table,
   // too. As text, one question would swallow the answers of the next.
   const several = (row?: Row) =>
@@ -113,7 +117,8 @@ export function parsePaste(source: string): Question[] {
   try {
     return parseBlocks(source);
   } catch (problem) {
-    if (several(rows[0])) return rows.map(questionFromRow);
+    if ((whole && whole * 2 >= rows.length) || several(rows[0]))
+      return rows.map(questionFromRow);
     throw problem;
   }
 }
@@ -194,13 +199,16 @@ const schema = z.object({
   title: z.string().trim().min(1).max(100),
   theme: z.string().regex(/^#[0-9a-f]{6}$/i),
   music: z.boolean(),
+  tune: z.enum(Object.keys(tuneNames) as Tune[]).optional(),
   samePoints: z.boolean().optional(),
   secret: z.boolean().optional(),
+  image,
   questions: z
     .array(
       z.object({
-        type: z.enum(kinds),
+        type: z.enum([...kinds, "title"]),
         prompt: z.string().trim().min(1).max(300),
+        text: z.string().trim().max(300).optional(),
         image,
         stepPhoto: z.boolean().optional(),
         clip,
@@ -221,6 +229,7 @@ const schema = z.object({
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
         closest: z.boolean().optional(),
+        named: z.boolean().optional(),
         golden: z.boolean().optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
@@ -233,10 +242,16 @@ const schema = z.object({
 // Settings that a question does not use are no mistake. Leave them out, so that
 // they cannot surprise anyone after a change of type.
 function dropUnused(q: Question) {
+  if (isCard(q)) {
+    delete q.meme;
+    delete q.stepPhoto;
+  } else delete q.text;
+  if (!q.text) delete q.text;
   if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
   if (!isClosest(q)) delete q.closest;
+  if (!q.named || q.type !== "open") delete q.named;
   if (!q.golden || !awardsPoints(q)) delete q.golden;
 }
 
@@ -257,6 +272,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     throw Error(path + " · " + issue.message);
   }
   const quiz = result.data;
+  if (!quiz.music || !quiz.tune || quiz.tune === "owl") delete quiz.tune;
   if (!quiz.samePoints) delete quiz.samePoints;
   if (!quiz.secret) delete quiz.secret;
   checkSize(quiz);
@@ -265,7 +281,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
       q.correct = normalizeNumberKey(q.correct);
     const { type, options, correct } = q;
     function fail(msg: string): never {
-      throw Error("Question " + (i + 1) + " · " + msg);
+      throw Error(nameAt(quiz.questions, i) + " · " + msg);
     }
     dropUnused(q);
     if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
@@ -287,7 +303,9 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
       fail(
         type === "number"
           ? "Enter a decimal number, for example 1.25."
-          : "Check the correct answers.",
+          : type === "title"
+            ? "A title card has no answer."
+            : "Check the correct answers.",
       );
   });
   return quiz;

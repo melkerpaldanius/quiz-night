@@ -81,11 +81,24 @@ test("a host chooses the rules of a quiz, and an import brings its own", async (
   await points.selectOption("Same points for everyone");
   const standings = page.getByLabel("Standings", { exact: true });
   await standings.selectOption("Standings secret until the podium");
-  const chosen = { ...quiz, samePoints: true, secret: true };
+  const music = page.getByLabel("Music", { exact: true });
+  const tune = page.getByLabel("Tune", { exact: true });
+  assert.equal(await tune.count(), 0, "nothing to choose without music");
+  await music.check();
+  assert.equal(await tune.inputValue(), "owl");
+  await tune.selectOption("Moonlight");
+  const chosen = {
+    ...quiz,
+    music: true,
+    tune: "moon",
+    samePoints: true,
+    secret: true,
+  };
   assert.deepEqual(await save("Draft"), chosen);
   await open("Draft");
   assert.equal(await points.inputValue(), "same");
   assert.equal(await standings.inputValue(), "secret");
+  assert.equal(await tune.inputValue(), "moon");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByLabel("Import quiz", { exact: true }).setInputFiles({
     name: "quiz.json",
@@ -99,7 +112,51 @@ test("a host chooses the rules of a quiz, and an import brings its own", async (
   );
   assert.equal(await points.inputValue(), "speed");
   assert.equal(await standings.inputValue(), "open");
+  assert.equal(await music.isChecked(), false);
   assert.deepEqual(await save("Imported"), { ...quiz, title: "Imported" });
+});
+
+test("a host can listen to a tune, stop it and hear another one", async (t) => {
+  const { page, open } = await editor(t, draft({ music: true }));
+  await page.evaluate(() => {
+    const heard: number[] = ((window as any).heard = []);
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when?: number) {
+      heard.push(this.frequency.value);
+      return start.call(this, when);
+    };
+  });
+  const heard = (first: number) =>
+    page.waitForFunction((n) => (window as any).heard[0] === n, first);
+  const silent = () =>
+    page.evaluate(() => {
+      (window as any).heard.length = 0;
+    });
+  await open("Draft");
+  await click(page, "Listen");
+  await heard(262);
+  await page.getByLabel("Tune", { exact: true }).selectOption("Moonlight");
+  await page.getByRole("button", { name: "Listen" }).waitFor();
+  await silent();
+  await click(page, "Listen");
+  await heard(220);
+  await click(page, "Stop");
+  await page.getByRole("button", { name: "Listen" }).waitFor();
+  await silent();
+  await click(page, "Listen");
+  await heard(220);
+  // The keyboard stays where it is while someone goes through the tunes.
+  const tune = page.getByLabel("Tune", { exact: true });
+  await tune.focus();
+  await tune.press("ArrowDown");
+  assert.equal(await tune.inputValue(), "firefly");
+  assert.ok(await tune.evaluate((el) => el === document.activeElement));
+  await page.getByRole("button", { name: "Listen" }).waitFor();
+  await silent();
+  await click(page, "Listen");
+  await heard(523);
+  // It ends by itself after one round of the tune.
+  await page.getByRole("button", { name: "Listen" }).waitFor();
 });
 
 test("a host makes a question golden, except one without points", async (t) => {
@@ -273,14 +330,37 @@ test("a reload asks first when it would lose a draft", async (t) => {
     asked.push(dialog.type());
     void dialog.accept();
   });
+  // The page reloads itself. The browser can miss that the page wants to ask
+  // when it is told to reload within milliseconds of the first change.
+  const reload = () =>
+    page.evaluate(() => void setTimeout(() => location.reload()));
   await page.getByLabel("Quiz title").fill("Work of an hour");
-  await page.reload();
+  await reload();
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   assert.deepEqual(asked, ["beforeunload"]);
   await page.locator(".pack").filter({ hasText: "Draft" }).click();
   await click(page, "Edit quiz");
   await page.getByLabel("Quiz title").click();
-  await page.reload();
+  await reload();
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   assert.deepEqual(asked, ["beforeunload"], "nothing to lose");
+});
+
+test("a host decides whether names stand beside open answers", async (t) => {
+  const { page, open, save } = await editor(t, draft());
+  await open("Draft");
+  await page.getByLabel("Question type").selectOption("Open answers");
+  const names = page.getByLabel("Show names beside the answers");
+  assert.equal(await names.isChecked(), false);
+  await page.getByText(/up to 180 characters/).waitFor();
+  await names.check();
+  const [named] = (await save("Draft")).questions;
+  assert.equal(named.type, "open");
+  assert.equal(named.named, true);
+  await open("Draft");
+  assert.ok(await names.isChecked());
+  await page.getByLabel("Question type").selectOption("Word cloud");
+  assert.equal(await names.count(), 0);
+  const [cloud] = (await save("Draft")).questions;
+  assert.ok(!("named" in cloud));
 });

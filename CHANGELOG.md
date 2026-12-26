@@ -11,6 +11,9 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ### Added
 
 - Play a sound clip with a question on the shared screen, for a music round or a famous voice. Version 1.1.0 and earlier open such a quiz without its sounds, and saving it there leaves them out.
+- Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
+- Open a moderated question box for guests to ask the host questions and support each other's questions.
+
 - Combine standings from several reports and download per-game scores and totals as CSV.
 
 - Let a question photo come into focus on the shared screen and phones as time runs down.
@@ -31,6 +34,10 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Up to six answers for choice questions, polls, popular votes and ordering. Earlier versions cannot open a quiz with more than four.
 - Download every answer of a game or assignment as a CSV file.
 - Suggest a fun nickname when someone joins.
+- Ask an open question and show what everyone wrote as notes on the shared screen, with or without names. Earlier versions cannot open a quiz with one.
+- Give a quiz a cover picture. It stands behind the title in the library and in the lobby.
+- Quiet music in the lobby, and three tunes to choose from. Listen to them in the editor. Quizzes with music keep their tune.
+- Pick one of twelve night animals when you join. It stands beside your name in the lobby, on the leaderboard, at the reveal, on the podium and in the report.
 - Show the quiz in full screen.
 - Pick questions from your other quizzes.
 - End the evening after any question with a podium and a saved report.
@@ -45,8 +52,11 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - The answers of an ordering question are mixed for the players. Tapping from top to bottom no longer gives full points.
 - A name needs something to see, and names that differ only in extra spaces or invisible characters count as the same.
 - A game needs at least one player to start, also when the last one is removed at the same moment.
+- Phones download a little less when they join, because only hosts fetch what draws the QR code.
 
 ### Fixed
+
+- Preserve plain-text questions when quotes and tabs make part of the paste look like spreadsheet cells.
 
 - A double-click on **Next question** no longer closes the new question at once, and one on **Show podium** no longer closes the podium.
 - Emoji and names written from right to left are no longer cut to pieces on the leaderboard.
@@ -54,6 +64,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - **Start quiz** stays in view however many have joined and however long the title is.
 - **End game** works even if the game moves on while the host decides.
 - The library opens quickly and at any size, also with many large photos. Opening it during a game no longer delays answers or the clock.
+- A library tab left open during an update can still use its editor and save its draft. Refresh the tab to use the faster library.
 - Saving or deleting a quiz again after a lost reply no longer reports a conflict.
 - A draft on the host computer can be saved after the server has restarted, and the browser asks before a reload would lose it.
 - Going through the question types with the arrow keys no longer wipes the choices.

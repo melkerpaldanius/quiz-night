@@ -1,4 +1,5 @@
 import { answerText } from "./answers.ts";
+import { isLastQuestion } from "./cards.ts";
 import { isClosest, offBy } from "./closest.ts";
 import { favorites, popularPoints } from "./popular.ts";
 import { fastestMs, worth } from "./scoring.ts";
@@ -27,6 +28,7 @@ export function praise(s: State, q: Question, mine: Result) {
 export function openHeadline(q: Question, votes: Result[]) {
   if (!votes.length) return "No votes this time";
   if (q.type === "cloud") return "Your words are in!";
+  if (q.type === "open") return "Here is what you wrote!";
   if (q.type === "rating") {
     const total = votes.reduce((sum, { answer }) => sum + Number(answer[0]), 0);
     return (total / votes.length).toFixed(1) + " out of 5";
@@ -133,7 +135,7 @@ export function playerVerdict(s: State, q: Question, mine?: Result) {
       title: popular ? "Outvoted!" : "Not quite!",
     };
   return {
-    kicker: s.index + 1 === s.total ? "Round over" : "Next one’s yours",
+    kicker: isLastQuestion(s) ? "Round over" : "Next one’s yours",
     title: popular ? "No vote" : isClosest(q) ? "No guess" : "No answer",
   };
 }

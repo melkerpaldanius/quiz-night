@@ -68,7 +68,7 @@ const keys: Partial<Record<Kind, Question["correct"]>> = {
   text: "Yes",
   number: "7",
 };
-const typed = ["text", "number", "rating", "cloud"];
+const typed = ["text", "number", "rating", "cloud", "open"];
 
 test("answers move together with their photos and the key, for every type", () => {
   for (const type of kinds) {

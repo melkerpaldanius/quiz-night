@@ -111,6 +111,13 @@
   overflow: auto;
   max-height: 64vh;
 }
+.qe aside > button + button {
+  margin-top: 8px;
+}
+.qe nav button.qe-card {
+  font-family: var(--display);
+  font-weight: 900;
+}
 .qe nav button[aria-current="true"] {
   background: var(--yellow);
   border-color: var(--ink);
