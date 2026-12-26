@@ -25,6 +25,9 @@ before(async () => {
       if(window.error)cb(null,{error:window.error})
       else if(event==='join')cb(new Error("timeout"))
       else cb(null,{})
+    },emitWithAck(event,params){
+      window.calls.push({event,params})
+      return new Promise((resolve,reject)=>{window.acknowledge=error=>error?reject(error):resolve({})})
     }}
     window.fire=(event,data)=>flushSync(()=>listeners[event](data))
     const state={pin:"123456",theme:"#5937dc",title:"Capital cities",ranks:["Mimi","Eric","Flo","Kit","Jess","Sam","Pedro","Sasha"].map(name=>({name,score:100})),total:2,index:0,count:0,serverTime:Date.now(),deadline:Date.now()+30000,question:{type:"single",prompt:"Which is the capital of France?",options:["London","Paris","Rome","Edinburgh"].map(text=>({text}))}}
