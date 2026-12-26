@@ -83,6 +83,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - The reveal fits a host's own phone without breaking words.
 - A phone whose number keyboard has no minus sign, such as an iPhone, can answer below zero with the **±** button.
 - The buttons on a co-host's phone cover less of the results when a question has a meme.
+- Screen readers name the photos in practice, flashcards and assignments.
 
 ## 1.1.0 - 2026-12-25
 

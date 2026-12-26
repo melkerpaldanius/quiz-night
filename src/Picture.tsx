@@ -13,8 +13,11 @@ async function firstFrame(src: string) {
   return canvas.toDataURL();
 }
 
+// Each photo says what it shows, or "" when the words beside it already do.
+type Props = ImgHTMLAttributes<HTMLImageElement> & { alt: string };
+
 // A photo from a quiz. A GIF stands still for those who asked for less motion.
-export function Picture({ src, ...rest }: ImgHTMLAttributes<HTMLImageElement>) {
+export function Picture({ src, ...rest }: Props) {
   const [still, set] = useState({ of: "", src: "" });
   const moves =
     isGif(src) && matchMedia("(prefers-reduced-motion: reduce)").matches;

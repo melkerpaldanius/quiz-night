@@ -1,6 +1,7 @@
 import { maxAnswers } from "./answers.ts";
+import { traitsOf } from "./kinds.ts";
 import { spreadsheetRows, type Row } from "./spreadsheet.ts";
-import type { Kind, Question, Quiz } from "./types.ts";
+import type { Key, Kind, Question, Quiz } from "./types.ts";
 
 // What hosts call each type, in the editor and in the README.
 export const kindNames: Record<Kind, string> = {
@@ -24,37 +25,45 @@ export const kindNames: Record<Kind, string> = {
   title: "Title card",
 };
 
-export function hasChoiceKey(type: Kind) {
-  return ["single", "multi", "picture", "boolean"].includes(type);
-}
+export const hasChoiceKey = (type: Kind) => traitsOf(type).key === "choices";
 
 // How many answers a question with answers needs. One thing can stand alone
 // between two ends.
 export const fewestAnswers = (type: Kind) => (type === "ends" ? 1 : 2);
 
+// What a new question marks as right, until a host changes it.
+function firstKey(type: Kind): Key {
+  const { key } = traitsOf(type);
+  switch (key) {
+    case "choices":
+      return [0];
+    case "order":
+      return [0, 1];
+    case "text":
+      return "";
+    // There is no place on a photo to start from.
+    case "spot":
+    case null:
+      return [];
+    default:
+      return key satisfies never;
+  }
+}
+
 export function blank(type: Kind = "single"): Question {
   const values =
     type === "boolean"
       ? ["True", "False"]
-      : ["text", "number", "rating", "cloud", "open", "spot", "title"].includes(
-            type,
-          )
-        ? []
-        : Array<string>(fewestAnswers(type)).fill("");
+      : Array<string>(traitsOf(type).options ? fewestAnswers(type) : 0).fill(
+          "",
+        );
   return {
     type,
     prompt: "",
     ...(type === "ends" && { ends: ["", ""] }),
     options: values.map((text) => ({ text })),
     seconds: 20,
-    correct:
-      type === "text" || type === "number"
-        ? ""
-        : type === "order"
-          ? [0, 1]
-          : hasChoiceKey(type)
-            ? [0]
-            : [],
+    correct: firstKey(type),
   };
 }
 

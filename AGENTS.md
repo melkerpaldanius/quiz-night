@@ -174,7 +174,7 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 ## Maintaining a growing game
 
 - Keep changes small enough to review and revert independently. Group code by responsibility. When a screen grows a distinct feature, give that feature a focused component or module with a narrow interface. Keep shared rules independent of React, Socket.IO and SQLite. Avoid circular imports.
-- For a new question type or scoring rule, check the editor, validation, import/export, live play, reconnect, reveal, practice, assignments and reports. Record which paths apply and test them. Use exhaustive TypeScript checks for decisions that must handle every question type.
+- For a new question type or scoring rule, check the editor, validation, import/export, live play, reconnect, reveal, practice, assignments and reports. Record which paths apply and test them. Give it an entry in `src/kinds.ts` first. Use exhaustive TypeScript checks for decisions that must handle every question type.
 - Prefer additive changes with defaults for existing data. If a migration is needed, test it on a fixture from the old version, verify reopening and document recovery or rollback before release. Never use a host's real data for these tests.
 - Before adding a dependency, check whether existing tools suffice. Consider offline operation, bundle size, maintenance and licensing. Keep the lockfile and packaged notices current.
 - Update affected tests and documentation with the change. Explain non-obvious constraints where they matter and update this project map when responsibilities move.
@@ -184,6 +184,7 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`, then `npm start`. Open the printed host URL. Rebuild after client changes because the server serves compiled assets.
 
 - `src/app.tsx` contains the host library, study modes and reports. `src/standings.ts` formats standings and answers for CSV export. `src/Editor.tsx` and `src/editor.css` implement quiz editing. `src/QuestionPicker.tsx` copies questions from other quizzes and `src/spreadsheet.ts` reads pasted cells.
+- `src/kinds.ts` says for every question type whether it has a key, comes with answers and is answered in writing. `src/scoring.ts` and `src/quizDraft.ts` read it, so never list types for these decisions anywhere else.
 - `src/verdicts.ts` chooses the words of the reveal.
 - `src/award.ts` works out the standings after a round, always from the standings before it, and what changes when a host approves a typed answer.
 - `src/popular.ts` decides who wins a popular vote, and `src/closest.ts` who made the closest guess.
@@ -207,7 +208,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/choices.ts` holds the rules for answers to choose from: the marks of the host, the taps of a player and the votes on a screen.
 - `src/draft.ts` contains editor rules. `src/quizDraft.ts` builds questions and reads pasted text. `src/quiz.ts` validates quizzes and writes the JSON file, which the screen downloads, and the browser loads it only for host actions that need it. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/Cheers.tsx` draws cheers on phones and the shared screen. `src/Reader.tsx` reads questions aloud on the host computer. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.
-- `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion. `src/Cover.tsx` shows the cover of a quiz, which is its `image`.
+- `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion and does not compile without an `alt`. `src/Cover.tsx` shows the cover of a quiz, which is its `image`.
 - `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. The library lists quizzes without photos. Ask for one with `quiz` when its questions are needed, because all photos together can hold up a running game. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses, `src/qr.ts` draws the QR code in a file that phones never load and `src/generate.ts` talks to the local AI. `src/submissions.ts` stores assignments with their attempts and last date, and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
 ## Verification
