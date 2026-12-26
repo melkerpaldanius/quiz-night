@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
+import { asked, onlyCards } from "./cards.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate, generateDraft } from "./generate.ts";
 import { withoutMeme } from "./meme.ts";
@@ -193,12 +194,12 @@ function assign(db: DatabaseSync, store: Store, id: string) {
     return fail(
       "Anonymous polls, popular votes and Closest wins are live only. Remove them before assigning.",
     );
+  // Title cards are for a room that plays together.
+  const questions = asked(quiz.questions).map(withoutMeme);
+  if (!questions.length) return fail(onlyCards);
   const key = randomUUID();
   // Answers are graded by their place, so mix once for everyone.
-  const copy = mixOrderings({
-    ...quiz,
-    questions: quiz.questions.map(withoutMeme),
-  });
+  const copy = mixOrderings({ ...quiz, questions });
   db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(copy));
   return reply({ id: key });
 }

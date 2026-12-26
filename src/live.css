@@ -649,6 +649,33 @@ button[data-waiting] {
 .live-final ol {
   text-align: left;
 }
+/* The photo gives way first, so that the words and the next step fit. */
+.title-card {
+  margin: auto;
+  width: min(100%, 60em);
+  display: grid;
+  justify-items: center;
+  gap: 0.8em;
+  text-align: center;
+}
+.title-card h1 {
+  text-wrap: balance;
+}
+.title-card p {
+  white-space: pre-line;
+}
+.title-card img {
+  max-width: 100%;
+  max-height: 32vh;
+  border-radius: 14px;
+  background: white;
+}
+.live-tv .title-card h1 {
+  font-size: clamp(1.8em, 6vw, 3.6em);
+}
+.live-tv .title-card h1[data-long] {
+  font-size: clamp(1.2em, 3vw, 1.8em);
+}
 .live-podium {
   display: flex;
   align-items: flex-end;

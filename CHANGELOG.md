@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
 - Combine standings from several reports and download per-game scores and totals as CSV.
 
 - Let a question photo come into focus on the shared screen and phones as time runs down.

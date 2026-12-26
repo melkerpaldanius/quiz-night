@@ -24,6 +24,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **No rush.** Turn off the clock, and each question waits until everyone has answered. Slow readers get to shine too.
+- **Rounds and breaks.** Put a title card between the questions to introduce the music round, or to send everyone to the snacks. It stays up until you are back.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
@@ -81,7 +82,7 @@ Say which question is worth twice as much, and let the owl do the rest.
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - **The host plays too.** Let the game move on by itself, join from your own phone and stay on the sofa.
 - **Skip a mistaken question.** Move on during voting and keep everyone’s points and streaks.
-- **Home before midnight.** End early after any question, and still get the podium and the report.
+- **Home before midnight.** End early after any question or during a break, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
 - **No idea for a nickname?** Tap for a suggestion, such as Sleepy Badger.
 - **You decide who plays.** Remove a name from the lobby, or close the door when everyone is in.
@@ -181,6 +182,8 @@ There is more to see. Expand a section to look around. QR codes are examples and
 | Loading pictures | Picture question |
 | --- | --- |
 | ![Host waiting for one screen to finish downloading the pictures](docs/screens/loading.png) | ![The Quiz Night owl and four woodland animals on the host screen and a phone](docs/screens/pictures.png) |
+
+![A title card announces the snack round on the shared screen while the phone asks its player to look up](docs/screens/title-card.png)
 
 | Private feedback | Answers locked |
 | --- | --- |
