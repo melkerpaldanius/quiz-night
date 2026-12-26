@@ -496,7 +496,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
   try {
     g.displayed = photos ? photos.present(question) : question;
   } catch {
-    return stop(room, g, "Cannot load question photos.");
+    return stop(room, g, "Cannot load question photos or sound.");
   }
   g.paused = g.problem = undefined;
   g.index = index;
@@ -571,7 +571,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     quiz = typeof id === "string" ? room.getQuiz(id) : undefined;
   } catch {
     return {
-      error: "Cannot load quiz. Check the quiz and its photo files.",
+      error: "Cannot load quiz. Check the quiz and its photo and sound files.",
     };
   }
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };

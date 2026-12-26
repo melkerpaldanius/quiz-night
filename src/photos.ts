@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isGif } from "./animation.ts";
 import type { Question } from "./types.ts";
 
-// Only publish images already revealed in this game. Never serve the storage folder.
+// Only publish photos and sounds that this game has shown. Never serve the storage folder.
 export class LivePhotos {
   private urls = new Map<string, string>();
   private assets = new Map<string, { type: string; bytes: Buffer }>();
@@ -22,10 +22,11 @@ export class LivePhotos {
     return url;
   }
   present(q: Question): Question {
-    const { meme } = q;
+    const { clip, meme } = q;
     return {
       ...q,
       ...(meme && { meme: { ...meme, image: this.url(meme.image) } }),
+      ...(clip && { clip: this.url(clip) }),
       image: this.url(q.image),
       options: q.options.map((o) => ({ ...o, image: this.url(o.image) })),
     };

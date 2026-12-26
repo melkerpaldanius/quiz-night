@@ -174,7 +174,7 @@ function serveApi(
     if (err.status === 413)
       return res
         .status(413)
-        .json({ error: "Quiz too large. Use fewer photos." });
+        .json({ error: "Quiz too large. Use fewer photos or sound clips." });
     if (err.status === 400)
       return res.status(400).json({ error: "Invalid JSON." });
     res.status(500).json({
