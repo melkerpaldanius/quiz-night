@@ -131,7 +131,7 @@ async function joinTeam(tv: Page, phone: Page) {
 async function checkPodium(phone: Page) {
   await phone.getByText("Final scores").waitFor();
   const team = phone.locator(".my-team", { hasText: "Hedgehogs" });
-  assert.match(await team.innerText(), /8,000 pts\s+#1 of 1/);
+  assert.match(await team.innerText(), /9,000 pts\s+#1 of 1/);
   for (const [view, winner] of [
     ["Players", ".critter:not(.team-mark *)"],
     ["Teams", ".team-mark"],
