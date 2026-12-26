@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+### Documentation
+
+- Explain how to invite remote players over a private VPN.
+
 ### Added
 
 - Combine standings from several reports and download per-game scores and totals as CSV.

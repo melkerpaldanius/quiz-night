@@ -73,7 +73,7 @@ One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the 
 
 ### Good to know
 
-- One live game runs at a time, and everyone has to be on the same network.
+- One live game runs at a time. Everyone needs a route to the host over a trusted network, such as Wi-Fi or a [private VPN](#play-with-friends-elsewhere).
 - A report is saved when you show the podium, after the last question or earlier with **End game**. Closing a game without the podium leaves no report.
 - The app is in English. Questions and answers can be in any language.
 - A quiz can hold up to 100 questions and 8 MB with its photos.
@@ -120,6 +120,17 @@ Seven quizzes include 110 questions. Each gives players 20 seconds to answer.
 | Music makers | 15 | Instruments, artists, composers and theory |
 | Nordic neighbours | 15 | Nordic cities, traditions and languages |
 | The big mix | 20 | Science, art, sports, literature and maths |
+
+### Play with friends elsewhere
+
+Friends on another internet connection can join over a private device-to-device VPN such as [Tailscale](https://tailscale.com/kb/1084/sharing). The other players can still use the local Wi-Fi link as usual.
+
+1. Connect the host computer and each remote player's phone to the VPN. Share access to the host computer only with the invited players. If you manage VPN access rules, allow their devices to reach only the Quiz Night TCP port on the host. Keep port forwarding and public sharing off.
+2. On the host, open **Connect** and note the port from the test address. Give the remote players the host's VPN IPv4 address with that port. For example, if the VPN app shows `100.64.10.20` and **Connect** shows port `3000`, use `http://100.64.10.20:3000`. Keep the host awake and allow Quiz Night through its firewall on the trusted VPN connection.
+3. Start the quiz and send the remote players the VPN address with the current lobby PIN as `/?pin=123456`, replacing the digits with the actual PIN. They can also open the base address and enter the PIN themselves. Keep using the Wi-Fi QR code for people in the room.
+4. Ask each remote player to join and wait for their nickname to appear in the lobby before starting. The phone shows the questions and results. If you want everyone to see the shared screen too, share it separately in your call.
+
+Quiz Night serves plain HTTP inside the VPN. Keep host and pairing links private. When you finish, close the game and remove guest access to the host if it is no longer needed.
 
 ## Create a quiz
 
