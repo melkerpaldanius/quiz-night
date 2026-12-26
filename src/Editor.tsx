@@ -315,22 +315,11 @@ function QuizTools({
   );
 }
 
-function QuizToolbar({
-  state,
-  importQuiz,
-  canPick,
-}: {
-  canPick: boolean;
-  state: Pick<
-    Draft,
-    "draft" | "edit" | "run" | "panel" | "setPanel" | "setError"
-  >;
-  importQuiz: (source: Blob) => Promise<void>;
-}) {
+// The color and the picture of a quiz.
+function Look({ state }: { state: Pick<Draft, "draft" | "edit" | "run"> }) {
   const { draft, edit, run } = state;
-  const file = useRef<HTMLInputElement>(null);
   return (
-    <div className="qe-tools row">
+    <>
       <label>
         Theme{" "}
         <input
@@ -347,6 +336,27 @@ function QuizToolbar({
         value={draft.image}
         change={(image) => edit({ image })}
       />
+    </>
+  );
+}
+
+function QuizToolbar({
+  state,
+  importQuiz,
+  canPick,
+}: {
+  canPick: boolean;
+  state: Pick<
+    Draft,
+    "draft" | "edit" | "run" | "panel" | "setPanel" | "setError"
+  >;
+  importQuiz: (source: Blob) => Promise<void>;
+}) {
+  const { draft, edit, run } = state;
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <div className="qe-tools row">
+      <Look state={state} />
       <label>
         <input
           type="checkbox"
