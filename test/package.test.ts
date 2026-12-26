@@ -208,7 +208,7 @@ test("the optional phone rehearsal imports every question type and includes pict
       ),
     ),
   );
-  assert.equal(sample.questions.length, 15);
+  assert.equal(sample.questions.length, 16);
   assert.deepEqual(
     new Set(sample.questions.map((q) => q.type)),
     new Set(kinds),

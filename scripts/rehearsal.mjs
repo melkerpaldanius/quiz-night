@@ -113,6 +113,14 @@ export const rounds = [
     "B B B B B B B B",
     8,
   ],
+  [
+    "favorites",
+    "Put the snacks in order, best first",
+    ["Nuts", "Fruit", "Cake"],
+    [],
+    "Cake,Nuts,Fruit Cake,Nuts,Fruit Cake,Fruit,Nuts Nuts,Cake,Fruit Cake,Nuts,Fruit Fruit,Cake,Nuts Nuts,Fruit,Cake -",
+    null,
+  ],
 ].map(([type, prompt, labels, correct, steps, right], i) => ({
   question: {
     type,
@@ -132,10 +140,11 @@ export const rounds = [
 }));
 
 // The places of the buttons that a cell of the worksheet stands for. Letters
-// name a button by its place. Every game mixes the answers of an ordering
-// question, so its cells name the answers instead.
+// name a button by its place. Every game mixes the answers of an ordering and
+// of favorites, so their cells name the answers instead.
 export function picks({ type, options }, step) {
-  if (type !== "order") return Array.from(step, (c) => "ABCD".indexOf(c));
+  if (type !== "order" && type !== "favorites")
+    return Array.from(step, (c) => "ABCD".indexOf(c));
   const shown = options.map(({ text }) => text);
   return step.split(",").map((text) => shown.indexOf(text));
 }

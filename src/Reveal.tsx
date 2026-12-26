@@ -144,7 +144,9 @@ function OpenVote({ s, q }: { s: State; q: Question }) {
             ? "Room average"
             : q.type === "cloud"
               ? "Word cloud"
-              : "Room vote"}
+              : q.type === "favorites"
+                ? "The room’s favorite"
+                : "Room vote"}
       </p>
       <h1>{openHeadline(q, votes)}</h1>
       <p>

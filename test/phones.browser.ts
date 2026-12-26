@@ -69,6 +69,14 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     },
     /Correct · \+1000 points/,
   ],
+  [
+    { type: "favorites", options: texts("Tea", "Coffee"), correct: [] },
+    async (p) => {
+      for (const i of [1, 0]) await tile(p, i).tap();
+      await click(p, "Submit");
+    },
+    /1 response/,
+  ],
   [typed("text", "Malmö"), type("malmö"), /Correct · \+1000 points/],
   [typed("number", "3.5"), type("3,5"), /Correct · \+1000 points/],
   [{ type: "popular", correct: [] }, tap(1), /Most votes · \+1000 points/],
