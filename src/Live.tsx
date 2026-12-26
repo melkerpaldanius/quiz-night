@@ -37,6 +37,7 @@ import { Picture } from "./Picture.tsx";
 import { animals, pickAnimal, type Animal } from "./animals.ts";
 import { Cover } from "./Cover.tsx";
 import { Critter } from "./Critter.tsx";
+import { SpotResult, SpotVote } from "./Spot.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
 import {
@@ -105,6 +106,7 @@ const instructions = {
   boolean: "True or false?",
   single: "Choose one answer",
   open: "Write what you think. Nobody sees who wrote what.",
+  spot: "Tap the spot. Drag your mark to adjust.",
   title: "",
 };
 function instructionFor(q: Question) {
@@ -258,8 +260,7 @@ export function Vote({
   const [choice, select] = useState<number[]>([]);
   const [text, write] = useState("");
   const order = isRanked(q),
-    many = q.type === "multi" || order,
-    rating = q.type === "rating";
+    many = q.type === "multi" || order;
   const options = tiles(q);
   function choose(index: number) {
     if (!onVote) return;
@@ -286,8 +287,10 @@ export function Vote({
           choose={onVote ? choose : undefined}
           order={order}
           many={many}
-          rating={rating}
+          rating={q.type === "rating"}
         />
+      ) : q.type === "spot" ? (
+        onVote && <SpotVote src={q.image} onVote={onVote} />
       ) : !onVote ? null : wordLimit(q) > 1 ? (
         <SeveralWords q={q} timeLeft={timeLeft} onVote={onVote} />
       ) : (
@@ -342,7 +345,7 @@ function Summary({ s, q }: { s: State; q: Question }) {
         <>
           <strong>{outcome}</strong>
           <PersonalBadges me={s.me} mine={mine} streaks={scored} />
-          {mine && (
+          {mine && q.type !== "spot" && (
             <div className="your-choice">
               Your pick · {answerText(q, mine.answer)}
             </div>
@@ -495,6 +498,7 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
           {typeof correct === "string" && correct && (
             <h2>Answer · {correct}</h2>
           )}
+          {q.type === "spot" && <SpotResult s={s} q={q} />}
           {q.type === "favorites" ? (
             <Favorites
               q={q}
@@ -1373,6 +1377,30 @@ function QuestionPhoto({ s, q }: { s: State; q: Question }) {
   );
 }
 
+function QuestionPrompt({
+  s,
+  q,
+  host,
+}: {
+  s: State;
+  q: Question;
+  host?: boolean;
+}) {
+  const spot = q.type === "spot";
+  // A phone points at the photo itself, and the results show it with the marks.
+  const photo = q.image && (!spot || (host && s.phase === "question"));
+  return (
+    <div
+      className="live-prompt"
+      data-long={q.prompt.length > 80 || undefined}
+      data-spot={spot || undefined}
+    >
+      {photo && <QuestionPhoto s={s} q={q} />}
+      <h1>{q.prompt}</h1>
+    </div>
+  );
+}
+
 // What a player can do while the question is open.
 function Asking({ session, s, q }: StageProps & { q: Question }) {
   const { host, update, expired, busy, online } = session;
@@ -1415,13 +1443,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         </div>
       )}
       {(!asking || !s.voted || !isScored(q)) && (
-        <div
-          className="live-prompt"
-          data-long={q.prompt.length > 80 || undefined}
-        >
-          {q.image && <QuestionPhoto s={s} q={q} />}
-          <h1>{q.prompt}</h1>
-        </div>
+        <QuestionPrompt s={s} q={q} host={session.host} />
       )}
       {asking && rule && (
         <p className="vote-rule" data-golden={q.golden}>

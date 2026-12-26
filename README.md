@@ -11,7 +11,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Play tonight.** Start with seven ready-made quizzes and 110 questions.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
-- **Keep them guessing.** There are 14 question types, from photos and ordering to votes where the room decides who wins.
+- **Keep them guessing.** There are 15 question types, from photos and ordering to votes where the room decides who wins.
 - **Keep it yours.** Quizzes, photos and results stay on your computer.
 
 ## Features
@@ -30,6 +30,7 @@ Free and open source, for macOS, Windows and Linux.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **Couples, tables or the whole family in teams.** Everyone answers on their own phone, and the average of the team counts, so two can beat ten.
 - **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
+- **Point at it.** Where on the map is Lisbon? Who is the baby in this photo? Everyone taps the photo on their phone, and the reveal shows where the whole room pointed.
 - **Hear everyone out.** Ask an open question and put every answer on the big screen as notes, with or without names.
 - **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
@@ -67,6 +68,12 @@ Pizza or popcorn? With **Favorites in order**, everyone ranks the options on the
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
+
+### Find the spot
+
+Add a map, a group photo or the view from your window, and draw a circle around the right place. Players point at it with a finger, and the reveal shows how close everyone came.
+
+![Marks from six players on a photo of the night sky, with a circle around the North Star, on the shared screen and a phone](docs/screens/spot.png)
 
 ### Golden questions
 
@@ -125,6 +132,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Text** | Type the answer. Capitals do not matter, and you decide which other spellings count | 500–1,000 |
 | **Number** | Type the exact number, or let the closest guess win | 500–1,000 |
 | **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
+| **Find the spot** | Tap the right place in a photo. Everyone inside the circle is right | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
 | **Favorites in order** | Put all the answers in order, favorite first, and see what the room likes best | None |
 | **Poll** | Vote and compare opinions | None |

@@ -232,6 +232,9 @@ test("the optional phone rehearsal imports every question type and includes pict
     assert.ok(option.image === expected, "Wrong portrait for " + option.text);
   }
   assert.equal(new Set(photos.options.map((o) => o.image)).size, 4);
+  const spot = sample.questions[14];
+  assert.equal(spot.type, "spot");
+  assert.equal(spot.image, photos.options[1].image);
   const guide = readFileSync(
     join("release", "Quiz Night", "Phone test", "Run the check.html"),
     "utf8",
@@ -397,7 +400,7 @@ test("phone worksheet matches the scoring rules for every group size from one th
         const answer =
           q.type === "rating"
             ? [Number(code)]
-            : q.options.length
+            : q.options.length || q.type === "spot"
               ? picks(q, code)
               : code;
         if (points(q, answer, 1) > 0) right++;

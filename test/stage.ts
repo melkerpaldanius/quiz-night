@@ -73,6 +73,7 @@ export async function setup(t: TestContext, from = browser) {
   });
   await page.addStyleTag({ content: readFileSync("src/cover.css", "utf8") });
   await page.addStyleTag({ content: readFileSync("src/notes.css", "utf8") });
+  await page.addStyleTag({ content: readFileSync("src/spot.css", "utf8") });
   await page.addStyleTag({ content: readFileSync("src/teams.css", "utf8") });
   await page.addScriptTag({ content: bundle });
   return page;

@@ -2,6 +2,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { chromium, type Page } from "playwright";
+import { wide } from "./photo.ts";
 import { setup } from "./stage.ts";
 import type { Rank } from "../src/types.ts";
 
@@ -2069,6 +2070,23 @@ test("read aloud uses only installed host voices, pauses music, respects mute an
   await page.evaluate("tv('question',{},false)");
   assert.equal(await choice.count(), 0);
   assert.equal(await page.evaluate("spoken.length"), 7);
+});
+
+test("read aloud reads a photo question and stops there, because it has no choices", async (t) => {
+  const page = await setup(t);
+  await simulateSpeech(page);
+  await page.evaluate(`voices.push({voiceURI:"en",lang:"en-US",name:"Anna",localService:true});
+    speechSynthesis.dispatchEvent(new Event("voiceschanged"))`);
+  await page.getByLabel("Read aloud").selectOption("en");
+  // The click lets the page play sound.
+  await page.getByRole("button", { name: "Start quiz" }).click();
+  await page.evaluate(`tv('question',{music:true,question:{type:"spot",
+    prompt:"Where is Lisbon?",image:"${wide}",options:[],correct:[]}})`);
+  await page.evaluate("line.onend()");
+  await page.waitForFunction("spoken.length && notes>0");
+  assert.deepEqual(await page.evaluate("spoken.map(([text])=>text)"), [
+    "Where is Lisbon?",
+  ]);
 });
 
 test("timed photos follow the room clock on a slow phone, including on reconnect", async (t) => {

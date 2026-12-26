@@ -106,12 +106,12 @@ export const rounds = [
     4,
   ],
   [
-    "single",
-    "Which city is in Finland?",
-    ["Oslo", "Helsinki"],
-    [1],
-    "B B B B B B B B",
-    8,
+    "spot",
+    "Where is the beak of the owl?",
+    [],
+    [5000, 6500, 700, 10_000, 7500],
+    "beak beak beak beak beak ear ear -",
+    5,
   ],
   [
     "favorites",
@@ -135,7 +135,7 @@ export const rounds = [
     prompt,
     correct,
     seconds: i === 11 ? 5 : 45,
-    ...(type === "picture" ? { image: portraits[correct[0]] } : {}),
+    ...(type === "picture" || type === "spot" ? { image: portraits[1] } : {}),
     ...(i === 2
       ? { meme: { image: portraits[1], text: memeQuote, motion: "glide" } }
       : {}),
@@ -147,10 +147,14 @@ export const rounds = [
   right,
 }));
 
+// Where to point on the portrait of the owl.
+const places = { beak: [5000, 6500], ear: [1600, 1200] };
+
 // The places of the buttons that a cell of the worksheet stands for. Letters
 // name a button by its place. Every game mixes the answers of an ordering and
 // of favorites, so their cells name the answers instead.
 export function picks({ type, options }, step) {
+  if (type === "spot") return places[step];
   if (type !== "order" && type !== "favorites")
     return Array.from(step, (c) => "ABCD".indexOf(c));
   const shown = options.map(({ text }) => text);

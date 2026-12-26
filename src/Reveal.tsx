@@ -20,6 +20,7 @@ import type { Question, Rank, Result, State } from "./types.ts";
 import "./reveal.css";
 
 import { Picture } from "./Picture.tsx";
+import { SpotResult } from "./Spot.tsx";
 import { answerText } from "./answers.ts";
 import { questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
@@ -200,7 +201,8 @@ function PhoneVerdict({
   mine?: Result;
 }) {
   const won = !!mine?.points;
-  const answer = answerText(q, q.correct);
+  // The photo shows the right spot better than words.
+  const answer = q.type !== "spot" && answerText(q, q.correct);
   const { kicker, title } = playerVerdict(s, q, mine);
   return (
     <>
@@ -236,7 +238,7 @@ const keyNames: Partial<Record<Question["type"], string>> = {
 };
 const keyHeadline = (q: Question) => ({
   kicker: keyNames[q.type] ?? "Correct answer",
-  title: answerText(q, q.correct),
+  title: q.type === "spot" ? "Right here!" : answerText(q, q.correct),
 });
 
 // What everyone sees on the shared screen.
@@ -309,7 +311,9 @@ export function Reveal({ s, q }: { s: State; q: Question }) {
           </div>
         )}
         {!locked && won && <Sparks />}
-        {!locked && q.image && q.stepPhoto ? (
+        {!locked && q.type === "spot" ? (
+          <SpotResult s={s} q={q} />
+        ) : !locked && q.image && q.stepPhoto ? (
           <Picture className="sharp-photo" src={q.image} alt="Question" />
         ) : (
           <Owl mood={mood} />

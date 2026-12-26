@@ -38,6 +38,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Download every answer of a game or assignment as a CSV file.
 - Suggest a fun nickname when someone joins.
 - Ask an open question and show what everyone wrote as notes on the shared screen, with or without names. Earlier versions cannot open a quiz with one.
+- Find the spot: ask players to point at the right place in a photo, such as a town on a map. The reveal shows every mark and the right spot. Earlier versions cannot open a quiz with one.
 - Give a quiz a cover picture. It stands behind the title in the library and in the lobby.
 - Quiet music in the lobby, and three tunes to choose from. Listen to them in the editor. Quizzes with music keep their tune.
 - Pick one of twelve night animals when you join. It stands beside your name in the lobby, on the leaderboard, at the reveal, on the podium and in the report.

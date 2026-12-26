@@ -17,6 +17,7 @@ import { chromium, webkit } from "playwright";
 import { PNG } from "pngjs";
 import jsQR from "jsqr";
 import { loadPlayers } from "./load-players.mjs";
+import { spotBox } from "./photo.ts";
 import {
   isGraded,
   memeQuote,
@@ -166,7 +167,14 @@ async function tab(width = 1280, height = 720, mobile = false) {
 }
 async function vote(page, q, step) {
   if (step === "-") return;
-  if (!q.options.length && q.type !== "rating") {
+  if (q.type === "spot") {
+    const photo = page.locator(spotBox);
+    const { width, height } = await photo.boundingBox();
+    const [x, y] = picks(q, step);
+    await photo.tap({
+      position: { x: (x / 10_000) * width, y: (y / 10_000) * height },
+    });
+  } else if (!q.options.length && q.type !== "rating") {
     await page.getByLabel("Your answer").fill(step);
   } else {
     const tiles = page.locator(".vote-tile");
@@ -179,7 +187,7 @@ async function vote(page, q, step) {
     for (const place of places) await tiles.nth(place).tap();
   }
   if (
-    ["multi", "order", "cloud", "open", "text", "number", "favorites"].includes(
+    ["multi", "order", "cloud", "open", "text", "number", "spot", "favorites"].includes(
       q.type,
     )
   )
