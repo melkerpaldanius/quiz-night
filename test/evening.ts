@@ -79,7 +79,8 @@ export async function evening(
   for (const quiz of quizzes) await api("save", { quiz });
   // Everything that the server keeps, photos included, newest first.
   const saved = async (): Promise<Quiz[]> => {
-    const list: { id: string }[] = (await api("library")).quizzes;
+    const list: { id: string }[] = (await api("library", { summaries: true }))
+      .quizzes;
     const whole = await Promise.all(list.map(({ id }) => api("quiz", { id })));
     return whole.map(({ quiz }) => quiz);
   };

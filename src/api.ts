@@ -221,12 +221,24 @@ function damaged(db: DatabaseSync) {
   ];
 }
 
-function library({ db, store, port }: ApiOptions, laptop: boolean) {
+// Pages already open during an update still expect full quizzes and versions.
+function libraryQuizzes(store: Store, warnings: string[], summaries: boolean) {
+  if (summaries) return { quizzes: store.list(warnings) };
+  const quizzes = store.legacyList(warnings);
+  return {
+    quizzes,
+    versions: Object.fromEntries(
+      quizzes.map((quiz) => [quiz.id, version(quiz)]),
+    ),
+  };
+}
+
+function library({ db, store, port }: ApiOptions, { body, laptop }: Call) {
   const warnings: string[] = [];
-  const quizzes = store.list(warnings);
+  const shelf = libraryQuizzes(store, warnings, body.summaries === true);
   warnings.push(...damaged(db));
   return large({
-    quizzes,
+    ...shelf,
     warnings,
     addresses: addresses(),
     port: port(),
@@ -278,7 +290,7 @@ export function createApi(options: ApiOptions) {
     ["pair", pair],
     ["network", () => reply({ addresses: addresses(), port: port() })],
     ["report", ({ id }) => report(db, store, id)],
-    ["library", ({ laptop }) => library(options, laptop)],
+    ["library", (call) => library(options, call)],
     ["quiz", ({ id }) => open(store, id)],
     [
       "save",
