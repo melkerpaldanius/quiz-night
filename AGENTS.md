@@ -112,7 +112,7 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 
 ### Which fixture to use
 
-- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`.
+- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`. Wait for a step with `untilPhase` or `untilPhaseEnds`, never with a loop of your own. They give up in time and tell which phase they saw last.
 - `test/access.test.ts` asks the real server what a phone may do. Add every new API action and host message to its lists.
 - `test/stage.ts` shows the real screens with states that the test makes up. Use it for layout, wording and what a button sends. A made-up state can be one that the server never sends, so never test a rule with it.
 - `test/evening.ts` gives a real server and a page per person. Use it for a flow, and add a step to an existing one before starting another.
