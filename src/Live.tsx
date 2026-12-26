@@ -79,6 +79,7 @@ import { loadPhoto } from "./pictureLoad.ts";
 import { scoreFor } from "./music.ts";
 import { playMusic } from "./playMusic.ts";
 import { QuestionBox } from "./QuestionBox.tsx";
+import { RateEach, Ratings } from "./Ratings.tsx";
 import { answerText, letterOf } from "./answers.ts";
 import { isLastStep, questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
@@ -283,7 +284,9 @@ export function Vote({
       }
     >
       <p>{instructionFor(q)}</p>
-      {options.length ? (
+      {q.type === "ratings" && onVote ? (
+        <RateEach q={q} onVote={onVote} />
+      ) : options.length ? (
         <ChoiceGrid
           options={options}
           choice={choice}
@@ -481,6 +484,7 @@ function OpenAnswers({ session, s }: StageProps) {
 
 function Results({ session, s, q }: StageProps & { q: Question }) {
   const responses = s.results ?? [];
+  const mine = s.me && responses.find((r) => r.name === s.me?.name);
   const { correct } = q;
   const options = inRightOrder(q, tiles(q));
   const wordy = options.some((o) => o.text.length > 75);
@@ -498,11 +502,9 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
           )}
           {q.type === "spot" && <SpotResult s={s} q={q} />}
           {q.type === "favorites" ? (
-            <Favorites
-              q={q}
-              results={responses}
-              mine={s.me && responses.find((r) => r.name === s.me?.name)}
-            />
+            <Favorites q={q} results={responses} mine={mine} />
+          ) : q.type === "ratings" ? (
+            <Ratings q={q} results={responses} mine={mine} />
           ) : (
             options.map((option) => (
               <Bar

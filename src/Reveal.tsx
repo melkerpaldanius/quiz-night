@@ -148,6 +148,7 @@ function RoomKudos({ s }: { s: State }) {
 const voteNames: Partial<Record<Question["type"], string>> = {
   anonymous: "Anonymous poll",
   rating: "Room average",
+  ratings: "Top rated",
   cloud: "Word cloud",
   favorites: "The room’s favorite",
   open: "Open answers",
