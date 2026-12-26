@@ -93,6 +93,10 @@ export type State = {
   question?: Question;
   deadline: number;
   pictures?: string[];
+  // Where the shared screen finds the sound of the question that it loads.
+  clip?: string;
+  // The question has a sound. That is all that phones get of it.
+  listen?: boolean;
   waiting?: number;
   ranks: Rank[];
   count: number;

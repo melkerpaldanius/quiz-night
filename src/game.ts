@@ -4,6 +4,7 @@ import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { withoutAnswer } from "./answers.ts";
 import { award, withApproved, type Standing } from "./award.ts";
+import { withoutClip } from "./clip.ts";
 import { memeTime, withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
@@ -35,7 +36,7 @@ type Session = {
   deadline: number;
   displayed?: Question;
   previousOrder?: string[];
-  loading?: { pictures: string[]; waiting: Set<Socket> };
+  loading?: { pictures: string[]; clip?: string; waiting: Set<Socket> };
   players: Map<string, Player>;
   viewers: Map<Socket, Player | null>;
   pendingHostId?: string;
@@ -126,6 +127,8 @@ function describe(g: Session): State {
     state.pictures = g.loading.pictures;
     state.waiting = g.loading.waiting.size;
   }
+  if ((phase === "question" || phase === "loading") && questions[index].clip)
+    state.listen = true;
   if ((phase === "question" || phase === "locked") && g.displayed)
     state.question = withoutAnswer(g.displayed);
   if (phase === "results" && !state.secret)
@@ -147,8 +150,9 @@ function publish(g: Session, only?: Socket) {
   }
   if (!only && g.cheers && g.phase !== "results") clearCheers(g);
   const state = describe(g);
-  // Only the shared screen plays the meme, and only once the answer is out.
-  const question = state.question && withoutMeme(state.question);
+  // Only the shared screen plays the sound and the meme, and the meme only once
+  // the answer is out.
+  const question = state.question && withoutClip(withoutMeme(state.question));
   function send(socket: Socket, player?: Player | null) {
     socket.emit(
       "state",
@@ -164,6 +168,7 @@ function publish(g: Session, only?: Socket) {
           }
         : {
             ...state,
+            clip: g.loading?.clip,
             problem: g.problem,
             hasHiddenWords:
               (state.phase === "results" &&
@@ -507,18 +512,21 @@ function startRound(room: Room, g: Session, index: number): Reply {
     delete p.rank.movement;
   }
   const pictures = photos ? picturesIn(g.displayed) : [];
-  if (!pictures.length) {
+  const clip = photos && g.displayed.clip;
+  if (!pictures.length && !clip) {
     beginVoting(room, g);
     return {};
   }
   // Wait only for screens connected at the start of the round. A host can
-  // continue explicitly if a phone is locked or a download has failed.
+  // continue explicitly if a phone is locked or a download has failed. Phones
+  // have no sound to load.
+  const loads = ([socket, player]: [Socket, Player | null]) =>
+    socket.id !== g.pendingHostId && (pictures.length || !player);
   g.phase = "loading";
   g.loading = {
     pictures,
-    waiting: new Set(
-      [...g.viewers.keys()].filter((s) => s.id !== g.pendingHostId),
-    ),
+    clip,
+    waiting: new Set([...g.viewers].filter(loads).map(([socket]) => socket)),
   };
   schedule(room, g);
   publish(g);
