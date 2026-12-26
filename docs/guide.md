@@ -276,7 +276,7 @@ The app works without any settings. To change one, set the variable before you s
 | The host opens an old version | Finish the current game, stop its server, launch the updated copy and have players reopen the new join link. |
 | Port 3000 is busy | Read the actual URL in the terminal. To choose a specific port in Bash, run `PORT=3030 npm start` from a built source copy. |
 
-For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Choose a group size from 1 to 100, import **Phone test/Phone check.json** and follow the 16-round worksheet. Try it on the actual Wi-Fi and phones before a large event.
+For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Choose a group size from 1 to 100, import **Phone test/Phone check.json** and follow the 18-round worksheet. Try it on the actual Wi-Fi and phones before a large event.
 
 ## Network and saved data
 
@@ -309,7 +309,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
-| `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 17 rounds, saved scores and restart with 20 players by default. |
+| `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 18 rounds, saved scores and restart with 20 players by default. |
 
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
@@ -337,7 +337,7 @@ For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit 
 - **Quiz checks** runs the unit suite on branch pushes and pull requests. Pull requests and pushes to `main` also run the build and integration tests.
 - **Weekly mutation tests** runs on Mondays at 05:17 UTC from the default branch, or manually from Actions. Download the `mutation-report` artifact within 30 days and open the HTML report. The 85% target is advisory. Prioritize survivors that could change an answer, score or saved quiz.
 - **Weekly property tests** runs on Mondays at 05:47 UTC from the default branch, or manually from Actions with a chosen seed and time budget. Each run searches with a new seed. A failed run prints the smallest failing input and a line that reproduces it, and uploads both as the `property-failures` artifact for 30 days.
-- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows job extracts the same ZIP, runs its native launcher without opening a browser and checks the server and web assets. The macOS job does the same, but only for `v*` tags and manual runs, because GitHub's Macs are often busy. Start the workflow manually before sharing a ZIP with Mac users. The Linux job runs the full suite and plays 17 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. If **launch (macos-latest)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free Mac and no test ran. Choose **Re-run failed jobs**. Publishing a release remains a separate step. [CHANGELOG.md](../CHANGELOG.md) lists what each version contains.
+- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows job extracts the same ZIP, runs its native launcher without opening a browser and checks the server and web assets. The macOS job does the same, but only for `v*` tags and manual runs, because GitHub's Macs are often busy. Start the workflow manually before sharing a ZIP with Mac users. The Linux job runs the full suite and plays 18 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. If **launch (macos-latest)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free Mac and no test ran. Choose **Re-run failed jobs**. Publishing a release remains a separate step. [CHANGELOG.md](../CHANGELOG.md) lists what each version contains.
 
 ## License
 
