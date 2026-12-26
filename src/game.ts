@@ -2,15 +2,32 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
+import { isAnimal } from "./animals.ts";
 import { withoutAnswer } from "./answers.ts";
 import { award, withApproved, type Standing } from "./award.ts";
+import { asked, cardsUpTo, isCard, onlyCards } from "./cards.ts";
 import { memeTime, withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
-import { awardsPoints, isScored, points, valid, worth } from "./scoring.ts";
+import {
+  isNameless,
+  awardsPoints,
+  isScored,
+  points,
+  valid,
+  worth,
+} from "./scoring.ts";
 import { forPlayer, namesOnly } from "./secrecy.ts";
+import {
+  smallestTeam,
+  teamNames,
+  teamRoster,
+  teamStandings,
+  validTeamCount,
+} from "./teams.ts";
 import { readAs, seenAs } from "./text.ts";
+import { questionBox } from "./questionBox.ts";
 
 type Player = {
   cheerAfter?: number;
@@ -24,8 +41,13 @@ type Player = {
   away?: boolean;
   // When the last screen of this player lost its connection.
   lostAt?: number;
+  team?: string;
+  // The first round that this player can take part in.
+  since: number;
 };
 type Session = {
+  questionBox: ReturnType<typeof questionBox<Player>>;
+  questionBoxUpdate?: NodeJS.Timeout;
   cheersOff?: boolean;
   cheers?: { counts: number[]; timer: NodeJS.Timeout };
   quiz: Quiz;
@@ -54,6 +76,10 @@ type Session = {
   auto?: number;
   paused?: boolean;
   problem?: string;
+  // The address of the picture behind the lobby.
+  cover?: string;
+  // The names of the teams, if the host has turned them on.
+  teams?: string[];
   // Join keys of removed players, whose phones may still try to come back.
   removed: Set<string>;
   timer?: NodeJS.Timeout;
@@ -82,6 +108,27 @@ function shownRanks(g: Session) {
     : ranks(g);
 }
 
+const membersOf = (g: Session) =>
+  [...g.players.values()].map(({ rank, team, since }) => ({
+    name: rank.name,
+    team,
+    since,
+  }));
+
+// The latest round counts for a team when it counts for its players.
+function teamScores(g: Session, names: string[]) {
+  const rounds = g.phase === "locked" ? g.rounds.slice(0, -1) : g.rounds;
+  return teamStandings(names, membersOf(g), rounds);
+}
+
+// The teams as every screen may see them now.
+function shownTeams(g: Session) {
+  if (!g.teams) return;
+  if (g.phase !== "lobby" && !isSecret(g)) return teamScores(g, g.teams);
+  const all = teamRoster(g.teams, membersOf(g));
+  return g.phase === "lobby" ? all : all.filter((t) => t.members.length);
+}
+
 function voteStatus(g: Session, player?: Player | null) {
   const vote = player?.vote;
   const privateAnswer =
@@ -93,27 +140,41 @@ function voteStatus(g: Session, player?: Player | null) {
   };
 }
 
+// Title cards leave no round behind, so the latest one is not that of the index.
+const latest = (g: Session) => g.rounds.at(-1)!;
+
+// How far the evening has come, without title cards in the count.
+function progress({ quiz: { questions }, index }: Session) {
+  const next = questions[index + 1];
+  return {
+    index,
+    cards: cardsUpTo(questions, index) || undefined,
+    cardNext: (next && isCard(next)) || undefined,
+    total: asked(questions).length,
+  };
+}
+
 // What the shared screen shows now. Phones get a part of it.
 function describe(g: Session): State {
   const {
     pin,
     phase,
-    index,
     deadline,
-    quiz: { title, theme, music, samePoints, questions },
+    quiz: { title, theme, music, tune, samePoints },
   } = g;
   const state: State = {
     pin,
     title,
     theme,
     music,
+    tune,
     samePoints,
-    index,
+    ...progress(g),
     phase,
     deadline,
     serverTime: Date.now(),
-    total: questions.length,
     ranks: shownRanks(g),
+    teams: shownTeams(g),
     secret: isSecret(g) || undefined,
     count: [...g.players.values()].filter((p) => p.vote).length,
     closed: g.closed,
@@ -126,15 +187,15 @@ function describe(g: Session): State {
     state.pictures = g.loading.pictures;
     state.waiting = g.loading.waiting.size;
   }
-  if ((phase === "question" || phase === "locked") && g.displayed)
+  if (["question", "locked", "card"].includes(phase) && g.displayed)
     state.question = withoutAnswer(g.displayed);
   if (phase === "results" && !state.secret)
     state.previousOrder = g.previousOrder;
-  if (phase === "locked") state.participants = g.rounds[index].participants;
+  if (phase === "locked") state.participants = latest(g).participants;
   if (phase === "results" || phase === "spotlight") {
     state.question = g.displayed;
-    state.results = g.rounds[index].results.filter((result) => !result.hidden);
-    state.participants = g.rounds[index].participants;
+    state.results = latest(g).results.filter((result) => !result.hidden);
+    state.participants = latest(g).participants;
   }
   return state;
 }
@@ -161,13 +222,16 @@ function publish(g: Session, only?: Socket) {
             ),
             question,
             ...voteStatus(g, player),
+            questionBox: g.questionBox.view(player),
           }
         : {
             ...state,
             problem: g.problem,
+            cover: state.phase === "lobby" ? g.cover : undefined,
+            questionBox: g.questionBox.view(),
             hasHiddenWords:
               (state.phase === "results" &&
-                g.rounds[g.index].results.some((result) => result.hidden)) ||
+                latest(g).results.some((result) => result.hidden)) ||
               undefined,
             approved: g.approved.length ? g.approved : undefined,
           },
@@ -183,7 +247,9 @@ function queueUpdate(g: Session, rosterChanged = false) {
   g.update ??= setTimeout(() => {
     if (g.phase === "lobby") return publish(g);
     const count = [...g.players.values()].filter((p) => p.vote).length;
-    const changed = g.rosterChanged ? { ranks: shownRanks(g) } : {};
+    const changed = g.rosterChanged
+      ? { ranks: shownRanks(g), teams: shownTeams(g) }
+      : {};
     for (const [socket, player] of g.viewers)
       socket.emit("progress", {
         count,
@@ -230,7 +296,7 @@ function approve(room: Room, g: Session, message: Message): Reply {
   if (question.type !== "text")
     return { error: "Only typed answers can be approved." };
   const word = readAs(answer);
-  const wasWrong = g.rounds[g.index].results.some(
+  const wasWrong = latest(g).results.some(
     (vote) =>
       readAs(String(vote.answer)) === word && !points(question, vote.answer, 1),
   );
@@ -239,7 +305,7 @@ function approve(room: Room, g: Session, message: Message): Reply {
   g.approved = g.approved.filter((other) => other !== word);
   if (approved) g.approved.push(word);
   const regraded = withApproved(question, g.approved);
-  g.rounds[g.index].question = withoutMeme(regraded);
+  latest(g).question = withoutMeme(regraded);
   for (const { player } of g.counted)
     if (player.vote)
       player.vote.points = points(regraded, player.vote.answer, player.left!);
@@ -250,15 +316,16 @@ function approve(room: Room, g: Session, message: Message): Reply {
   return {};
 }
 
-// Only the saved round keeps hidden answers. A null word restores the cloud.
+// Only the saved round keeps hidden answers. A null word restores all.
 function moderate(g: Session, { word }: Message): Reply {
-  if (g.phase !== "results" || g.quiz.questions[g.index].type !== "cloud")
-    return { error: "Wait for a word cloud." };
-  const results = g.rounds[g.index].results;
+  const { type } = g.quiz.questions[g.index];
+  if (g.phase !== "results" || (type !== "cloud" && type !== "open"))
+    return { error: "Wait for a word cloud or open answers." };
+  const { results } = latest(g);
   if (word === null) {
     for (const result of results) delete result.hidden;
   } else {
-    if (typeof word !== "string" || word.length > 160)
+    if (typeof word !== "string" || word.length > 720)
       return { error: "Invalid message" };
     const matches = results.filter(
       (result) => readAs(String(result.answer)) === word,
@@ -296,7 +363,7 @@ function recordRound(g: Session, players: Player[]) {
   let question = g.quiz.questions[g.index];
   const results: Result[] = [];
   for (const player of players) if (player.vote) results.push(player.vote);
-  if (question.type === "anonymous") {
+  if (isNameless(question)) {
     // Registration order could link an anonymous choice back to its author.
     for (let i = results.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);
@@ -361,7 +428,12 @@ type Timings = {
   // Without a time limit, a phone that dropped out has this long to come back.
   lostMs?: number;
 };
-type Photos = { present: (question: Question) => Question; clear: () => void };
+type Photos = {
+  present: (question: Question) => Question;
+  // Without it, a game has no cover.
+  publish?: (image?: string) => string | undefined;
+  clear: () => void;
+};
 // Each server owns one room. Sockets can stay connected across sessions,
 // so resolve the active game when a message arrives.
 type Room = {
@@ -490,6 +562,15 @@ function lock(room: Room, g: Session) {
   });
 }
 
+// Stays up until a host goes on, also in a game that moves on by itself. Nobody
+// races against a clock here, so nobody has to wait for the photo.
+function showCard(g: Session) {
+  clearTimeout(g.timer);
+  g.phase = "card";
+  g.deadline = 0;
+  publish(g);
+}
+
 function startRound(room: Room, g: Session, index: number): Reply {
   const { photos } = room;
   const question = g.quiz.questions[index];
@@ -498,6 +579,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
   } catch {
     return stop(room, g, "Cannot load question photos.");
   }
+  settleTeams(g);
   g.paused = g.problem = undefined;
   g.index = index;
   g.previousOrder = undefined;
@@ -505,6 +587,10 @@ function startRound(room: Room, g: Session, index: number): Reply {
   for (const p of g.players.values()) {
     delete p.vote;
     delete p.rank.movement;
+  }
+  if (isCard(question)) {
+    showCard(g);
+    return {};
   }
   const pictures = photos ? picturesIn(g.displayed) : [];
   if (!pictures.length) {
@@ -531,6 +617,7 @@ function finish(room: Room, g: Session): Reply {
       title: g.quiz.title,
       date: new Date().toISOString(),
       ranks: ranks(g),
+      ...(g.teams && { teams: teamScores(g, g.teams) }),
       rounds: g.rounds,
     });
   } catch {
@@ -550,10 +637,20 @@ function close(room: Room) {
   if (!g) return;
   clearTimeout(g.timer);
   clearTimeout(g.update);
+  clearTimeout(g.questionBoxUpdate);
   clearCheers(g);
   for (const socket of g.viewers.keys()) socket.emit("closed");
   room.photos?.clear();
   room.current = undefined;
+}
+
+// A game starts without its cover rather than not at all.
+function coverOf({ photos }: Room, { image }: Quiz) {
+  try {
+    return photos?.publish?.(image);
+  } catch {
+    return undefined;
+  }
 }
 
 function start(room: Room, socket: Socket, message: Message): Reply {
@@ -575,6 +672,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     };
   }
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
+  if (!asked(quiz.questions).length) return { error: onlyCards };
   close(room);
   const pin = String(randomInt(100000, 1000000));
   // One mixed copy lasts the whole game, so that a phone that comes back, the
@@ -585,10 +683,12 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     quiz: untimed ? { ...quiz, samePoints: true } : quiz,
     untimed,
     pin,
+    cover: coverOf(room, quiz),
     index: 0,
     openedAt: 0,
     phase: "lobby",
     deadline: 0,
+    questionBox: questionBox<Player>(),
     players: new Map(),
     viewers: new Map([[socket, null]]),
     // The start request can finish after its tab navigated away. Confirm
@@ -619,7 +719,7 @@ function resume(room: Room, socket: Socket, { pin }: Message): Reply {
 function join(
   g: Session | undefined,
   socket: Socket,
-  { pin, name, token, joinKey }: Message,
+  { pin, name, token, joinKey, animal }: Message,
 ): Reply {
   if (!g || g.pin !== pin) return { error: "Check your game PIN" };
   if (token !== undefined && (typeof token !== "string" || !token))
@@ -641,10 +741,16 @@ function join(
   const problem = newcomerProblem(g, socket, nickname);
   if (problem) return { error: problem };
   const key = randomBytes(24).toString("hex");
-  const player = { rank: { name: nickname, score: 0 }, joinKey };
+  const since = g.rounds.length;
+  const rank: Rank = { name: nickname, score: 0 };
+  if (isAnimal(animal)) rank.animal = animal;
+  const player: Player = { rank, joinKey, since };
   g.players.set(key, player);
   g.viewers.set(socket, player);
-  if (g.phase !== "lobby") publish(g, socket);
+  if (g.phase !== "lobby") {
+    settleTeams(g);
+    publish(g, socket);
+  }
   queueUpdate(g, true);
   return { pin, token: key };
 }
@@ -665,6 +771,43 @@ function remove(g: Session, { name }: Message): Reply {
     }
   publish(g);
   return {};
+}
+
+// The host chooses in the lobby. Zero is a game without teams. Whoever was in a
+// team that is gone has to choose again.
+function setTeams(g: Session, { count }: Message): Reply {
+  if (g.phase !== "lobby") return { error: "Choose this in the lobby." };
+  if (!validTeamCount(count))
+    return { error: `Choose 2 to ${teamNames.length} teams.` };
+  g.teams = count ? teamNames.slice(0, count) : undefined;
+  for (const player of g.players.values())
+    if (!g.teams?.includes(player.team ?? "")) delete player.team;
+  publish(g);
+  return {};
+}
+
+function chooseTeam(
+  g: Session | undefined,
+  socket: Socket,
+  { pin, team }: Message,
+): Reply {
+  const player = g?.viewers.get(socket);
+  if (!g || !player || g.pin !== pin) return { error: "Join the game first." };
+  if (!g.teams) return { error: "This game has no teams." };
+  if (g.phase !== "lobby")
+    return { error: "The quiz has started. The teams stay as they are." };
+  if (typeof team !== "string" || !g.teams.includes(team))
+    return { error: "Choose one of the teams." };
+  player.team = team;
+  queueUpdate(g, true);
+  return {};
+}
+
+// Everyone who has no team yet goes where the fewest are.
+function settleTeams({ teams, players }: Session) {
+  if (!teams) return;
+  const all = [...players.values()];
+  for (const player of all) player.team ??= smallestTeam(teams, all);
 }
 
 // The host chooses in the lobby. Zero leaves every step to a button.
@@ -719,7 +862,7 @@ function castVote(
   const { samePoints } = g.quiz;
   const left = samePoints ? 1 : (g.deadline - now) / timeFor(g);
   const vote: Result = { answer, points: points(q, answer, left) };
-  if (q.type !== "anonymous") vote.name = player.rank.name;
+  if (!isNameless(q)) vote.name = player.rank.name;
   // Without a time there is nothing to compare, on screen or in the report.
   if (isScored(q) && !samePoints)
     vote.elapsedMs = Math.max(0, now - (g.deadline - timeFor(g)));
@@ -736,11 +879,11 @@ function skipQuestion(room: Room, g: Session): Reply {
     return { error: "The question is no longer open." };
   clearTimeout(g.timer);
   g.deadline = 0;
-  g.rounds[g.index] = {
+  g.rounds.push({
     question: g.quiz.questions[g.index],
     results: [],
     skipped: true,
-  };
+  });
   for (const player of g.players.values()) delete player.vote;
   // If loading or saving fails, the host can retry from the skipped round.
   g.displayed = undefined;
@@ -874,11 +1017,45 @@ export type HostEvent =
   | "podium"
   | "remove"
   | "allowCheers"
+  | "questionBox"
   | "door"
+  | "teams"
   | "pace"
   | "pause"
   | "approve"
   | "moderate";
+
+// Update the box independently of quiz phases and coalesce bursts of support.
+function questionBoxChanged(g: Session, error?: string): Reply {
+  if (error) return { error };
+  g.questionBoxUpdate ??= setTimeout(() => {
+    g.questionBoxUpdate = undefined;
+    for (const [socket, player] of g.viewers)
+      socket.emit("progress", {
+        questionBox: g.questionBox.view(player ?? undefined) ?? null,
+      });
+  }, 50).unref();
+  return {};
+}
+
+function guestQuestions(room: Room, socket: Socket) {
+  function receive(action: "submit" | "support", { pin, id, text }: Message) {
+    const g = room.current;
+    const player = g?.viewers.get(socket);
+    if (!g || !player || pin !== g.pin)
+      return { error: "Join the game first." };
+    return questionBoxChanged(
+      g,
+      g.questionBox[action](player, action === "submit" ? text : id),
+    );
+  }
+  listen(socket, "askHost", (body) => receive("submit", body));
+  listen(socket, "supportHostQuestion", (body) => receive("support", body));
+}
+
+function moderateQuestionBox(g: Session, { action, id }: Message) {
+  return questionBoxChanged(g, g.questionBox.moderate(action, id));
+}
 
 function hostControls(room: Room, socket: Socket) {
   function control(
@@ -898,8 +1075,10 @@ function hostControls(room: Room, socket: Socket) {
     });
   }
   control("allowCheers", allowCheers);
+  control("questionBox", moderateQuestionBox, true);
   control("remove", remove);
   control("pace", setPace);
+  control("teams", setTeams);
   // The timer can win a race against the button. Then hold the next results.
   control("pause", (g, body) => pause(room, g, body), true);
   control(
@@ -916,9 +1095,10 @@ function hostControls(room: Room, socket: Socket) {
   control("approve", (g, body) => approve(room, g, body));
   control("next", (g) => advance(room, g, socket));
   control("skip", (g) => skipQuestion(room, g));
-  // Ends the evening early. Only results have been counted and recorded.
+  // Ends the evening early. Only results have been counted and recorded, and
+  // they still stand during a break.
   control("podium", (g) =>
-    g.phase === "results"
+    g.phase === "results" || (g.phase === "card" && g.rounds.length)
       ? finish(room, g)
       : { error: "Wait for the results." },
   );
@@ -949,8 +1129,10 @@ function connect(room: Room, socket: Socket) {
     return reply;
   });
   listen(socket, "vote", (body) => castVote(room, socket, body));
+  listen(socket, "team", (body) => chooseTeam(room.current, socket, body));
 
   hostControls(room, socket);
+  guestQuestions(room, socket);
 }
 
 export function games(

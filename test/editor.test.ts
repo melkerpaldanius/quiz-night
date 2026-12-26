@@ -1,7 +1,9 @@
 import { kinds, type Kind } from "../src/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { duplicateQuiz } from "../src/draft.ts";
 import { parsePaste, validate, blank } from "../src/quiz.ts";
+import { starters } from "../src/starter.ts";
 
 const image =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
@@ -61,7 +63,7 @@ test("validate scoring keys, count and images", () => {
     );
 });
 
-test("all thirteen question types round-trip with appropriate answer keys", () => {
+test("all fourteen question types round-trip with appropriate answer keys", () => {
   const questions = kinds.map((type) => {
     const q = blank(type);
     q.prompt = type;
@@ -81,7 +83,7 @@ test("all thirteen question types round-trip with appropriate answer keys", () =
     theme: "#141748",
     questions,
   };
-  assert.equal(questions.length, 13);
+  assert.equal(questions.length, 14);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(quiz))), quiz);
 });
 
@@ -275,6 +277,13 @@ test("the settings of a quiz survive an export, and an old quiz has none", () =>
   const off = { ...old, samePoints: false, secret: false };
   assert.deepEqual(validate(off), old);
   assert.throws(() => validate({ ...old, samePoints: "yes" }));
+  const { theme, music: _, ...rest } = old;
+  const tune = (tune: string, music = true) =>
+    validate({ ...rest, theme, music, tune });
+  assert.equal(tune("moon").tune, "moon");
+  // Neither the first tune nor a silent quiz needs a note of it.
+  assert.ok(!("tune" in tune("owl")) && !("tune" in tune("moon", false)));
+  assert.throws(() => tune("waltz"));
 });
 
 test("every type with choices takes up to six answers, and the key can name each", () => {
@@ -317,4 +326,45 @@ test("every type with choices takes up to six answers, and the key can name each
   }
   assert.throws(() => validate(quiz("single", 6, [6])));
   assert.throws(() => validate(quiz("boolean", 6, [0])), /True and False/);
+});
+
+test("a quiz can have a cover, which counts towards its size", () => {
+  const cover = "data:image/jpeg;base64,/9j/" + "A".repeat(400);
+  const plain = validate(starters[0]);
+  assert.ok(!("image" in plain));
+  const covered = validate({ ...plain, image: cover });
+  assert.equal(covered.image, cover);
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(covered))), covered);
+  assert.equal(duplicateQuiz(covered).image, cover);
+  for (const image of [
+    "https://example.com/a.jpg",
+    "data:text/html;base64,QQ==",
+  ])
+    assert.throws(() => validate({ ...plain, image }));
+  const large = "data:image/jpeg;base64,/9j/" + "A".repeat(1_900_000);
+  const questions = [..."BCDE"].map((letter) => ({
+    ...plain.questions[0],
+    image: large.replaceAll("A", letter),
+  }));
+  assert.ok(validate({ ...plain, questions }));
+  assert.throws(
+    () => validate({ ...plain, questions, image: large }),
+    /too large/,
+  );
+});
+
+test("only an open question keeps the choice to show names", () => {
+  const read = (type: Kind, more: object) =>
+    validate({
+      ...starters[0],
+      questions: [{ ...blank(type), prompt: "What would you bring?", ...more }],
+    }).questions[0];
+  assert.deepEqual(blank("open").options, []);
+  assert.equal(read("open", { named: true }).named, true);
+  assert.ok(!("named" in read("open", { named: false })));
+  assert.ok(!("named" in read("open", {})));
+  assert.ok(!("named" in read("cloud", { named: true })));
+  assert.throws(() => read("open", { named: "yes" }));
+  assert.throws(() => read("open", { correct: "A knife" }), /correct answers/);
+  assert.throws(() => read("open", { options: [{ text: "A" }] }), /Unexpected/);
 });

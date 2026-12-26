@@ -391,13 +391,19 @@ enum Edit {
         #[ephyra(gen = typed())] String,
     ),
     Closest(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
+    Named(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
     Golden(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
+    Card(#[ephyra(gen = gens::int(0usize..=5))] usize),
+    Text(
+        #[ephyra(gen = gens::int(0usize..=5))] usize,
+        #[ephyra(gen = typed())] String,
+    ),
 }
 
 /// guide.md: "If the title is missing or a question is incomplete, the editor
 /// highlights the first field to fix." So a refused draft always names a field,
 /// and a draft with a named field is always refused.
-#[ephyra::test(gen = (quiz_night_properties::items(), gens::vec(ephyra::any::<Edit>()).len(0..=8)), tests = 20_000)]
+#[ephyra::test(gen = (quiz_night_properties::quizzes(), gens::vec(ephyra::any::<Edit>()).len(0..=8)), tests = 20_000)]
 fn a_refused_draft_always_shows_what_to_fix(items: Vec<Item>, edits: Vec<Edit>) {
     let steps: Vec<Value> = edits
         .iter()
@@ -421,7 +427,10 @@ fn a_refused_draft_always_shows_what_to_fix(items: Vec<Item>, edits: Vec<Edit>) 
                 json!({"do": "patch", "at": at, "patch": {"accept": lines}})
             }
             Edit::Closest(at, on) => json!({"do": "patch", "at": at, "patch": {"closest": on}}),
+            Edit::Named(at, on) => json!({"do": "patch", "at": at, "patch": {"named": on}}),
             Edit::Golden(at, on) => json!({"do": "patch", "at": at, "patch": {"golden": on}}),
+            Edit::Card(at) => json!({"do": "kind", "at": at, "kind": "title"}),
+            Edit::Text(at, text) => json!({"do": "patch", "at": at, "patch": {"text": text}}),
         })
         .collect();
     let out =
@@ -642,6 +651,7 @@ fn standings_survive_a_spreadsheet(players: Vec<(String, i64)>) {
     }
 }
 
+
 fn check_spreadsheet_name(name: &str, cell: &str) {
     // All original characters must survive, in order. Protection can insert
     // apostrophes before text that a spreadsheet could split into a new cell.
@@ -653,10 +663,7 @@ fn check_spreadsheet_name(name: &str, cell: &str) {
             assert_eq!(c, '\'', "unexpected character in {cell:?}");
         }
     }
-    assert!(
-        original.next().is_none(),
-        "{name:?} lost characters in {cell:?}"
-    );
+    assert!(original.next().is_none(), "{name:?} lost characters in {cell:?}");
 
     for (index, part) in cell.split([';', '\t', '\r', '\n']).enumerate() {
         let part = part.trim_start();
@@ -676,11 +683,62 @@ fn every_kind_of_question_is_generated() {
     // Fails when src/types.ts gains a kind that these generators do not know.
     let types = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/types.ts"))
         .unwrap();
-    let list = types.split("] as const").next().unwrap();
+    let (_, declaration) = types
+        .split_once("export const kinds = [")
+        .expect("src/types.ts must export the kinds array");
+    let (list, _) = declaration
+        .split_once("] as const")
+        .expect("the kinds array must end with as const");
     let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
     assert_eq!(
         names,
         KINDS.map(Kind::name),
         "update Kind in test/ephyra/src/lib.rs"
     );
+}
+
+/// Only approved questions reach guests. Rejected questions still count
+/// towards the sender's limit and repeated support does not count again.
+#[ephyra::test(tests = 2_000)]
+fn question_box_moderates_before_sharing(
+    #[ephyra(gen = gens::vec(gens::int(0usize..=47)).len(1..=35))] actions: Vec<usize>,
+) {
+    let steps: Vec<_> = actions
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| [n % 6, i % 3, n / 6 + 1])
+        .collect();
+    let actual = ask(&json!({"do": "questionBox", "steps": steps}));
+    let mut open = false;
+    let mut questions = Vec::<(usize, usize, u8, [bool; 3])>::new();
+    for (i, [action, player, entry]) in steps.into_iter().enumerate() {
+        let room = questions.iter().filter(|q| q.0 == player).count() < 3;
+        let new = !questions.iter().any(|q| (q.0, q.1) == (player, entry));
+        match action {
+            0 => open = true,
+            1 => open = false,
+            2 if open && room && new => questions.push((player, entry, 0, [false; 3])),
+            3 | 4 | 5 => {
+                if let Some(q) = questions.get_mut(entry - 1) {
+                    match action {
+                        3 if q.2 != 2 => q.2 = 1,
+                        4 => q.2 = 2,
+                        5 if open && q.2 == 1 && q.0 != player => q.3[player] = true,
+                        _ => (),
+                    }
+                }
+            }
+            _ => (),
+        }
+        let visible: Vec<_> = questions
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| q.2 == 1)
+            .map(|(index, q)| [index + 1, q.3.iter().filter(|&&v| v).count()])
+            .collect();
+        for guest in 0..3 {
+            let remaining = 3 - questions.iter().filter(|q| q.0 == guest).count();
+            assert_eq!(actual[i][guest], json!({"ids": visible, "remaining": remaining}));
+        }
+    }
 }

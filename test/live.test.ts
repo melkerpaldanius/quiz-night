@@ -1,5 +1,6 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { chromium, type Page } from "playwright";
 import { wide } from "./photo.ts";
 import { setup } from "./stage.ts";
@@ -151,10 +152,13 @@ test("mobile reveal separates people from selections, gives personal feedback an
     "poll",
     "rating",
     "cloud",
+    "open",
   ]) {
-    const scored = !["anonymous", "poll", "rating", "cloud"].includes(type);
+    const scored = !["anonymous", "poll", "rating", "cloud", "open"].includes(
+      type,
+    );
     const question = { ...picture, type, correct: scored ? [1, 0] : [] };
-    if (["text", "number", "cloud", "rating"].includes(type))
+    if (["text", "number", "cloud", "open", "rating"].includes(type))
       question.options = [];
     await page.evaluate(
       (patch) => (window as any).tv("results", patch, false),
@@ -733,12 +737,14 @@ test("phones show wrong, late correct, no response and unscored verdicts without
   const missed = await phase({ ...revealRound, me: revealRanks[3] });
   assert.match(missed, /No answer/);
   assert.doesNotMatch(missed, /Fastest|in a row/);
-  for (const type of ["poll", "anonymous", "cloud", "rating"]) {
+  for (const type of ["poll", "anonymous", "cloud", "open", "rating"]) {
     const open = await phase({
       ...revealRound,
       me: revealRanks[0],
       question: { ...revealRound.question, type, correct: [] },
-      results: [{ answer: type === "cloud" ? "Good" : [1], points: 0 }],
+      results: [
+        { answer: ["cloud", "open"].includes(type) ? "Good" : [1], points: 0 },
+      ],
     });
     assert.doesNotMatch(
       open,
@@ -754,6 +760,7 @@ test("phone verdict hides both the pick and the key, surveys stay neutral", asyn
     "anonymous",
     "poll",
     "cloud",
+    "open",
     "rating",
   ]) {
     const patch = {
@@ -833,7 +840,29 @@ test("room ratings are labelled as averages and highlights stay within a small p
   }
 });
 
-test("optional host music changes with the reveal, respects mute and stops after the results", async (t) => {
+// A browser plays nothing before a real click. Here a test's own scripts count
+// as one, so hold the sound back until the page is clicked.
+const waitForClick = () => {
+  let clicked = false;
+  addEventListener("pointerdown", () => (clicked = true), { capture: true });
+  const Real = AudioContext;
+  window.AudioContext = class extends Real {
+    woken = false;
+    get state() {
+      return this.woken ? super.state : "suspended";
+    }
+    async resume() {
+      if (!clicked) return;
+      await super.resume();
+      this.woken = true;
+      this.dispatchEvent(new Event("statechange"));
+    }
+  };
+};
+
+// What the page plays from now on, on a clock that the test moves. Observes the
+// real Web Audio graph of Chrome, not what a microphone would hear.
+async function musicPage(t: TestContext) {
   const page = await setup(t);
   await page.setViewportSize({ width: 1280, height: 720 });
   // Keep wall time between Playwright commands from adding a final drum note
@@ -844,31 +873,58 @@ test("optional host music changes with the reveal, respects mute and stops after
   await page.evaluate(() => {
     const state = window as any;
     state.notes = [];
-    // Observe the actual Web Audio graph created by Chrome, including the
-    // oscillator frequency at start. No microphone or output capture is used.
     const original = OscillatorNode.prototype.start;
     OscillatorNode.prototype.start = function (when?: number) {
       state.notes.push(this.frequency.value);
       return original.call(this, when);
     };
-    state.tv("lobby", { music: true });
   });
+  await page.evaluate(waitForClick);
+  await page.evaluate("window.tv('lobby',{music:true})");
+  const notes = async () => page.evaluate<number[]>("window.notes.splice(0)");
+  const press = (name: string) => page.getByRole("button", { name }).click();
+  return { page, notes, press };
+}
+
+test("optional host music starts in the lobby with the first click and respects mute", async (t) => {
+  const { page, notes, press } = await musicPage(t);
+  // As after a reload, the browser plays nothing before a click on the page.
+  await page.clock.runFor(2000);
+  assert.deepEqual(await notes(), []);
+  await page.getByRole("heading", { name: "Capital cities" }).click();
+  await page.waitForFunction("window.notes.length");
+  assert.equal((await notes())[0], 262);
+  await press("Mute music");
+  await notes();
+  await page.clock.runFor(2000);
+  assert.deepEqual(await notes(), []);
+  await press("Enable music");
+  await page.clock.runFor(2000);
+  assert.ok((await notes()).length >= 2);
+  // Others arrive all the time. The tune goes on instead of starting over.
+  await page.evaluate("window.fire('progress',{ranks:[]})");
+  await page.evaluate("window.tv('lobby',{music:true})");
+  assert.deepEqual(await notes(), []);
+});
+
+test("optional host music changes with the reveal, respects mute and stops after the results", async (t) => {
+  const { page, notes, press } = await musicPage(t);
   const stage = (phase: string) =>
     page.evaluate(
       ({ phase, question }) =>
         (window as any).tv(phase, { music: true, question, results: [] }),
       { phase, question: picture },
     );
-  const notes = async () => page.evaluate<number[]>("window.notes.splice(0)");
-  assert.deepEqual(await notes(), []);
-  await page.getByRole("button", { name: "Start quiz" }).click();
+  await press("Start quiz");
+  await page.waitForFunction("window.notes.length");
+  await notes();
   await stage("question");
   assert.equal((await notes())[0], 262);
-  await page.getByRole("button", { name: "Mute music" }).click();
+  await press("Mute music");
   await notes();
   await page.clock.runFor(1200);
   assert.deepEqual(await notes(), []);
-  await page.getByRole("button", { name: "Enable music" }).click();
+  await press("Enable music");
   await stage("locked");
   await notes();
   await page.clock.runFor(650);
@@ -892,6 +948,26 @@ function teamStandings(...otherNames: string[]) {
     movement: i ? 2 : -1,
   }));
 }
+
+test("the lobby plays the tune of the quiz, and phones stay silent", async (t) => {
+  const page = await setup(t);
+  await page.evaluate(() => {
+    const state = window as any;
+    state.notes = [];
+    state.contexts = 0;
+    const original = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when?: number) {
+      state.notes.push(this.frequency.value);
+      return original.call(this, when);
+    };
+    state.tv("lobby", { music: true, me: { name: "Flo", score: 0 } }, false);
+  });
+  await page.getByRole("heading").first().click();
+  assert.equal(await page.evaluate("window.notes.length"), 0);
+  await page.evaluate("window.tv('lobby',{music:true,tune:'moon'})");
+  await page.getByRole("heading", { name: "Capital cities" }).click();
+  await page.waitForFunction("window.notes[0]===220");
+});
 
 test("similar TV names stay distinct beside rank movements without changing full names", async (t) => {
   const p = await setup(t);
@@ -1961,7 +2037,8 @@ test("read aloud uses only installed host voices, pauses music, respects mute an
   );
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("button", { name: "Start quiz" }).click();
-  await page.evaluate("tv('question',{music:true})");
+  // The lobby had music of its own.
+  await page.evaluate("notes=0;tv('question',{music:true})");
   assert.deepEqual(await page.evaluate("spoken"), [
     ["Which is the capital of France?", "en", "en-US"],
   ]);
@@ -2063,4 +2140,152 @@ test("timed photos follow the room clock on a slow phone, including on reconnect
       .evaluate((img) => getComputedStyle(img).filter),
     "none",
   );
+});
+
+const wish = {
+  type: "open",
+  prompt: "What would you bring to a desert island?",
+  options: [],
+  correct: [],
+};
+const longest = [
+  "W".repeat(180),
+  "🏝️".repeat(60),
+  "Donaudampfschifffahrtsgesellschaft ".repeat(5).trim(),
+  "魚".repeat(180),
+  "A knife",
+];
+const crowd = (count: number, texts = longest) =>
+  Array.from({ length: count }, (_, i) => ({
+    name: "Wandering Raccoon No " + i,
+    answer: texts[i % texts.length],
+    points: 0,
+  }));
+
+// The notes that stick out of the screen, or whose words stick out of them.
+const outside = (page: Page) =>
+  page.evaluate(() => {
+    const floor = document.querySelector("footer")!.getBoundingClientRect().top;
+    const over = document.body.scrollHeight - innerHeight;
+    const bad = [...document.querySelectorAll(".note")]
+      .filter((el) => {
+        const { right, bottom } = el.getBoundingClientRect();
+        return (
+          right > innerWidth ||
+          bottom > floor ||
+          [el, ...el.children].some(
+            (e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth,
+          )
+        );
+      })
+      .map((el) => el.textContent!.slice(0, 20));
+    return over > 0 ? [`${over} px too high`, ...bad] : bad;
+  });
+
+test("open answers fit the shared screen as notes, and the host turns the pages", async (t) => {
+  const p = await setup(t);
+  const next = p.getByRole("button", { name: "Next answers" });
+  const long = "What would you bring? ".repeat(13);
+  const rounds = [
+    [1024, 768, true, long],
+    [1024, 768, false, wish.prompt],
+    [1280, 720, true, long],
+    [1920, 1080, true, wish.prompt],
+    [1920, 1080, false, long],
+  ] as const;
+  for (const [index, [width, height, named, prompt]] of rounds.entries()) {
+    await p.setViewportSize({ width, height });
+    const results = crowd(100).map(({ name, ...result }) =>
+      named ? { ...result, name } : result,
+    );
+    const question = { ...wish, named, prompt };
+    const patch = { index, question, results, participants: 100 };
+    await p.evaluate((patch) => (window as any).tv("results", patch), patch);
+    const seen: string[] = [];
+    for (;;) {
+      const where = `round ${index}, page after ${seen.length}`;
+      assert.deepEqual(await outside(p), [], where);
+      seen.push(...(await p.locator(".note-text").allTextContents()));
+      if (await next.isDisabled()) break;
+      await next.click();
+    }
+    // The texts are too long to print when they differ.
+    const written = results.map(({ answer }) => answer);
+    assert.ok(isDeepStrictEqual(seen, written), `${seen.length} notes`);
+    const last = p.getByText("Wandering Raccoon No 99");
+    assert.equal(await last.count(), named ? 1 : 0);
+  }
+  const board = p.getByRole("heading", { name: "Leaderboard" });
+  assert.equal(await board.count(), 0);
+});
+
+test("one open answer needs no pages, and none says so", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const patch = { question: { ...wish, named: true }, participants: 2 };
+  await p.evaluate((patch) => (window as any).tv("results", patch), {
+    ...patch,
+    results: crowd(1, ["A knife"]),
+  });
+  assert.equal(await p.locator(".note").count(), 1);
+  assert.equal(await p.getByRole("navigation", { name: "Answers" }).count(), 0);
+  await p.evaluate((patch) => (window as any).tv("results", patch), {
+    ...patch,
+    results: [],
+  });
+  assert.equal(await p.locator(".note").count(), 0);
+  await p.getByText("Nobody wrote anything this time.").waitFor();
+});
+
+test("a hidden note leaves the page, and the page stays within the answers", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const show = (results: object[], more = {}) =>
+    p.evaluate((patch) => (window as any).tv("results", patch), {
+      question: wish,
+      results,
+      ...more,
+    });
+  const all = crowd(40, ["A knife"]).map(({ answer }, i) => ({
+    answer: answer + " " + i,
+    points: 0,
+  }));
+  await show(all);
+  const next = p.getByRole("button", { name: "Next answers" });
+  while (await next.isEnabled()) await next.click();
+  await p.evaluate("window.calls=[]");
+  await p.getByRole("button", { name: "Hide A knife 39" }).click();
+  const [call] = await p.evaluate<any[]>("window.calls");
+  assert.equal(call.params.word, "a knife 39");
+  await show(all.slice(0, 3), { hasHiddenWords: true });
+  assert.equal(await p.locator(".note").count(), 3);
+  await p.getByRole("button", { name: "Show all" }).waitFor();
+});
+
+test("a phone tells before writing whether names are shown, and reads every note", async (t) => {
+  const p = await setup(t);
+  const me = { name: "Flo", score: 0 };
+  const show = (phase: string, patch: object) =>
+    p.evaluate(([phase, patch]) => (window as any).tv(phase, patch, false), [
+      phase,
+      { me, ...patch },
+    ] as const);
+  await show("question", { question: wish });
+  await p.getByText("Nobody sees who wrote what.").waitFor();
+  await show("question", { question: { ...wish, named: true } });
+  await p.getByText("Your name stands beside it.").waitFor();
+  const field = p.getByLabel("Your answer");
+  assert.equal(await field.getAttribute("maxlength"), "180");
+  await field.fill("  ");
+  assert.ok(await p.getByRole("button", { name: "Submit" }).isDisabled());
+  await p.evaluate("window.calls=[]");
+  await field.fill("x".repeat(180));
+  await p.getByRole("button", { name: "Submit" }).click();
+  const [call] = await p.evaluate<any[]>("window.calls");
+  assert.equal(call.params.answer, "x".repeat(180));
+  await p.setViewportSize({ width: 360, height: 640 });
+  await show("results", { question: wish, results: crowd(100) });
+  assert.equal(await p.locator(".note").count(), 100);
+  assert.equal(await p.getByRole("button", { name: /^Hide/ }).count(), 0);
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
 });

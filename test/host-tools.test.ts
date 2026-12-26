@@ -2,6 +2,7 @@ import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Browser, type Page } from "playwright";
 import { click, draft, evening, question } from "./evening.ts";
+import { confirmDialog } from "./dialog.ts";
 
 // A host's buttons on the shared screen, played with real phones' pages.
 let browser: Browser;
@@ -60,12 +61,11 @@ test("a co-host on a phone removes a player, who joins again under a new name", 
   await cohost.getByText("2 joined").waitFor();
   const name = cohost.getByRole("button", { name: "Remove Silly" });
   assert.equal(await cohost.evaluate(() => document.body.scrollWidth), 375);
-  cohost.once("dialog", (dialog) => dialog.dismiss());
-  await name.click();
+  const message = "Remove Silly? They can join again with a new name.";
+  await confirmDialog(cohost, message, false, () => name.click());
   await name.waitFor();
   assert.equal(await page.getByText("2 joined").count(), 1);
-  cohost.once("dialog", (dialog) => dialog.accept());
-  await name.click();
+  await confirmDialog(cohost, message, true, () => name.click());
   await page.getByText("1 joined").waitFor();
   await phone.getByText("The host removed you.").waitFor();
   // Neither a new connection nor a reload brings the old name back.
@@ -133,14 +133,19 @@ test("a host starts a mixed game, and the choice is off for the next quiz", asyn
     await pick("Other");
     assert.equal(await choice.isChecked(), false);
   }
-  page.on("dialog", (dialog) => dialog.accept());
   for (const mixed of [true, false]) {
     await pick("Draft");
     await mix.setChecked(mixed);
     await untimed.setChecked(!mixed);
     await click(page, "Start game");
-    await page.getByText("0 joined").waitFor();
-    await click(page, "End game");
+    const lobby = page.getByText("0 joined");
+    await lobby.waitFor();
+    const message = "Close the game for everyone?";
+    if (mixed) {
+      await confirmDialog(page, message, false, () => click(page, "End game"));
+      await lobby.waitFor();
+    }
+    await confirmDialog(page, message, true, () => click(page, "End game"));
     await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   }
   assert.deepEqual(started, [

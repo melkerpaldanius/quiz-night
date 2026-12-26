@@ -2,6 +2,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
@@ -178,6 +179,50 @@ function useGrip(
   };
 }
 
+// The mark is a slider, so that a keyboard and a screen reader can use it, too.
+function Handle({
+  spot,
+  move,
+  label,
+  keys,
+  ...rest
+}: ComponentProps<"button"> & {
+  spot?: number[];
+  move: (spot: number[]) => void;
+  label: string;
+  keys: string;
+}) {
+  function press(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const moved = nudge(spot ?? middle, e.key, e.shiftKey);
+    if (!moved) return;
+    e.preventDefault();
+    move(spot ? moved : middle);
+  }
+  return (
+    <button
+      type="button"
+      className="spot-handle"
+      data-placed={!!spot || undefined}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((spot ?? middle)[0] / (full / 100))}
+      aria-valuetext={spot ? describeSpot(spot) : "Not placed yet"}
+      aria-describedby={keys}
+      {...rest}
+      style={placeOf(spot ?? middle)}
+      onKeyDown={press}
+      onClick={(e) => {
+        // A click also ends each drag.
+        e.stopPropagation();
+        if (!spot) move(middle);
+      }}
+    />
+  );
+}
+
 type PadProps = {
   src?: string;
   value?: number[];
@@ -212,38 +257,18 @@ export function SpotPad({
     if ((e.nativeEvent as globalThis.PointerEvent).pointerType !== "touch")
       handle.current!.focus({ preventScroll: true });
   }
-  function press(e: KeyboardEvent) {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    const moved = nudge(value ?? middle, e.key, e.shiftKey);
-    if (!moved) return;
-    e.preventDefault();
-    move(value ? moved : middle);
-  }
   return (
     <>
       <div className="spot spot-pad" ref={box} style={style} onClick={tap}>
         <Picture src={src} alt="Question" onLoad={onLoad} />
         {children}
-        <button
-          type="button"
+        <Handle
           ref={handle}
-          className="spot-handle"
-          data-placed={!!value || undefined}
-          role="slider"
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round((value ?? middle)[0] / (full / 100))}
-          aria-valuetext={value ? describeSpot(value) : "Not placed yet"}
-          aria-describedby={keys}
+          spot={value}
+          move={move}
+          label={label}
+          keys={keys}
           {...feedback}
-          style={placeOf(value ?? middle)}
-          onKeyDown={press}
-          onClick={(e) => {
-            // A click also ends each drag.
-            e.stopPropagation();
-            if (!value) move(middle);
-          }}
           {...grips}
         />
         {lens && value && <Lens src={src} spot={value} {...lens} />}

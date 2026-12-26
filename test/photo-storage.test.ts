@@ -150,3 +150,54 @@ test("a photo that is used twice has one address, and a new game another", () =>
   assert.equal(photos.get(first.image!.slice(8)), undefined);
   assert.notEqual(photos.present(question).image, first.image);
 });
+
+test("a cover is stored as a file, and the library can fetch it alone", (t) => {
+  const { dir, store, quiz } = setup(t, unusual);
+  const cover = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  store.save({ ...quiz, image: cover });
+  assert.equal(store.get("photo")?.image, cover);
+  assert.equal(readdirSync(join(dir, "images")).length, 2);
+  assert.equal(store.cover("photo"), cover);
+  const [listed] = store.list();
+  assert.equal(listed.cover, true);
+  assert.ok(!JSON.stringify(listed).includes("data:"), "a list has no photos");
+  store.save({ ...quiz, id: "bare" });
+  assert.equal(store.cover("bare"), undefined);
+  assert.equal(store.cover("nowhere"), undefined);
+  assert.ok(!("cover" in store.list().find(({ id }) => id === "bare")!));
+  // As with every other photo, the quiz is named when the file is gone.
+  rmSync(join(dir, "images", createHash("sha256").update(cover).digest("hex")));
+  const warnings: string[] = [];
+  assert.deepEqual(
+    store.list(warnings).map(({ id }) => id),
+    ["bare"],
+  );
+  assert.match(warnings.join(), /^Quiz photo is unavailable/);
+  assert.throws(() => store.cover("photo"), /backup/);
+});
+
+test("a cover can be fetched alone, and stays at home when a quiz is assigned", async (t) => {
+  const cover = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const { dir, store, quiz } = setup(t, cover);
+  store.save({ ...quiz, image: cover });
+  const app = await launch(dir, 0);
+  t.after(() => app.close());
+  const post = async (action: string, id: string, token = app.secret) => {
+    const response = await fetch(app.url + "/api/" + action, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token && { authorization: "Bearer " + token }),
+      },
+      body: JSON.stringify({ id }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  assert.deepEqual((await post("cover", "photo")).body, { image: cover });
+  assert.deepEqual((await post("cover", "nowhere")).body, {});
+  assert.equal((await post("cover", "photo", "")).status, 403);
+  const { id } = (await post("assign", "photo")).body;
+  const task = (await post("task", id, "")).body;
+  assert.equal(task.questions[0].image, cover);
+  assert.ok(!("image" in task), "guests at home would only wait for it");
+});

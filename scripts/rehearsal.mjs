@@ -113,6 +113,14 @@ export const rounds = [
     "beak beak beak beak beak ear ear -",
     5,
   ],
+  [
+    "open",
+    "What would you bring to a desert island?",
+    [],
+    [],
+    "rope matches water water hammock books sunscreen -",
+    null,
+  ],
 ].map(([type, prompt, labels, correct, steps, right], i) => ({
   question: {
     type,

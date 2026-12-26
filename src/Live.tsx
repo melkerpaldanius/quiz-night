@@ -10,6 +10,7 @@ import {
   Volume2,
   VolumeX,
   Users,
+  MessageSquare,
   Timer,
   Send,
   ArrowRight,
@@ -18,6 +19,7 @@ import {
 import type { Socket } from "socket.io-client";
 import type { Answer, Question, Result, State } from "./types.ts";
 import {
+  answerLimit,
   awardsPoints,
   breakdown,
   isScored,
@@ -30,6 +32,9 @@ import { CheerButtons, CheerDisplay } from "./Cheers.tsx";
 import { Reader, useReader } from "./Reader.tsx";
 import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
+import { animals, pickAnimal, type Animal } from "./animals.ts";
+import { Cover } from "./Cover.tsx";
+import { Critter } from "./Critter.tsx";
 import { SpotResult, SpotVote } from "./Spot.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
@@ -45,6 +50,8 @@ import {
   TypedAnswers,
 } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
+import { Notes } from "./Notes.tsx";
+import { TitleCard } from "./TitleCard.tsx";
 import {
   GoldenAnnouncement,
   Reveal,
@@ -52,7 +59,11 @@ import {
   PersonalBadges,
 } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
+import { scoreFor } from "./music.ts";
+import { playMusic } from "./playMusic.ts";
+import { QuestionBox } from "./QuestionBox.tsx";
 import { answerText, letterOf } from "./answers.ts";
+import { isLastStep, questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
 import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
@@ -82,8 +93,14 @@ const instructions = {
   picture: "Pick one picture",
   boolean: "True or false?",
   single: "Choose one answer",
+  open: "Write what you think. Nobody sees who wrote what.",
   spot: "Tap the spot. Drag your mark to adjust.",
+  title: "",
 };
+const instructionFor = (q: Question) =>
+  q.type === "open" && q.named
+    ? "Write what you think. Your name stands beside it."
+    : instructions[q.type];
 
 type CastVote = (answer: Answer) => void;
 
@@ -101,8 +118,14 @@ function TypedAnswer({
   const numeric = q.type === "number";
   const answer = numeric
     ? text.trim().replace(",", ".").replace("−", "-")
-    : text.trim();
+    : text.trim().replace(/\s+/g, " ");
   const ready = valid(q, answer);
+  const field = {
+    "aria-label": "Your answer",
+    placeholder: "Your answer",
+    maxLength: answerLimit(q),
+    value: text,
+  };
   return (
     <form
       className="row"
@@ -111,15 +134,16 @@ function TypedAnswer({
         if (ready) onVote(answer);
       }}
     >
-      <input
-        aria-label="Your answer"
-        placeholder="Your answer"
-        inputMode={numeric ? "decimal" : "text"}
-        aria-invalid={!!answer && !ready}
-        maxLength={q.type === "cloud" ? 40 : 180}
-        value={text}
-        onChange={(e) => write(e.target.value)}
-      />
+      {q.type === "open" ? (
+        <textarea {...field} rows={4} onChange={(e) => write(e.target.value)} />
+      ) : (
+        <input
+          {...field}
+          inputMode={numeric ? "decimal" : "text"}
+          aria-invalid={!!answer && !ready}
+          onChange={(e) => write(e.target.value)}
+        />
+      )}
       <button disabled={!ready}>
         <Send size={18} />
         Submit
@@ -216,7 +240,7 @@ export function Vote({
         "vote" + (options.some((o) => o.text.length > 75) ? " wordy" : "")
       }
     >
-      <p>{instructions[q.type]}</p>
+      <p>{instructionFor(q)}</p>
       {options.length ? (
         <ChoiceGrid
           options={options}
@@ -329,6 +353,23 @@ function Bar({
   );
 }
 
+// Hidden words and notes are gone from the results, so all return at once.
+function ShowAll({ session, s }: StageProps) {
+  return (
+    session.host &&
+    s.hasHiddenWords && (
+      <button
+        disabled={!session.online}
+        onClick={() =>
+          session.request("moderate", { ...expected(s), word: null })
+        }
+      >
+        Show all
+      </button>
+    )
+  );
+}
+
 // What people wrote, as buttons where the host has a say.
 function Words({ session, s, q }: StageProps & { q: Question }) {
   const { host, online } = session;
@@ -347,16 +388,7 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
     );
   return (
     <div className="live-cloud">
-      {host && s.hasHiddenWords && (
-        <button
-          disabled={!online}
-          onClick={() =>
-            session.request("moderate", { ...expected(s), word: null })
-          }
-        >
-          Show all
-        </button>
-      )}
+      <ShowAll session={session} s={s} />
       {wordCounts(results).map(([word, n]) => (
         <span
           key={word}
@@ -381,6 +413,29 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
         </span>
       ))}
     </div>
+  );
+}
+
+// No points, so the notes take the place of the leaderboard as well.
+function OpenAnswers({ session, s }: StageProps) {
+  return (
+    <Notes
+      key={s.index}
+      results={s.results ?? []}
+      disabled={!session.online}
+      hide={
+        session.host
+          ? (text) =>
+              session.request("moderate", {
+                ...expected(s),
+                word: readAs(text),
+              })
+          : undefined
+      }
+    >
+      <Summary s={s} q={s.question!} />
+      <ShowAll session={session} s={s} />
+    </Notes>
   );
 }
 
@@ -479,12 +534,15 @@ function Countdown({ s, step }: { s: State; step: string }) {
 
 function UpNext({ s, session }: StageProps) {
   const { busy, online } = session;
+  if (s.phase === "card") return <span>Stays up until you go on</span>;
   const loading = s.phase === "loading";
   const step = loading
     ? "Starts anyway"
-    : s.index + 1 === s.total
+    : isLastStep(s)
       ? "Podium"
-      : "Next question";
+      : s.cardNext
+        ? "Title card"
+        : "Next question";
   return (
     <div className="row up-next">
       <span>
@@ -507,7 +565,12 @@ function UpNext({ s, session }: StageProps) {
   );
 }
 
-type Identity = { name: string; token?: string; joinKey?: string };
+type Identity = {
+  name: string;
+  animal?: Animal;
+  token?: string;
+  joinKey?: string;
+};
 function identityFor(pin: string): Identity | undefined {
   try {
     return (
@@ -527,22 +590,30 @@ type Ack = {
 type Props = {
   socket: Socket;
   host: boolean;
+  reviewQuestions?: boolean;
   initialPin: string;
   onExit: () => void;
   network: (pin: string) => ReactNode;
 };
 
-function useSession({ socket, host, initialPin, onExit }: Props) {
-  const [state, update] = useState<State>();
+// What a player fills in to join.
+function useJoinForm(initialPin: string) {
   const [pin, setPin] = useState(initialPin);
   const [name, setName] = useState("");
+  const [animal, setAnimal] = useState(() => pickAnimal());
+  return { pin, setPin, name, setName, animal, setAnimal };
+}
+
+function useSession({ socket, host, initialPin, onExit }: Props) {
+  const [state, update] = useState<State>();
+  const form = useJoinForm(initialPin);
+  const { setPin, setName } = form;
   const [error, setError] = useState("");
   const [online, connect] = useState(socket.connected);
   const [busy, wait] = useState(false);
   const [expired, setExpired] = useState(false);
   const identity = useRef<Identity | undefined>(undefined);
   const [muted, mute] = useState(false);
-  const audio = useRef<AudioContext | null>(null);
   const activeCode = useRef(initialPin);
   const pending = useRef(0);
   const exit = useRef(onExit);
@@ -567,16 +638,13 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
   const reader = useReader(host, state, muted || expired || !online);
-  useMusic({ state, audio, muted: muted || reader.reading, expired, online });
+  useMusic(host, state, muted || reader.reading || expired || !online);
   return {
     host,
     contrast: useContrast(host),
     state,
     update,
-    pin,
-    setPin,
-    name,
-    setName,
+    ...form,
     error,
     setError,
     online,
@@ -586,8 +654,8 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     reader,
     muted,
     mute,
-    audio,
-    join: (pin: string, name: string) => join(connection, pin, name),
+    join: (pin: string, name: string) =>
+      join(connection, pin, name, form.animal),
     request: (event: string, data: object, done?: (ack: Ack) => void) =>
       request(connection, event, data, done),
   };
@@ -595,65 +663,38 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
 
 type Session = ReturnType<typeof useSession>;
 
-function useMusic({
-  state,
-  audio,
-  muted,
-  expired,
-  online,
-}: Pick<Session, "state" | "audio" | "muted" | "expired" | "online">) {
-  useEffect(
-    () => () => {
-      void audio.current?.close();
-    },
-    [],
-  );
-
+// Browsers play nothing before a click on the page. The host has clicked Start
+// game, but not after a reload. Then the first click anywhere starts the music.
+function useAudio(wanted: boolean) {
+  const [audio, open] = useState<AudioContext>();
+  const [sounding, sound] = useState(false);
   useEffect(() => {
-    const context = audio.current;
-    if (
-      !context ||
-      muted ||
-      expired ||
-      !online ||
-      !state?.music ||
-      state.phase === "loading" ||
-      state.phase === "results" ||
-      state.phase === "lobby"
-    )
-      return;
-    const notes =
-      state.phase === "question"
-        ? [262, 330, 392, 523, 494, 392, 330, 294]
-        : state.phase === "locked"
-          ? [165, 165, 185, 185, 196, 220, 247, 277, 294, 330, 349, 392]
-          : state.phase === "finished"
-            ? [392, 494, 587, 784, 659, 784, 988, 1175]
-            : [392, 494, 587, 784];
-    let step = 0;
-    function play() {
-      if (!context) return;
-      const osc = context.createOscillator(),
-        gain = context.createGain();
-      osc.frequency.value = notes[step++ % notes.length];
-      osc.connect(gain).connect(context.destination);
-      gain.gain.value = state?.phase === "locked" ? 0.035 : 0.08;
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        context.currentTime + 0.36,
-      );
-      osc.start();
-      osc.stop(context.currentTime + 0.38);
-    }
-    play();
-    const id = setInterval(
-      () => {
-        if (state.phase === "question" || step < notes.length) play();
-      },
-      state.phase === "question" ? 440 : state.phase === "locked" ? 109 : 150,
-    );
-    return () => clearInterval(id);
-  }, [state?.phase, state?.music, muted, expired, online]);
+    if (!wanted || !window.AudioContext) return;
+    const context = new AudioContext();
+    const follow = () => sound(context.state === "running");
+    const wake = () => void context.resume();
+    follow();
+    open(context);
+    context.addEventListener("statechange", follow);
+    addEventListener("pointerdown", wake);
+    addEventListener("keydown", wake);
+    return () => {
+      context.removeEventListener("statechange", follow);
+      removeEventListener("pointerdown", wake);
+      removeEventListener("keydown", wake);
+      void context.close();
+    };
+  }, [wanted]);
+  return sounding ? audio : undefined;
+}
+
+function useMusic(host: boolean, state: State | undefined, silent: boolean) {
+  const audio = useAudio(host && !!state?.music);
+  const { phase, tune } = state ?? {};
+  useEffect(() => {
+    const score = phase && scoreFor(phase, tune);
+    if (audio && score && !silent) return playMusic(audio, score);
+  }, [audio, phase, tune, silent]);
 }
 
 type Connection = Pick<Props, "socket" | "host" | "initialPin"> & {
@@ -709,7 +750,12 @@ function request(
   });
 }
 
-function join(session: Connection, code: string, nickname: string) {
+function join(
+  session: Connection,
+  code: string,
+  nickname: string,
+  animal?: Animal,
+) {
   const { identity, activeCode } = session;
   const saved =
     activeCode.current === code ? identity.current : identityFor(code);
@@ -718,6 +764,7 @@ function join(session: Connection, code: string, nickname: string) {
       ? saved
       : {
           name: nickname,
+          animal,
           joinKey: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
             n.toString(16).padStart(2, "0"),
           ).join(""),
@@ -902,6 +949,32 @@ function listen(session: Connection) {
   };
 }
 
+function PickAnimal({
+  animal: chosen,
+  choose,
+}: {
+  animal: Animal;
+  choose: (animal: Animal) => void;
+}) {
+  return (
+    <fieldset className="pick-animal">
+      <legend>Your animal</legend>
+      {animals.map((animal) => (
+        <label key={animal}>
+          <input
+            type="radio"
+            name="animal"
+            aria-label={animal[0].toUpperCase() + animal.slice(1)}
+            checked={animal === chosen}
+            onChange={() => choose(animal)}
+          />
+          <Critter animal={animal} />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function JoinFields({ session }: { session: Session }) {
   const { pin, name, setPin, setName, setError, online, busy } = session;
   return (
@@ -944,6 +1017,7 @@ function JoinFields({ session }: { session: Session }) {
           Suggest a name
         </button>
       </div>
+      <PickAnimal animal={session.animal} choose={session.setAnimal} />
       <button disabled={!online || busy || !name.trim() || pin.length !== 6}>
         Join game <ArrowRight />
       </button>
@@ -1034,11 +1108,34 @@ function CheerSwitch({ session, s }: StageProps) {
   );
 }
 
+function QuestionBoxToggle({ session, s }: StageProps) {
+  const open = Boolean(s.questionBox?.open);
+  if (!open && !["lobby", "results", "card"].includes(s.phase)) return null;
+  const name = open ? "Close question box" : "Open question box";
+  return (
+    <button
+      className="secondary"
+      aria-label={name}
+      title={name}
+      disabled={!session.online || session.busy}
+      onClick={() =>
+        session.request("questionBox", {
+          ...expected(s),
+          action: open ? "close" : "open",
+        })
+      }
+    >
+      <MessageSquare />
+    </button>
+  );
+}
+
 function LiveHeader({ session, s }: StageProps) {
   const { host, online } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
-    asking = s.phase === "question";
+    asking = s.phase === "question",
+    card = s.phase === "card";
   return (
     <header className="row">
       <strong>
@@ -1047,12 +1144,15 @@ function LiveHeader({ session, s }: StageProps) {
             <Mark /> Quiz Night
           </>
         ) : (
-          s.me?.name
+          <>
+            <Critter animal={s.me?.animal} />
+            {s.me?.name}
+          </>
         )}
       </strong>
-      {!lobby && !finished && (
+      {!lobby && !finished && !card && (
         <span>
-          {s.index + 1} / {s.total}
+          {questionNumber(s)} / {s.total}
         </span>
       )}
       {s.me && !isShow(s) && !s.secret && (
@@ -1069,9 +1169,10 @@ function LiveHeader({ session, s }: StageProps) {
       {host && <HighContrast {...session.contrast} />}
       {host && <CheerSwitch session={session} s={s} />}
       {host && <FullScreen />}
+      {host && <QuestionBoxToggle session={session} s={s} />}
       {host && !finished && (
         <EndGame
-          counted={s.phase === "results"}
+          counted={s.phase === "results" || (card && questionNumber(s) > 0)}
           disabled={!online}
           podium={() => session.request("podium", expected(s))}
           close={() =>
@@ -1132,6 +1233,7 @@ function Lobby({
   const { host, busy, online } = session;
   return (
     <div className="live-lobby">
+      {s.cover && <Cover src={s.cover} />}
       {host && (
         <div className="live-ticket">
           <h2>Scan to join</h2>
@@ -1163,7 +1265,12 @@ function Lobby({
               }
             />
           ) : (
-            s.ranks.map((p) => <span key={p.name}>{p.name}</span>)
+            s.ranks.map(({ name, animal }) => (
+              <span key={name}>
+                <Critter animal={animal} />
+                {name}
+              </span>
+            ))
           )}
         </div>
         {host && <StartControls session={session} s={s} next={next} />}
@@ -1195,13 +1302,34 @@ function QuestionPhoto({ s, q }: { s: State; q: Question }) {
   );
 }
 
+function QuestionPrompt({
+  s,
+  q,
+  host,
+}: {
+  s: State;
+  q: Question;
+  host?: boolean;
+}) {
+  const spot = q.type === "spot";
+  // A phone points at the photo itself, and the results show it with the marks.
+  const photo = q.image && (!spot || (host && s.phase === "question"));
+  return (
+    <div
+      className="live-prompt"
+      data-long={q.prompt.length > 80 || undefined}
+      data-spot={spot || undefined}
+    >
+      {photo && <QuestionPhoto s={s} q={q} />}
+      <h1>{q.prompt}</h1>
+    </div>
+  );
+}
+
 function Round({ session, s, q }: StageProps & { q: Question }) {
   const { host, update, setExpired, expired, busy, online } = session;
   const asking = s.phase === "question";
   const rule = voteRule(q);
-  const spot = q.type === "spot";
-  // A phone points at the photo itself, and the results show it with the marks.
-  const photo = q.image && (!spot || (host && asking));
   function vote(answer: Answer) {
     session.request("vote", { index: s.index, answer }, (ack) =>
       update((prev) =>
@@ -1224,14 +1352,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         </div>
       )}
       {(!asking || !s.voted || !isScored(q)) && (
-        <div
-          className="live-prompt"
-          data-long={q.prompt.length > 80 || undefined}
-          data-spot={spot || undefined}
-        >
-          {photo && <QuestionPhoto s={s} q={q} />}
-          <h1>{q.prompt}</h1>
-        </div>
+        <QuestionPrompt s={s} q={q} host={host} />
       )}
       {asking && rule && (
         <p className="vote-rule" data-golden={q.golden}>
@@ -1248,11 +1369,22 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
             <Vote key={s.index} question={q} onVote={host ? undefined : vote} />
           </fieldset>
         )
+      ) : q.type === "open" ? (
+        <OpenAnswers session={session} s={s} />
       ) : (
         <Results session={session} s={s} q={q} />
       )}
     </>
   );
+}
+
+// What the main button does during a game.
+function nextStep(s: State) {
+  if (s.phase === "finished") return "Finish";
+  if (s.phase === "loading") return "Start anyway";
+  if (s.phase === "question") return "Reveal answers";
+  if (isLastStep(s)) return "Show podium";
+  return s.cardNext ? "Show title card" : "Next question";
 }
 
 function HostControls({ s, session, next }: StageProps & { next: () => void }) {
@@ -1273,7 +1405,7 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
       {s.phase === "results" && s.question?.meme && (
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}
-      {!!s.auto && (s.phase === "results" || s.phase === "loading") && (
+      {!!s.auto && ["results", "loading", "card"].includes(s.phase) && (
         <UpNext s={s} session={session} />
       )}
       {asking && (
@@ -1295,15 +1427,7 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
         screen={screen}
         onClick={finished ? () => session.request("end", expected(s)) : next}
       >
-        {finished
-          ? "Finish"
-          : s.phase === "loading"
-            ? "Start anyway"
-            : asking
-              ? "Reveal answers"
-              : s.index + 1 === s.total
-                ? "Show podium"
-                : "Next question"}
+        {nextStep(s)}
         <ArrowRight />
       </SteadyButton>
     </footer>
@@ -1320,6 +1444,7 @@ function Stage({
   if ((s.phase === "locked" || s.phase === "spotlight") && q)
     return <Reveal s={s} q={q} key={s.phase} />;
   if (s.phase === "golden") return <GoldenAnnouncement s={s} />;
+  if (s.phase === "card" && q) return <TitleCard q={q} host={host} />;
   if (s.phase === "lobby")
     return <Lobby s={s} session={session} network={network} next={next} />;
   if (s.phase === "loading")
@@ -1349,7 +1474,7 @@ function Stage({
 export function Live(props: Props) {
   const session = useSession(props);
   const { host, network, onExit } = props;
-  const { online, error, state, audio } = session;
+  const { online, error, state } = session;
   const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
@@ -1357,10 +1482,6 @@ export function Live(props: Props) {
   const lobby = s.phase === "lobby";
   const revealing = isShow(s);
   function next(s: State) {
-    if (s.music && window.AudioContext) {
-      audio.current ??= new AudioContext();
-      void audio.current.resume();
-    }
     session.request("next", expected(s));
   }
   return (
@@ -1373,6 +1494,16 @@ export function Live(props: Props) {
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
+      <QuestionBox
+        key={s.pin}
+        box={s.questionBox}
+        host={host}
+        review={Boolean(props.reviewQuestions)}
+        disabled={!online || session.busy}
+        send={(event, body, done) =>
+          session.request(event, { ...expected(s), ...body }, done)
+        }
+      />
       {!s.cheersOff &&
         (s.phase === "results" || s.phase === "finished") &&
         (host ? (
