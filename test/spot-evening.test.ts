@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { chromium, type Browser, type Page } from "playwright";
 import type { Question } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
-import { tall, wide } from "./photo.ts";
+import { spotBox, tall, wide } from "./photo.ts";
 
 // Find the spot from the editor to the report, on the real server. Drawing and
 // pointing in detail is in test/spot-screen.test.ts.
@@ -24,7 +24,7 @@ const spot = (patch: Partial<Question> = {}) =>
     seconds: 60,
     ...patch,
   });
-const photoOf = (page: Page) => page.locator(".spot").first();
+const photoOf = (page: Page) => page.locator(spotBox).first();
 async function pointAt(page: Page, across: number, down: number) {
   const { width, height } = (await photoOf(page).boundingBox())!;
   const position = { x: across * width, y: down * height };

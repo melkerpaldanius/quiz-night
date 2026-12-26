@@ -1,7 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { Locator, Page } from "playwright";
-import { tall, wide } from "./photo.ts";
+import { spotBox, tall, wide } from "./photo.ts";
 import { setup } from "./stage.ts";
 
 // Pointing at a photo, and what the screens show of it. The rules are in
@@ -59,7 +59,7 @@ const centerOf = async (item: Locator) => {
 };
 // Where the center of something is, as shares of the photo below it.
 async function shareIn(p: Page, item: Locator) {
-  const { x, y, width, height } = await boxOf(p.locator(".spot"));
+  const { x, y, width, height } = await boxOf(p.locator(spotBox));
   const center = await centerOf(item);
   return [(center.x - x) / width, (center.y - y) / height];
 }
@@ -69,7 +69,7 @@ function near(actual: number[], expected: number[], off: number) {
     assert.ok(Math.abs(n - expected[i]) <= off, `${actual} is not ${expected}`);
 }
 async function tapAt(p: Page, across: number, down: number) {
-  const { x, y, width, height } = await boxOf(p.locator(".spot"));
+  const { x, y, width, height } = await boxOf(p.locator(spotBox));
   await p.mouse.click(x + across * width, y + down * height);
 }
 
@@ -77,7 +77,7 @@ for (const shape of ["wide", "tall"] as const)
   test(`a phone points at a ${shape} photo, corrects the mark and then submits`, async (t) => {
     const { p, show, votes, mark, submit } = await screen(t);
     await show("question", ask(shape));
-    const photo = await boxOf(p.locator(".spot img"));
+    const photo = await boxOf(p.locator(spotBox + " img"));
     near([photo.width / photo.height], [shape === "wide" ? 2 : 0.5], 0.01);
     assert.ok(photo.x >= 0 && photo.x + photo.width <= phone.width);
     assert.ok(photo.width > 150 && photo.height > 150, "large enough to hit");
@@ -114,7 +114,7 @@ test("a mark follows the finger that drags it, enlarged where the finger hides i
   await tapAt(p, 0.5, 0.7);
   const lens = p.locator(".spot-lens");
   assert.equal(await lens.count(), 0);
-  const { width, height } = await boxOf(p.locator(".spot"));
+  const { width, height } = await boxOf(p.locator(spotBox));
   const { x, y } = await centerOf(mark);
   // Take hold beside the middle. The mark must not jump there.
   await p.mouse.move(x + 14, y - 10);
@@ -174,7 +174,7 @@ test("a swipe across the photo scrolls the page and places no mark", async (t) =
     await touch("touchEnd");
   }
   await show("question", ask("tall"));
-  await swipe(await centerOf(p.locator(".spot")), 100);
+  await swipe(await centerOf(p.locator(spotBox)), 100);
   await p.waitForFunction(() => scrollY > 40);
   assert.equal(await submit.isDisabled(), true);
   assert.equal(await mark.getAttribute("aria-valuetext"), "Not placed yet");
@@ -189,6 +189,7 @@ test("a swipe across the photo scrolls the page and places no mark", async (t) =
 test("arrow keys place and move the mark, and a screen reader hears where it is", async (t) => {
   const { p, show, votes, mark, submit } = await screen(t);
   await show("question", ask("wide"));
+  await p.locator(spotBox).waitFor();
   const says = () => mark.getAttribute("aria-valuetext");
   await mark.focus();
   assert.equal(await says(), "Not placed yet");
@@ -224,6 +225,7 @@ test("arrow keys place and move the mark, and a screen reader hears where it is"
 test("Enter places the mark in the middle, and a tap hands over to the arrow keys", async (t) => {
   const { p, show, mark } = await screen(t);
   await show("question", ask("wide"));
+  await p.locator(spotBox).waitFor();
   await mark.focus();
   await p.keyboard.press("Enter");
   assert.equal(
@@ -314,8 +316,8 @@ test("the longest golden question leaves room for the photo and every button", a
 });
 
 async function checkCircle(p: Page, shape: Shape) {
-  const circle = await boxOf(p.locator(".spot-area"));
-  const photo = await boxOf(p.locator(".spot img"));
+  const circle = await boxOf(p.locator(spotBox + " .spot-area"));
+  const photo = await boxOf(p.locator(spotBox + " img"));
   near([circle.width / circle.height], [1], 0.03);
   near(await shareIn(p, p.locator(".spot-area")), [0.3, 0.4], 0.01);
   const longer = Math.max(photo.width, photo.height);

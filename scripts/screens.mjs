@@ -358,7 +358,8 @@ async function captureSpot(host) {
   await host.getByText(phones.length + " joined").waitFor();
   await click(host, "Start quiz");
   for (const [i, [x, y]] of Object.values(guesses).entries()) {
-    const photo = phones[i].locator(".spot");
+    // The box has a style once the photo has loaded and given it a shape.
+    const photo = phones[i].locator(".spot[style]");
     const { width, height } = await photo.boundingBox();
     await photo.click({ position: { x: x * width, y: y * height } });
     await click(phones[i], "Submit");

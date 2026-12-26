@@ -17,6 +17,7 @@ import { chromium, webkit } from "playwright";
 import { PNG } from "pngjs";
 import jsQR from "jsqr";
 import { loadPlayers } from "./load-players.mjs";
+import { spotBox } from "./photo.ts";
 import {
   isGraded,
   memeQuote,
@@ -167,7 +168,7 @@ async function tab(width = 1280, height = 720, mobile = false) {
 async function vote(page, q, step) {
   if (step === "-") return;
   if (q.type === "spot") {
-    const photo = page.locator(".spot");
+    const photo = page.locator(spotBox);
     const { width, height } = await photo.boundingBox();
     const [x, y] = picks(q, step);
     await photo.tap({

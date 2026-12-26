@@ -4,6 +4,7 @@ import { chromium, firefox, webkit, type Locator, type Page } from "playwright";
 import { PNG } from "pngjs";
 import type { Question } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
+import { spotBox } from "./photo.ts";
 
 // Most guests bring an iPhone, and the other tests use Chrome. This one plays an
 // evening with the shared screen in Chrome and the phones in the engine of
@@ -83,7 +84,7 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
   [
     { ...typed("spot"), image, correct: [2500, 5000, 1000, 10_000, 7500] },
     async (p) => {
-      const photo = p.locator(".spot");
+      const photo = p.locator(spotBox);
       const { width, height } = (await photo.boundingBox())!;
       const at = (x: number, y: number) =>
         photo.tap({ position: { x: x * width, y: y * height } });
