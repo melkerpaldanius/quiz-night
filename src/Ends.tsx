@@ -184,7 +184,7 @@ function Slider({
   );
 }
 
-export function EndsVote({
+function Sliders({
   q,
   onVote,
 }: {
@@ -224,3 +224,12 @@ export function EndsVote({
     </>
   );
 }
+
+// The shared screen shows the same lines, with nothing on them yet.
+export const EndsTask = ({
+  q,
+  onVote,
+}: {
+  q: Question;
+  onVote?: (answer: Answer) => void;
+}) => (onVote ? <Sliders q={q} onVote={onVote} /> : <EndsBoard q={q} />);

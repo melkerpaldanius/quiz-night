@@ -66,7 +66,7 @@ import {
   TypedAnswers,
 } from "./HostTools.tsx";
 import { ClipControls, ClipNotice, loadingText, useClip } from "./Clip.tsx";
-import { EndsBoard, EndsVote } from "./Ends.tsx";
+import { EndsBoard, EndsTask } from "./Ends.tsx";
 import { Favorites } from "./Favorites.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import { Notes } from "./Notes.tsx";
@@ -286,11 +286,7 @@ export function Vote({
     >
       <p>{instructionFor(q)}</p>
       {q.type === "ends" ? (
-        onVote ? (
-          <EndsVote q={q} onVote={onVote} />
-        ) : (
-          <EndsBoard q={q} />
-        )
+        <EndsTask q={q} onVote={onVote} />
       ) : options.length ? (
         <ChoiceGrid
           options={options}
