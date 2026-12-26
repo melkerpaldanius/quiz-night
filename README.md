@@ -107,7 +107,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
-| **Word cloud** | Send a word or short phrase. Hosts can hide words | None |
+| **Word cloud** | Send a word or short phrase, or up to three if you allow it. Hosts can hide words | None |
 
 Faster correct answers earn more points in a live game, unless the quiz gives the same points to everyone. Practice and assignments give 1,000 points per correct answer. A **Golden question** counts twice everywhere. See [what players see](docs/guide.md#what-players-see) for the details.
 
