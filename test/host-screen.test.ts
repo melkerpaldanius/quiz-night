@@ -398,8 +398,13 @@ test("the results under a meme can be used while it plays", async (t) => {
 test("high contrast keeps questions and answers legible on light and dark themes", async (t) => {
   const { p, show } = await hostScreen(t);
   const toggle = p.getByRole("button", { name: "High contrast" });
+  const question = {
+    type: "single",
+    prompt: "Which day suits you?",
+    options: [..."MTWFSU"].map((text) => ({ text })),
+  };
   for (const theme of ["#ffffff", "#000000"]) {
-    await show("question", { theme });
+    await show("question", { theme, question });
     assert.equal(await toggle.count(), 1);
     for (const high of [false, true]) {
       assert.equal(await toggle.getAttribute("aria-pressed"), String(high));
@@ -428,7 +433,7 @@ test("high contrast keeps questions and answers legible on light and dark themes
           },
         );
       });
-      assert.equal(rows.length, 9);
+      assert.equal(rows.length, 13);
       for (const row of rows)
         assert.ok(
           contrast(row.color, row.background) >= (high ? 7 : 4.5),
@@ -436,7 +441,7 @@ test("high contrast keeps questions and answers legible on light and dark themes
         );
       const tiles = rows.filter((row) => row.tile);
       if (high) {
-        assert.equal(new Set(tiles.map((row) => row.background)).size, 4);
+        assert.equal(new Set(tiles.map((row) => row.background)).size, 6);
         for (const row of tiles) {
           assert.match(row.backgroundColor, /^rgb\(/);
           assert.ok(parseFloat(row.borderWidth) >= 3);

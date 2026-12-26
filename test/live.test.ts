@@ -1354,6 +1354,104 @@ test("the longest question fits an HD TV in every type with choices", async (t) 
   }
 });
 
+const decoded = (p: Page) =>
+  p.evaluate(() =>
+    Promise.all(Array.from(document.images, (i) => i.decode())).then(() => {}),
+  );
+const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Sunday"];
+const sixDays = (type: string, photos = true) => ({
+  type,
+  prompt: "Which day suits you?",
+  options: days.map((text) => ({ text, ...(photos && { image }) })),
+  correct: ["single", "picture"].includes(type) ? [5] : [],
+});
+
+test("six answers with photos fit a small phone and a landscape one", async (t) => {
+  const p = await setup(t);
+  for (const [width, height] of [
+    [360, 640],
+    [844, 390],
+  ])
+    for (const type of ["poll", "multi"]) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(
+        (question) =>
+          (window as any).tv(
+            "question",
+            { question, me: { name: "Flo", score: 0 } },
+            false,
+          ),
+        sixDays(type),
+      );
+      await decoded(p);
+      assert.equal(await p.locator(".vote-tile img").count(), 6);
+      const places = await p
+        .locator(".vote-tile")
+        .evaluateAll((tiles) =>
+          tiles.map((tile) => tile.getBoundingClientRect().toJSON()),
+        );
+      const where = `${type} on ${width} × ${height}`;
+      for (const { left, right, bottom, height: tall } of places) {
+        assert.ok(left >= 0 && right <= width, where);
+        assert.ok(bottom <= height, where + ` ends at ${bottom}`);
+        assert.ok(tall >= 44, where + " needs room for a finger");
+      }
+      assert.deepEqual(await p.locator(".vote-tile b").allInnerTexts(), [
+        ..."ABCDEF",
+      ]);
+      assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
+    }
+  const submit = p.getByRole("button", { name: "Submit" });
+  await p.setViewportSize({ width: 360, height: 640 });
+  const box = (await submit.boundingBox())!;
+  assert.ok(
+    box.y + box.height <= 640,
+    "Submit ends at " + (box.y + box.height),
+  );
+});
+
+test("six answers fit the shared screen, before and after the vote", async (t) => {
+  const p = await setup(t);
+  const votes = Array.from({ length: 8 }, (_, i) => ({
+    name: "P" + i,
+    points: 0,
+    answer: [i % 6],
+  }));
+  const long = "in the middle of a long and very rainy summer ".repeat(3);
+  const plain = sixDays("poll", false);
+  const questions = {
+    photos: sixDays("poll"),
+    "a photo on top": { ...sixDays("picture"), image },
+    "a rule": { ...sixDays("popular"), image },
+    words: plain,
+    "long words": {
+      ...plain,
+      prompt: "Which of these ".repeat(20).trim(),
+      options: days.map((day) => ({ text: (day + " " + long).slice(0, 120) })),
+    },
+  };
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+  ])
+    for (const [name, question] of Object.entries(questions))
+      for (const phase of ["question", "results"]) {
+        await p.setViewportSize({ width, height });
+        await p.evaluate(([phase, patch]) => (window as any).tv(phase, patch), [
+          phase,
+          { question, results: votes, count: 8 },
+        ] as const);
+        await decoded(p);
+        const where = `${name}, ${phase} on ${width} × ${height}`;
+        const tall = await p.evaluate(() => document.body.scrollHeight);
+        assert.ok(tall <= height, `${where} takes ${tall}`);
+        const last = p.locator(".vote-tile, .live-bar").last();
+        const footer = (await p.locator("footer").boundingBox())!;
+        const box = (await last.boundingBox())!;
+        assert.ok(box.y + box.height <= footer.y + 1, where + " is covered");
+      }
+});
+
 test("a popular vote with a photo keeps the host controls in view on a low laptop window", async (t) => {
   const p = await setup(t);
   const question = {

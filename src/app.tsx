@@ -37,7 +37,7 @@ import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
 import { describeRound } from "./report.ts";
-import { answerText } from "./answers.ts";
+import { answerText, letterOf } from "./answers.ts";
 import type { Answer, Question, Quiz, Report } from "./types.ts";
 import { Mark, Nightscape } from "./Owl.tsx";
 import "./home.css";
@@ -309,7 +309,7 @@ function ReportRound({
                 src={option.image}
                 alt={option.text}
               />
-              <figcaption>Picture {"ABCD"[index]}</figcaption>
+              <figcaption>Picture {letterOf(index)}</figcaption>
             </figure>
           ),
       )}

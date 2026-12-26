@@ -20,6 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Keep the standings secret until the podium.
 - Choose the same points for everyone, instead of more for faster answers.
 - Paste questions straight from a spreadsheet.
+- Up to six answers for choice questions, polls, popular votes and ordering. Earlier versions cannot open a quiz with more than four.
 - Download every answer of a game or assignment as a CSV file.
 - Suggest a fun nickname when someone joins.
 - Show the quiz in full screen.

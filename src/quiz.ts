@@ -1,4 +1,4 @@
-import { maxSpellings, otherSpellings } from "./answers.ts";
+import { maxAnswers, maxSpellings, otherSpellings } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
@@ -79,8 +79,8 @@ function rowProblem({ cells: [prompt, ...cells] }: Row) {
   const { options, correct } = readAnswers(cells);
   return !prompt
     ? "needs a question in the first cell."
-    : options.length < 2 || options.length > 4
-      ? "needs two to four answers after the question."
+    : options.length < 2 || options.length > maxAnswers
+      ? "needs two to six answers after the question."
       : options.some((o) => !o.text)
         ? "has an empty cell between its answers."
         : !correct.length
@@ -134,14 +134,14 @@ function parseBlocks(source: string): Question[] {
       if (
         !prompt ||
         options.length < 2 ||
-        options.length > 4 ||
+        options.length > maxAnswers ||
         !correct.length ||
         options.some((o) => !o.text)
       )
         throw Error(
           "Question " +
             (i + 1) +
-            " needs a prompt, 2–4 choices and * before each correct answer.",
+            " needs a prompt, 2–6 choices and * before each correct answer.",
         );
       return pasted(prompt, answers);
     });
@@ -198,9 +198,17 @@ const schema = z.object({
         stepPhoto: z.boolean().optional(),
         options: z
           .array(z.object({ text: z.string().trim().max(120), image }))
-          .max(4),
+          .max(maxAnswers),
         correct: z.union([
-          z.array(z.number().int().min(0).max(3)).max(4),
+          z
+            .array(
+              z
+                .number()
+                .int()
+                .min(0)
+                .max(maxAnswers - 1),
+            )
+            .max(maxAnswers),
           z.string().trim().min(1).max(180),
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
@@ -256,7 +264,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     const n = options.length;
     if (blank(type).options.length) {
       if (n < 2 || options.some((o) => !o.text && !o.image))
-        fail("Enter 2–4 answers. Each needs text or a photo.");
+        fail("Enter 2–6 answers. Each needs text or a photo.");
       if (
         type === "boolean" &&
         (n !== 2 || options[0].text !== "True" || options[1].text !== "False")
