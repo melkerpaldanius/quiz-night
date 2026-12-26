@@ -228,6 +228,8 @@ pub struct Item {
     pub closest: bool,
     #[ephyra(gen = gens::bool_with(0.5))]
     pub accept: bool,
+    #[ephyra(gen = gens::int(1usize..=3))]
+    pub words: usize,
 }
 
 /// Other spellings that a host accepts for a typed answer.
@@ -264,6 +266,7 @@ impl Item {
             golden: false,
             closest: false,
             accept: false,
+            words: 1,
         }
     }
     /// guide.md: "Closest wins is a choice for number questions."
@@ -296,6 +299,28 @@ impl Item {
             _ => self.options,
         }
     }
+    /// guide.md: "Word clouds take one word ... from each player. ... you can
+    /// allow up to two or three."
+    pub fn takes_several(&self) -> bool {
+        self.kind == Kind::Cloud && self.words > 1
+    }
+    /// What the host keeps. guide.md: "The same word twice from one player
+    /// counts once". One word alone is a plain text.
+    pub fn kept(&self, answer: &Value) -> Value {
+        let Some(sent) = answer.as_array().filter(|_| self.takes_several()) else {
+            return answer.clone();
+        };
+        let mut words: Vec<&str> = Vec::new();
+        for word in sent.iter().filter_map(Value::as_str) {
+            if !words.iter().any(|w| w.eq_ignore_ascii_case(word)) {
+                words.push(word);
+            }
+        }
+        match words[..] {
+            [only] => json!(only),
+            _ => json!(words),
+        }
+    }
     /// The correct answer, or an ordinary response to an open question.
     pub fn right(&self) -> Value {
         let n = self.choices();
@@ -305,6 +330,7 @@ impl Item {
             Kind::Text => json!(WORDS[self.key % WORDS.len()]),
             Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
             Kind::Rating => json!([1 + self.key % 5]),
+            Kind::Cloud if self.words > 1 => json!(["cloudy", "windy", "mild"][..self.words]),
             Kind::Cloud => json!("cloudy"),
             _ => json!([self.key % n]),
         }
@@ -318,6 +344,7 @@ impl Item {
             Kind::Text => json!("something else"),
             Kind::Number => json!("8"),
             Kind::Rating => json!([1 + (self.key + 1) % 5]),
+            Kind::Cloud if self.words > 1 => json!(["Sunny", "sunny"]),
             Kind::Cloud => json!("sunny"),
             _ => json!([(self.key + 1) % n]),
         }
@@ -373,6 +400,9 @@ impl Item {
         }
         if self.is_golden() {
             q["golden"] = json!(true);
+        }
+        if self.takes_several() {
+            q["words"] = json!(self.words);
         }
         q["seconds"] = json!(self.seconds);
         q
