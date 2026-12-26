@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { answerText } from "../src/answers.ts";
+import { readAs } from "../src/text.ts";
 import { awardsPoints, isScored } from "../src/scoring.ts";
 import type { Question, Rank, Result, State } from "../src/types.ts";
+import { blank } from "../src/quiz.ts";
 import { item } from "./question.ts";
 import { party, position, room, until } from "./room.ts";
 
@@ -759,9 +761,11 @@ test("ending a secret evening early reveals the standings too", async () => {
 
 test("the quiz decides about music, and its title is on every screen and the report", async () => {
   for (const music of [true, false]) {
-    const quiz = { title: "Friday trivia", music };
+    const tune = music ? ("moon" as const) : undefined;
+    const quiz = { title: "Friday trivia", music, tune };
     const game = party(room([item()], { quiz }), "Ari");
     assert.equal(game.state().music, music);
+    assert.equal(game.state().tune, music ? "moon" : undefined);
     await game.play([0]);
     assert.equal(game.phones[0].screen.state!.title, "Friday trivia");
     game.next();
@@ -838,4 +842,151 @@ test("100 phones cheer in bounded batches only for hosts between questions", (t)
   tap(0, 2);
   tick(250);
   assert.deepEqual(batches().at(-1), [0, 0, 1]);
+});
+
+test("an animal follows its player through the game, a reconnect and the report", async () => {
+  const set = room([item(2, "single", [0]), item(2, "anonymous", [])], {
+    quiz: { secret: true },
+  });
+  const game = party(set, "Ari");
+  const [ari] = game.phones;
+  const shown = () =>
+    game.state().ranks.map(({ name, animal }) => [name, animal]);
+  const bo = set.device();
+  const { token } = bo.send("join", {
+    pin: game.pin,
+    name: "Bo",
+    animal: "bat",
+  });
+  // Pages from before animals send none, and nobody can make up one.
+  for (const animal of ["unicorn", "constructor", 7, { fox: 1 }, null]) {
+    const name = "Guest " + JSON.stringify(animal);
+    const reply = set.device().send("join", { pin: game.pin, name, animal });
+    assert.equal(reply.error, undefined);
+  }
+  await until(() => game.state().ranks.length === 7);
+  assert.deepEqual(shown().slice(0, 2), [
+    ["Ari", undefined],
+    ["Bo", "bat"],
+  ]);
+  assert.ok(shown().every(([name, animal]) => name === "Bo" || !animal));
+  bo.drop();
+  const back = set.device();
+  back.send("join", { pin: game.pin, token, animal: "fox" });
+  assert.equal(back.screen.state!.me!.animal, "bat", "the first choice stays");
+  await game.play([0]);
+  assert.equal(back.screen.state!.me!.animal, "bat");
+  assert.deepEqual(
+    ari.screen.state!.ranks.find(({ name }) => name === "Bo"),
+    { name: "Bo", score: 0, animal: "bat" },
+  );
+  game.next();
+  await until(() => game.state().phase === "question");
+  back.send("vote", { index: 1, answer: [1] });
+  game.next();
+  await until(() => game.state().phase === "results");
+  // An animal beside an anonymous vote would give its player away.
+  assert.doesNotMatch(JSON.stringify(game.state().results), /bat|Bo/);
+  game.next();
+  const [{ ranks }] = game.reports;
+  assert.equal(ranks.find(({ name }) => name === "Bo")!.animal, "bat");
+  assert.ok(!("animal" in ranks.find(({ name }) => name === "Ari")!));
+});
+
+test("the cover is on the shared screen in the lobby, and nowhere else", async () => {
+  const published: string[] = [];
+  const photos = {
+    present: (question: Question) => question,
+    publish: (image?: string) => {
+      if (image) published.push(image);
+      return image && "/photos/cover";
+    },
+    clear() {},
+  };
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const question = { ...blank("single"), prompt: "Which?" };
+  const set = room([question], { photos, quiz: { image } });
+  const game = party(set, "Ari");
+  const [ari] = game.phones;
+  await until(() => game.state().ranks.length === 1);
+  assert.equal(game.state().cover, "/photos/cover");
+  assert.equal(ari.screen.state!.cover, undefined, "phones save their data");
+  game.next();
+  await until(() => game.state().phase === "question");
+  assert.equal(game.state().cover, undefined);
+  assert.deepEqual(published, [image], "one address for the whole lobby");
+  assert.doesNotMatch(JSON.stringify(game.state()), /base64/);
+});
+
+test("a lobby without a cover, or with one that cannot be read, opens as before", () => {
+  const broken = {
+    present: (question: Question) => question,
+    publish: (image?: string) => {
+      if (image) throw Error("unreadable");
+      return undefined;
+    },
+    clear() {},
+  };
+  for (const image of [undefined, "data:image/png;base64,broken"]) {
+    const quiz = { image };
+    const set = room([item(2, "single", [0])], { photos: broken, quiz });
+    const { state } = party(set);
+    assert.equal(state().phase, "lobby");
+    assert.equal(state().cover, undefined);
+  }
+});
+const wishes = { ...blank("open"), prompt: "What would you bring?" };
+
+test("without names, nobody can tell who wrote an open answer", async () => {
+  const names = Array.from({ length: 12 }, (_, i) => "Player " + i);
+  const game = party(room([wishes]), ...names);
+  await game.play(...names.map((_, i) => "Wish " + i));
+  const screens = [game.host, ...game.phones].map(({ screen }) => screen);
+  for (const { log } of screens)
+    for (const { results } of log)
+      assert.doesNotMatch(JSON.stringify(results ?? []), /Player|elapsed/);
+  const told = game.state().results!.map(({ answer }) => answer);
+  const inOrder = names.map((_, i) => "Wish " + i);
+  assert.deepEqual([...told].sort(), [...inOrder].sort());
+  assert.notDeepEqual(told, inOrder, "the order would give them away");
+  game.next();
+  const [{ rounds, ranks }] = game.reports;
+  assert.doesNotMatch(JSON.stringify(rounds), /Player/);
+  assert.ok(ranks.every(({ score }) => score === 0));
+});
+
+test("open answers with names carry them, but not to phones in a secret game", async () => {
+  for (const secret of [undefined, true]) {
+    const quiz = { secret };
+    const set = room([{ ...wishes, named: true }], { quiz });
+    const game = party(set, "Ari", "Bo", "Cleo");
+    const replies = await game.play("A knife", "x".repeat(181));
+    assert.deepEqual(
+      replies.map(({ error } = {}) => error),
+      [undefined, "Invalid answer"],
+    );
+    const seen = (state: State) =>
+      state.results!.map(({ name, answer }) => [name, answer]);
+    assert.deepEqual(seen(game.state()), [["Ari", "A knife"]]);
+    const [ari, , cleo] = game.phones.map(({ screen }) => screen.state!);
+    assert.deepEqual(seen(ari), [["Ari", "A knife"]]);
+    assert.deepEqual(seen(cleo), [[secret ? undefined : "Ari", "A knife"]]);
+  }
+});
+
+test("a host hides an open answer everywhere and brings it back", async () => {
+  const game = party(room([wishes]), "Ari", "Bo");
+  const rude = "İ".repeat(180);
+  await game.play(rude, "A knife");
+  const count = () =>
+    [game.host, ...game.phones].map(
+      ({ screen }) => screen.state!.results!.length,
+    );
+  const word = readAs(rude);
+  assert.ok(word.length > 180, "comparing makes some letters two");
+  assert.ok(game.phones[0].send("moderate", { pin: game.pin, word }).error);
+  assert.equal(game.control("moderate", { word }).error, undefined);
+  await until(() => count().every((n) => n === 1));
+  assert.equal(game.control("moderate", { word: null }).error, undefined);
+  await until(() => count().every((n) => n === 2));
 });

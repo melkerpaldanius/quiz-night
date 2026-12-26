@@ -16,6 +16,10 @@ import {
   hasChoiceKey,
 } from "./quiz.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
+import { asked, isCard, nameAt } from "./cards.ts";
+import { CardFields } from "./CardFields.tsx";
+import { scoreFor, tuneNames, type Tune } from "./music.ts";
+import { playMusic } from "./playMusic.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
@@ -29,6 +33,7 @@ import {
   isUntouched,
   validTimer,
   copyQuestion,
+  insertQuestions as insertAfter,
   withTimer,
 } from "./draft.ts";
 
@@ -45,6 +50,7 @@ const hint: Partial<Record<Kind, string>> = {
     "Pick a different position for each answer. Players must get the whole sequence right.",
   rating: "Players rate from 1 to 5. No points.",
   cloud: "Players submit a word or short phrase. No points.",
+  open: "Players write up to 180 characters, and the shared screen shows every answer. No points.",
 };
 
 function hintFor(q: Question) {
@@ -178,9 +184,15 @@ export function Editor({
           <QuestionList state={state} />
           <div className="qe-panel" key={index}>
             <QuestionSettings state={state} />
-            <QuestionPrompt state={state} />
-            <Answers state={state} />
-            <MemeFields state={state} />
+            {isCard(state.q) ? (
+              <CardFields state={state} />
+            ) : (
+              <>
+                <QuestionPrompt state={state} />
+                <Answers state={state} />
+                <MemeFields state={state} />
+              </>
+            )}
             <QuestionActions state={state} />
           </div>
         </div>
@@ -305,6 +317,31 @@ function QuizTools({
   );
 }
 
+// The color and the picture of a quiz.
+function Look({ state }: { state: Pick<Draft, "draft" | "edit" | "run"> }) {
+  const { draft, edit, run } = state;
+  return (
+    <>
+      <label>
+        Theme{" "}
+        <input
+          aria-label="Theme"
+          type="color"
+          value={draft.theme}
+          onChange={(e) => edit({ theme: e.target.value })}
+        />
+      </label>
+      <Photo
+        run={run}
+        label="Cover picture"
+        empty="＋ Cover"
+        value={draft.image}
+        change={(image) => edit({ image })}
+      />
+    </>
+  );
+}
+
 function QuizToolbar({
   state,
   importQuiz,
@@ -321,15 +358,7 @@ function QuizToolbar({
   const file = useRef<HTMLInputElement>(null);
   return (
     <div className="qe-tools row">
-      <label>
-        Theme{" "}
-        <input
-          aria-label="Theme"
-          type="color"
-          value={draft.theme}
-          onChange={(e) => edit({ theme: e.target.value })}
-        />
-      </label>
+      <Look state={state} />
       <label>
         <input
           type="checkbox"
@@ -338,6 +367,9 @@ function QuizToolbar({
         />{" "}
         Music
       </label>
+      {draft.music && (
+        <TuneChoice tune={draft.tune} choose={(tune) => edit({ tune })} />
+      )}
       <GameSettings state={state} />
       <ToolButtons state={state} canPick={canPick} />
       <button className="secondary" onClick={() => file.current?.click()}>
@@ -356,6 +388,50 @@ function QuizToolbar({
         }}
       />
     </div>
+  );
+}
+
+// A host can hear a tune before the guests do. Another choice stops the last one.
+function TuneChoice({
+  tune = "owl",
+  choose,
+}: {
+  tune?: Tune;
+  choose: (tune: Tune) => void;
+}) {
+  const [playing, play] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    const context = new AudioContext();
+    const once = { ...scoreFor("question", tune)!, loop: false };
+    const stop = playMusic(context, once, () => play(false));
+    return () => {
+      stop();
+      void context.close();
+    };
+  }, [playing]);
+  return (
+    <>
+      <select
+        aria-label="Tune"
+        value={tune}
+        onChange={(e) => {
+          play(false);
+          choose(e.target.value as Tune);
+        }}
+      >
+        {Object.entries(tuneNames).map(([tune, name]) => (
+          <option key={tune} value={tune}>
+            {name}
+          </option>
+        ))}
+      </select>
+      {window.AudioContext && (
+        <button className="secondary" onClick={() => play(!playing)}>
+          {playing ? "Stop" : "Listen"}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -388,7 +464,12 @@ function GameSettings({ state }: { state: Pick<Draft, "draft" | "edit"> }) {
 }
 
 // An imported quiz brings its own settings, also when it has none.
-const noSettings = { samePoints: undefined, secret: undefined };
+const noSettings = {
+  tune: undefined,
+  samePoints: undefined,
+  secret: undefined,
+  image: undefined,
+};
 
 function ToolButtons({
   state,
@@ -524,10 +605,16 @@ function QuestionList({
 }: {
   state: Pick<
     Draft,
-    "index" | "questions" | "edit" | "setIndex" | "issue" | "setError"
+    "draft" | "index" | "questions" | "edit" | "setIndex" | "issue" | "setError"
   >;
 }) {
-  const { index, questions, edit, setIndex, issue, setError } = state;
+  const { draft, index, questions, edit, setIndex, issue, setError } = state;
+  // Cards belong between questions, so a new one follows the open question.
+  function addCard() {
+    const list = insertAfter(draft, index, [blank("title")]);
+    edit({ questions: list });
+    setIndex(list.length > questions.length ? index + 1 : 0);
+  }
   return (
     <aside>
       <button
@@ -539,18 +626,26 @@ function QuestionList({
       >
         Add question
       </button>
+      <button
+        className="secondary"
+        onClick={addCard}
+        disabled={questions.length >= 100}
+      >
+        Add title card
+      </button>
       <nav aria-label="Questions">
         {questions.map((item, i) => (
           <button
             key={i}
-            className="secondary"
+            className={"secondary" + (isCard(item) ? " qe-card" : "")}
             aria-current={index === i}
             onClick={() => {
               if (issue) setError("");
               setIndex(i);
             }}
           >
-            {i + 1}. {item.prompt || kindNames[item.type]}
+            {!isCard(item) && asked(questions.slice(0, i + 1)).length + ". "}
+            {item.prompt || kindNames[item.type]}
           </button>
         ))}
       </nav>
@@ -575,20 +670,21 @@ function QuestionSettings({ state }: { state: Draft }) {
   return (
     <div className="row">
       <strong>
-        Question {index + 1} of {questions.length}
+        {nameAt(questions, index)}
+        {!isCard(q) && " of " + asked(questions).length}
       </strong>
       <select
         aria-label="Question type"
         value={type}
         onChange={(e) => changeType(e.target.value as Kind)}
       >
-        {kinds.map((kind) => (
+        {[...kinds, "title" as const].map((kind) => (
           <option key={kind} value={kind}>
             {kindNames[kind]}
           </option>
         ))}
       </select>
-      <Timer state={state} />
+      {!isCard(q) && <Timer state={state} />}
       {awardsPoints(q) && (
         <label>
           <input
@@ -609,13 +705,11 @@ function Timer({
   state: Pick<Draft, "q" | "questions" | "edit" | "update" | "feedback">;
 }) {
   const { q, questions, edit, update, feedback } = state;
+  const timed = asked(questions);
   const canApplyTimer =
-    validTimer(q.seconds) &&
-    questions.some((item) => item.seconds !== q.seconds);
+    validTimer(q.seconds) && timed.some((item) => item.seconds !== q.seconds);
   function applyTimer() {
-    if (
-      !confirm(`Set all ${questions.length} questions to ${q.seconds} seconds?`)
-    )
+    if (!confirm(`Set all ${timed.length} questions to ${q.seconds} seconds?`))
       return;
     edit({
       questions: withTimer(questions, q.seconds),
@@ -635,7 +729,7 @@ function Timer({
         />{" "}
         sec
       </label>
-      {questions.length > 1 && (
+      {timed.length > 1 && (
         <button
           className="secondary"
           disabled={!canApplyTimer}
@@ -724,6 +818,16 @@ function Answers({ state }: { state: AnswerFields }) {
         )}
       {typeof q.correct === "string" && <TypedKey state={state} />}
       {type === "cloud" && <WordsPerPlayer q={q} update={update} />}
+      {type === "open" && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!q.named}
+            onChange={(e) => update({ named: e.target.checked || undefined })}
+          />
+          Show names beside the answers
+        </label>
+      )}
     </>
   );
 }
@@ -885,6 +989,7 @@ function QuestionActions({
   state: Pick<Draft, "questions" | "index" | "q" | "edit" | "setIndex">;
 }) {
   const { questions, index, q, edit, setIndex } = state;
+  const what = isCard(q) ? "title card" : "question";
   function move(delta: number) {
     const list = [...questions];
     list.splice(index, 1);
@@ -903,7 +1008,7 @@ function QuestionActions({
         disabled={questions.length >= 100}
         onClick={duplicateQuestion}
       >
-        Duplicate question
+        Duplicate {what}
       </button>
       <button
         className="secondary"
@@ -927,7 +1032,7 @@ function QuestionActions({
           setIndex(Math.max(0, index - 1));
         }}
       >
-        Delete question
+        Delete {what}
       </button>
     </footer>
   );

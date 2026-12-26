@@ -1,5 +1,6 @@
 import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
+import { isCard, nameAt } from "./cards.ts";
 import { blank, checkSize, hasChoiceKey } from "./quiz.ts";
 import { isEmptyMeme } from "./meme.ts";
 import { awardsPoints, hasKey, valid } from "./scoring.ts";
@@ -32,7 +33,10 @@ export function changeQuestionType(q: Question, next: Kind): Question {
   }
   // These only make sense for the typed answer that they were chosen for.
   const { accept: _, closest: __, words: ___, golden, ...kept } = q;
-  const changed = { ...kept, ...init, prompt: q.prompt, seconds: q.seconds };
+  // A title card does not show its time, so nobody could correct it there.
+  const hidden = next === "title" && !validTimer(q.seconds);
+  const seconds = hidden ? init.seconds : q.seconds;
+  const changed = { ...kept, ...init, prompt: q.prompt, seconds };
   return golden && awardsPoints(changed) ? { ...changed, golden } : changed;
 }
 
@@ -68,6 +72,7 @@ export function isUntouched([q, ...more]: Question[]) {
   return (
     !more.length &&
     !q.prompt &&
+    !q.text &&
     !q.image &&
     !(typeof q.correct === "string" && q.correct) &&
     (!q.meme || isEmptyMeme(q.meme)) &&
@@ -91,7 +96,7 @@ export function insertQuestions(quiz: Quiz, index: number, added: Question[]) {
 
 export function withTimer(questions: Question[], seconds: number) {
   if (!validTimer(seconds)) return questions;
-  return questions.map((item) => ({ ...item, seconds }));
+  return questions.map((item) => (isCard(item) ? item : { ...item, seconds }));
 }
 
 export type DraftIssue = { index?: number; field: string; message: string };
@@ -105,9 +110,15 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
     const issue = (field: string, message: string) => ({
       index,
       field,
-      message: `Question ${index + 1} · ${message}`,
+      message: `${nameAt(draft.questions, index)} · ${message}`,
     });
-    if (!q.prompt.trim()) return issue("prompt", "Enter a question.");
+    if (!q.prompt.trim())
+      return issue(
+        "prompt",
+        isCard(q) ? "Enter a heading." : "Enter a question.",
+      );
+    // Saving leaves out the rest of what it was before.
+    if (isCard(q)) continue;
     if (!validTimer(q.seconds))
       return issue("seconds", "Enter a whole number from 5 to 300 seconds.");
     for (const [i, option] of q.options.entries()) {

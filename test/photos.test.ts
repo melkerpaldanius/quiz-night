@@ -304,3 +304,45 @@ test("a photo from a camera is accepted and stays sharp, also where WebP cannot 
   assert.match(cutout, /^data:image\/png;/);
   assert.ok(cutout.length <= 2_000_000, "a quiz would not take it");
 });
+
+test("a cover is added in the editor, follows a copy and an export, and can be removed", async (t) => {
+  const { saved, open } = await evening(t, browser, draft());
+  const page = await open();
+  const edit = async (button: string) => {
+    await page.locator(".pack").filter({ hasText: "Draft" }).first().click();
+    await click(page, button);
+  };
+  const save = async () => {
+    await click(page, "Save quiz");
+    await page.getByRole("heading", { name: "My quizzes" }).waitFor();
+  };
+  await edit("Edit quiz");
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 375);
+  await page
+    .getByLabel("Cover picture", { exact: true })
+    .setInputFiles({ name: "cover", mimeType: "image/gif", buffer: gif(2) });
+  await page.getByRole("button", { name: "Remove Cover picture" }).waitFor();
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 375);
+  await save();
+  const cover = dataUrl("gif", gif(2));
+  assert.equal((await saved()).find(({ id }) => id === "a")!.image, cover);
+  await page.locator(".cover img").waitFor();
+  await edit("Duplicate quiz");
+  await save();
+  const covers = (await saved()).filter(({ image }) => image === cover);
+  assert.equal(covers.length, 2);
+  await edit("Edit quiz");
+  // An imported quiz brings its own cover, also when it has none.
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByLabel("Import quiz").setInputFiles({
+    name: "quiz.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(draft())),
+  });
+  await page
+    .getByRole("button", { name: "Remove Cover picture" })
+    .waitFor({ state: "detached" });
+  await save();
+  const left = (await saved()).filter(({ image }) => image === cover);
+  assert.equal(left.length, 1);
+});

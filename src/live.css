@@ -675,6 +675,33 @@ button[data-waiting] {
 .live-final ol {
   text-align: left;
 }
+/* The photo gives way first, so that the words and the next step fit. */
+.title-card {
+  margin: auto;
+  width: min(100%, 60em);
+  display: grid;
+  justify-items: center;
+  gap: 0.8em;
+  text-align: center;
+}
+.title-card h1 {
+  text-wrap: balance;
+}
+.title-card p {
+  white-space: pre-line;
+}
+.title-card img {
+  max-width: 100%;
+  max-height: 32vh;
+  border-radius: 14px;
+  background: white;
+}
+.live-tv .title-card h1 {
+  font-size: clamp(1.8em, 6vw, 3.6em);
+}
+.live-tv .title-card h1[data-long] {
+  font-size: clamp(1.2em, 3vw, 1.8em);
+}
 .live-podium {
   display: flex;
   align-items: flex-end;
@@ -812,7 +839,7 @@ button[data-waiting] {
   background: var(--mint);
   border-radius: 7px;
 }
-.live-phone .standings-pages button {
+.live-phone .pages button {
   min-height: 44px;
 }
 .live-phone .live-board ol {
@@ -826,7 +853,7 @@ button[data-waiting] {
   text-align: right;
   font-size: 0.8em;
 }
-.standings-pages {
+.pages {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -834,7 +861,7 @@ button[data-waiting] {
   font-size: 0.85em;
   margin-top: 5px;
 }
-.standings-pages button {
+.pages button {
   padding: 4px 12px;
   min-height: 34px;
 }
@@ -1205,4 +1232,100 @@ button[data-waiting] {
     display: none;
     animation: none;
   }
+}
+
+.question-box {
+  width: min(100%, 34rem);
+  margin: 1rem auto;
+  overflow-wrap: anywhere;
+}
+
+.question-box label,
+.question-box textarea {
+  display: block;
+  width: 100%;
+}
+
+.question-box form button,
+.question-box details {
+  margin-top: 0.5rem;
+}
+
+.question-box ul {
+  padding: 0;
+  list-style: none;
+}
+
+.question-box li {
+  padding-block: 0.5rem;
+}
+
+.question-box section {
+  border: 1px solid currentColor;
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+
+/* An animal is as tall as a capital with some air, wherever its name stands. */
+.critter {
+  width: 1.5em;
+  height: 1.5em;
+  flex: none;
+  vertical-align: -0.4em;
+}
+.live-roster .critter {
+  opacity: 1;
+}
+/* Air instead of a space, which would become part of the name when copied. */
+:is(.sheet li, .live-roster, .live-phone header) .critter {
+  margin-right: 0.35em;
+}
+.live-podium .critter {
+  width: 2.4em;
+  height: 2.4em;
+}
+/* A room with many players needs the height for the list below. */
+.live-tv .dense .live-podium .critter {
+  width: 1.5em;
+  height: 1.5em;
+}
+.live .round-badges .critter {
+  width: 1.5em;
+  height: 1.5em;
+}
+.live .pick-animal {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.pick-animal legend {
+  padding: 0;
+  font-weight: 700;
+}
+.live-join .pick-animal label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border-radius: 10px;
+}
+.live-join .pick-animal input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pick-animal .critter {
+  width: 38px;
+  height: 38px;
+}
+.pick-animal label:has(:checked) {
+  background: var(--mint);
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+.pick-animal label:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }

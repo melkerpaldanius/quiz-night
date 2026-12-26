@@ -11,7 +11,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Play tonight.** Start with seven ready-made quizzes and 110 questions.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
-- **Keep them guessing.** There are 12 question types, from photos and ordering to votes where the room decides who wins.
+- **Keep them guessing.** There are 13 question types, from photos and ordering to votes where the room decides who wins.
 - **Keep it yours.** Quizzes, photos and results stay on your computer.
 
 ## Features
@@ -24,12 +24,16 @@ Free and open source, for macOS, Windows and Linux.
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **No rush.** Turn off the clock, and each question waits until everyone has answered. Slow readers get to shine too.
+- **Rounds and breaks.** Put a title card between the questions to introduce the music round, or to send everyone to the snacks. It stays up until you are back.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
+- **Hear everyone out.** Ask an open question and put every answer on the big screen as notes, with or without names.
 - **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
+- **A cover of your own.** Put a photo of the birthday child or the summer cottage behind the title, in the library and in the lobby.
+- **Music from the first guest.** Quiet music plays in the lobby while people find their phones. Choose between three tunes, and listen to them first.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
 - **Nothing but the quiz.** Go full screen with one button, from the lobby to the podium.
 - **Bright room?** Turn on high contrast for solid answer colors and thicker borders. Each phone follows its own contrast setting.
@@ -73,16 +77,19 @@ Say which question is worth twice as much, and let the owl do the rest.
 
 - **Practice** alone with immediate feedback and streaks.
 - **Flashcards** for learning something by heart.
-- **Assignments** that people do in their own time. Share a QR code, collect the answers as reports and close it when you are done.
+- **Assignments** that people do in their own time. Share a QR code, set a last date if you like, and see who did best in one table.
 
 ### Made for the real evening
+
+- Open a moderated question box so guests can ask the host questions from their phones and support each other's questions.
 
 - **No lost players.** A phone that drops out can reload and carry on with its name, score and vote. If the host closes the tab, the game can be resumed.
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - **The host plays too.** Let the game move on by itself, join from your own phone and stay on the sofa.
 - **Skip a mistaken question.** Move on during voting and keep everyone’s points and streaks.
-- **Home before midnight.** End early after any question, and still get the podium and the report.
+- **Home before midnight.** End early after any question or during a break, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
+- **Find yourself at a glance.** Be a hedgehog, a fox or one of ten other night animals. It follows your name from the lobby to the podium, so even those who cannot read yet can cheer for themselves.
 - **No idea for a nickname?** Tap for a suggestion, such as Sleepy Badger.
 - **You decide who plays.** Remove a name from the lobby, or close the door when everyone is in.
 - **Two hosts.** Pair a second device as co-host with a private code that works once.
@@ -108,6 +115,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
 | **Word cloud** | Send a word or short phrase, or up to three if you allow it. Hosts can hide words | None |
+| **Open answers** | Write up to 180 characters. Every answer goes on the shared screen, with names only if you say so. Without names in live games only | None |
 
 Faster correct answers earn more points in a live game, unless the quiz gives the same points to everyone. Practice and assignments give 1,000 points per correct answer. A **Golden question** counts twice everywhere. See [what players see](docs/guide.md#what-players-see) for the details.
 
@@ -174,13 +182,15 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields and a button that suggests a name"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
 | Loading pictures | Picture question |
 | --- | --- |
 | ![Host waiting for one screen to finish downloading the pictures](docs/screens/loading.png) | ![The Quiz Night owl and four woodland animals on the host screen and a phone](docs/screens/pictures.png) |
+
+![A title card announces the snack round on the shared screen while the phone asks its player to look up](docs/screens/title-card.png)
 
 | Private feedback | Answers locked |
 | --- | --- |
@@ -212,7 +222,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 | Share a quiz | Answer and submit |
 | --- | --- |
-| ![Host sharing a self-paced assignment through the Connect page](docs/screens/assign.png) | ![Phone views of the first assignment question and the final submission receipt](docs/screens/assignment.png) |
+| ![Host sharing a self-paced assignment through the Connect page, with a last date and a table of everyone who has answered](docs/screens/assign.png) | ![Phone views of the first assignment question and the final submission receipt](docs/screens/assignment.png) |
 
 </details>
 
@@ -220,7 +230,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 A quiz night should not stop halfway. Every change is tested automatically, from single scoring rules to full games.
 
-- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 15 rounds with 20 simulated phones.
+- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 16 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.

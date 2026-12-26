@@ -9,6 +9,7 @@ import * as scoring from "../../src/scoring.ts";
 import * as quizzes from "../../src/quiz.ts";
 import * as drafts from "../../src/draft.ts";
 import { nearest } from "../../src/closest.ts";
+import { questionBox } from "../../src/questionBox.ts";
 import { standingsCsv } from "../../src/standings.ts";
 import { games } from "../../src/game.ts";
 import { LivePhotos } from "../../src/photos.ts";
@@ -224,6 +225,7 @@ class SessionDriver {
           pin,
           name: step.name,
           joinKey: step.joinKey,
+          animal: step.animal,
         });
         if (ack.token && !tokens.includes(ack.token)) tokens.push(ack.token);
         break;
@@ -292,14 +294,11 @@ function session({ quizzes: list, steps }: { quizzes: Quiz[]; steps: Json[] }) {
 // --- The real server with a real database in a temporary folder ------------
 
 type SavedQuiz = { id: string; version?: string; old?: string };
+// With the questions as a phone got them while the assignment was open.
+type OpenTask = { id: string; questions: Question[] };
 type Post = (action: string, body: Json, auth?: boolean) => Promise<Json>;
 
-async function quizAction(
-  step: Json,
-  saved: SavedQuiz[],
-  tasks: string[],
-  post: Post,
-) {
+async function quizAction(step: Json, saved: SavedQuiz[], post: Post) {
   let reply: Json = null;
   const slot = saved.length ? saved[step.slot % saved.length] : undefined;
   switch (step.do) {
@@ -327,30 +326,36 @@ async function quizAction(
       reply = await post("delete", { id: slot.id, version: slot.version });
       if (reply.status === 200) saved.splice(saved.indexOf(slot), 1);
       break;
-    case "assign":
-      if (!slot) break;
-      reply = await post("assign", { id: slot.id });
-      if (reply.status === 200) tasks.push(reply.body.id);
-      break;
-    case "submit":
-      if (!tasks.length) break;
-      const id = tasks[step.slot % tasks.length];
-      const { questions } = (await post("task", { id }, false)).body;
-      reply = await post(
-        "submit",
-        {
-          id,
-          name: step.name,
-          answers: step.answers.map((answer: Json, i: number) =>
-            onScreen(questions[i], answer),
-          ),
-          attemptId: step.attempt,
-        },
-        false,
-      );
-      break;
   }
   return reply;
+}
+
+async function taskAction(
+  step: Json,
+  saved: SavedQuiz[],
+  tasks: OpenTask[],
+  post: Post,
+) {
+  if (step.do === "assign") {
+    if (!saved.length) return null;
+    const { id: quiz } = saved[step.slot % saved.length];
+    const reply = await post("assign", { id: quiz });
+    if (reply.status === 200) {
+      const { id } = reply.body;
+      const { questions } = (await post("task", { id }, false)).body;
+      tasks.push({ id, questions });
+    }
+    return reply;
+  }
+  if (!tasks.length) return null;
+  const { id, questions } = tasks[step.slot % tasks.length];
+  if (step.do === "lastDate")
+    return post("lastDate", { id, until: step.until });
+  const answers = step.answers.map((answer: Json, i: number) =>
+    onScreen(questions[i], answer),
+  );
+  const { name, attempt: attemptId } = step;
+  return post("submit", { id, name, answers, attemptId }, false);
 }
 
 function interruptPhoto(dir: string, step: Json) {
@@ -365,10 +370,10 @@ function interruptPhoto(dir: string, step: Json) {
 async function snapshot(
   post: Post,
   saved: SavedQuiz[],
-  tasks: string[],
+  tasks: OpenTask[],
   reply: Json,
 ) {
-  const library = (await post("library", {})).body;
+  const library = (await post("library", { summaries: true })).body;
   const whole: Json[] = [];
   for (const { id } of library.quizzes)
     whole.push((await post("quiz", { id })).body);
@@ -377,7 +382,8 @@ async function snapshot(
     whole.map(({ quiz, version }) => [quiz.id, version]),
   );
   const open: Json[] = [];
-  for (const id of tasks) open.push((await post("task", { id }, false)).body);
+  for (const { id } of tasks)
+    open.push((await post("task", { id }, false)).body);
   return {
     reply,
     slots: saved.map((s) => s.id),
@@ -407,12 +413,12 @@ async function storage({ steps }: { steps: Json[] }) {
   const log: Json[] = [];
   try {
     // Remove the starters so that the model begins with an empty library.
-    const first = await post("library", {});
+    const first = await post("library", { summaries: true });
     for (const q of first.body.quizzes)
       await post("delete", { id: q.id, stamp: q.stamp });
 
     const saved: SavedQuiz[] = [];
-    const tasks: string[] = [];
+    const tasks: OpenTask[] = [];
     for (const step of steps) {
       let reply: Json = null;
 
@@ -427,8 +433,13 @@ async function storage({ steps }: { steps: Json[] }) {
         case "interrupted":
           interruptPhoto(dir, step);
           break;
+        case "assign":
+        case "lastDate":
+        case "submit":
+          reply = await taskAction(step, saved, tasks, post);
+          break;
         default:
-          reply = await quizAction(step, saved, tasks, post);
+          reply = await quizAction(step, saved, post);
       }
       log.push(await snapshot(post, saved, tasks, reply));
     }
@@ -486,6 +497,23 @@ function draft(quiz: Quiz, steps: Json[]) {
   };
 }
 
+function questionsForHost(steps: [number, number, number][]) {
+  const box = questionBox<number>();
+  return steps.map(([action, player, entry]) => {
+    if (action === 0) box.moderate("open", undefined);
+    if (action === 1) box.moderate("close", undefined);
+    if (action === 2) box.submit(player, "Question " + entry);
+    if (action === 3) box.moderate("approve", entry);
+    if (action === 4) box.moderate("reject", entry);
+    if (action === 5) box.support(player, entry);
+    return [0, 1, 2].map((guest) => ({
+      ids:
+        box.view(guest)?.entries.map(({ id, support }) => [id, support]) ?? [],
+      remaining: box.view(guest)?.remaining ?? 3,
+    }));
+  });
+}
+
 async function answer(r: Json): Promise<unknown> {
   switch (r.do) {
     case "points":
@@ -497,6 +525,8 @@ async function answer(r: Json): Promise<unknown> {
       return attempt(() => quizzes.validate(r.quiz, { fromFile: r.fromFile }));
     case "paste":
       return attempt(() => quizzes.parsePaste(r.text));
+    case "questionBox":
+      return questionsForHost(r.steps);
     case "nearest":
       return nearest(r.key, r.guesses);
     case "csv":

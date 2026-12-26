@@ -6,6 +6,8 @@ type PhotoProps = {
   value?: string;
   label: string;
   invalid?: boolean;
+  // On the button before there is a photo.
+  empty?: string;
   run: (task: string, action: () => Promise<void>) => Promise<void>;
   change: (value?: string) => void;
 };
@@ -25,7 +27,14 @@ function usePhotoFile({ change, run }: Pick<PhotoProps, "change" | "run">) {
   return { input, stopped, accept };
 }
 
-export function Photo({ value, label, invalid, change, run }: PhotoProps) {
+export function Photo({
+  value,
+  label,
+  invalid,
+  empty = "＋ Photo",
+  change,
+  run,
+}: PhotoProps) {
   const { input, stopped, accept } = usePhotoFile({ change, run });
   return (
     <div className="qe-photo">
@@ -57,7 +66,7 @@ export function Photo({ value, label, invalid, change, run }: PhotoProps) {
           accept(e.clipboardData.files[0]);
         }}
       >
-        {value ? <Picture src={value} alt={label} /> : "＋ Photo"}
+        {value ? <Picture src={value} alt={label} /> : empty}
       </button>
       {value && (
         <button

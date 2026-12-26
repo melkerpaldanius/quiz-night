@@ -119,7 +119,7 @@ test("history and assignments share photo files, load only requested reports, an
   const { dir, data, post } = await fixture(t);
   await data("save", { quiz: photoQuiz });
   const { id } = await data("assign", { id: photoQuiz.id });
-  const [{ stamp }] = (await data("library")).quizzes;
+  const [{ stamp }] = (await data("library", { summaries: true })).quizzes;
   await data("delete", { id: photoQuiz.id, stamp });
   assert.equal((await data("task", { id })).questions[0].image, photo);
   for (const name of ["First", "Second"])
@@ -204,7 +204,7 @@ test("missing image isolates a damaged quiz and keeps the remaining library usab
   await data("save", { quiz: photoQuiz });
   const [file] = readdirSync(join(dir, "images"));
   renameSync(join(dir, "images", file), join(dir, "backup"));
-  const { quizzes, warnings } = await data("library");
+  const { quizzes, warnings } = await data("library", { summaries: true });
   assert.equal(quizzes.length, 7);
   assert.equal(warnings.length, 1);
   assert.ok(!warnings[0].includes(dir));
@@ -283,6 +283,7 @@ test("a paired administrator cannot issue new pairing keys and unused keys expir
 for (const [type, patch] of [
   ["anonymous", { correct: [] }],
   ["popular", { correct: [] }],
+  ["open", { correct: [], options: [] }],
   ["number", { correct: "7", closest: true, options: [] }],
 ] as const)
   test(`a quiz with a question of type ${type} that needs a room cannot become an assignment`, async (t) => {
@@ -430,7 +431,7 @@ test("the player app is served precompressed with a working uncompressed fallbac
   assert.match(packed.headers.get("vary") || "", /Accept-Encoding/i);
   assert.ok(Number(packed.headers.get("content-length")) < 160 * 1024);
   assert.equal(await packed.text(), await raw.text());
-  for (const path of ["/", "/app.css"]) {
+  for (const path of ["/", "/app.css", "/qr.js"]) {
     const response = await fetch(app.url + path);
     assert.equal(response.headers.get("content-encoding"), "gzip");
     assert.ok((await response.text()).length > 200);
@@ -595,7 +596,7 @@ test("deleting a quiz again after a lost reply is no conflict", async (t) => {
       },
       body: JSON.stringify(body),
     });
-  const { quizzes } = await (await post("library")).json();
+  const { quizzes } = await (await post("library", { summaries: true })).json();
   const [{ id, stamp }] = quizzes;
   const { quiz, version } = await (await post("quiz", { id })).json();
   const gone = { id, stamp };
@@ -805,6 +806,44 @@ test("a meme is saved with the quiz but left out of assignments and their report
   const report = await data("report", { id: reports[0].id });
   assert.equal(report.rounds[0].question.prompt, question.prompt);
   assert.ok(!JSON.stringify(report).includes("Told you so"));
+});
+
+test("title cards are saved with the quiz but left out of assignments and their reports", async (t) => {
+  const { data, post } = await fixture(t);
+  const [question] = photoQuiz.questions;
+  const card = {
+    type: "title",
+    prompt: "Round 1",
+    text: "Look closely",
+    image: photo,
+    options: [],
+    correct: [],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, questions: [card, question, card] };
+  await data("save", { quiz });
+  const { quiz: saved } = await data("quiz", { id: quiz.id });
+  assert.deepEqual(saved.questions, quiz.questions);
+  const { id } = await data("assign", { id: quiz.id });
+  const task = await data("task", { id });
+  assert.deepEqual(
+    task.questions.map(({ prompt }: { prompt: string }) => prompt),
+    [question.prompt],
+  );
+  const answers = [question.correct];
+  const { score } = await data("submit", { id, name: "Ari", answers });
+  assert.equal(score, 1000);
+  const { reports } = await data("library");
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.equal(rounds.length, 1);
+
+  await data("save", { quiz: { ...quiz, id: "only", questions: [card] } });
+  const refused = await post("assign", { id: "only" });
+  assert.equal(refused.status, 400);
+  assert.equal(
+    (await refused.json()).error,
+    "Add a question to this quiz first.",
+  );
 });
 
 test("an open assignment holds no accepted spelling, and any of them earns full points", async (t) => {

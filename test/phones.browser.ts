@@ -88,6 +88,11 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     },
     /1 response/,
   ],
+  [
+    { ...typed("open"), named: true },
+    type("A knife and a very good book 🏝️"),
+    /1 response/,
+  ],
 ];
 
 const wide = (p: Page) =>
@@ -102,7 +107,12 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
   const questions = rounds.map(([patch], i) =>
     question({ prompt: `Question number ${i + 1}?`, seconds: 60, ...patch }),
   );
-  const quiz = draft({ samePoints: true, questions });
+  const heading = "Round 1: Everything";
+  const card = { type: "title" as const, options: [], correct: [], image };
+  const quiz = draft({
+    samePoints: true,
+    questions: [question({ ...card, prompt: heading }), ...questions],
+  });
   const { host } = await evening(t, chrome, quiz);
   const { page, pin } = await host("Draft");
   const context = await phones.newContext({
@@ -116,9 +126,18 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
   phone.on("pageerror", (error) => errors.push(error.message));
   await phone.goto(new URL("/?pin=" + pin, page.url()).href);
   await click(phone, "Suggest a name");
+  await phone.getByRole("radio", { name: "Frog" }).check();
   await click(phone, "Join game");
   await page.getByText("1 joined").waitFor();
   await click(page, "Start quiz");
+  await phone.getByRole("heading", { name: heading }).waitFor();
+  assert.equal(await wide(phone), false, "the title card is too wide");
+  // Its photo comes from the server, on the shared screen alone.
+  await page.waitForFunction(
+    () =>
+      document.querySelector<HTMLImageElement>(".title-card img")?.naturalWidth,
+  );
+  await click(page, "Next question");
   for (const [i, [{ prompt }]] of rounds.entries()) {
     await phone.getByText(prompt ?? `Question number ${i + 1}?`).waitFor();
     // Safari drops a page that was in the background, and loads it again.
