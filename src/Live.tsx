@@ -1397,7 +1397,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         </div>
       )}
       {(!asking || !s.voted || !isScored(q)) && (
-        <QuestionPrompt s={s} q={q} host={host} />
+        <QuestionPrompt s={s} q={q} host={session.host} />
       )}
       {asking && rule && (
         <p className="vote-rule" data-golden={q.golden}>
