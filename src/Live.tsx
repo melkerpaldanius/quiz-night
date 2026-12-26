@@ -57,7 +57,8 @@ import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
 import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
-import { isWords } from "./words.ts";
+import { cloudTask, isWords, wordLimit } from "./words.ts";
+import { SeveralWords } from "./Words.tsx";
 
 function tiles(q: Question) {
   return q.type === "rating"
@@ -75,7 +76,6 @@ const instructions = {
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
   poll: "Poll",
-  cloud: "Add to the word cloud",
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
   rating: "Rate from 1 to 5",
@@ -215,7 +215,9 @@ export function Vote({
         "vote" + (options.some((o) => o.text.length > 75) ? " wordy" : "")
       }
     >
-      <p>{instructions[q.type]}</p>
+      <p>
+        {q.type === "cloud" ? cloudTask(wordLimit(q)) : instructions[q.type]}
+      </p>
       {options.length ? (
         <ChoiceGrid
           options={options}
@@ -225,6 +227,8 @@ export function Vote({
           many={many}
           rating={rating}
         />
+      ) : wordLimit(q) > 1 ? (
+        onVote && <SeveralWords q={q} onVote={onVote} />
       ) : (
         onVote && (
           <TypedAnswer q={q} text={text} write={write} onVote={onVote} />
