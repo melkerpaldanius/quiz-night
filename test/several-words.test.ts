@@ -58,6 +58,7 @@ test("a player sends several words as one answer, and counts as one", (t) => {
   game.wait(50);
   assert.equal(game.state().count, 2);
   game.reveal();
+  assert.equal(game.state().count, 2);
   assert.deepEqual(game.answers(), [["Mint", "Tea", "Ice"], "mint"]);
   assert.equal(game.state().participants, 3);
   game.next();
