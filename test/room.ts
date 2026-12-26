@@ -109,31 +109,70 @@ export function party({ device, reports, start }: Room, ...names: string[]) {
   function next() {
     assert.equal(control("next").error, undefined);
   }
-  const reach = (phase: State["phase"]) => until(() => state().phase === phase);
   // Asks the next question, takes an answer per phone and shows the results.
   async function play(...answers: (Question["correct"] | undefined)[]) {
     next();
-    await reach("question");
+    await untilPhase(state, "question");
     const replies = answers.map((answer, i) =>
       answer === undefined
         ? undefined
         : phones[i].send("vote", { index: state().index, answer }),
     );
     next();
-    await reach("results");
+    await untilPhase(state, "results");
     return replies;
   }
   return { device, reports, host, pin, phones, state, control, next, play };
 }
 
 // Votes and arrivals are gathered for a moment before they are sent, so wait for
-// what they should change.
-export async function until(ready: () => boolean, timeoutMs = 5_000) {
+// what they should change. `detail` tells what a wait that failed saw last.
+export async function until(
+  ready: () => boolean,
+  timeoutMs = 5_000,
+  detail?: () => string,
+) {
   const deadline = performance.now() + timeoutMs;
   if (ready()) return;
   while (performance.now() < deadline) {
     await delay(1);
     if (performance.now() < deadline && ready()) return;
   }
-  assert.fail(`Condition was not met within ${timeoutMs} ms`);
+  const more = detail ? `: ${detail()}` : "";
+  assert.fail(`Condition was not met within ${timeoutMs} ms${more}`);
 }
+
+type Phase = State["phase"];
+// Asked again at every check. A screen that has heard nothing yet has no state.
+type Latest = () => State | undefined;
+
+function lastSeen(state?: State) {
+  if (!state) return "no state has arrived";
+  const seen = `last seen "${state.phase}"`;
+  // The lobby comes before the first question, whatever its index says.
+  return state.phase === "lobby" ? seen : `${seen} at index ${state.index}`;
+}
+
+function untilSeen(
+  latest: Latest,
+  wanted: string,
+  ready: (phase: Phase) => boolean,
+  timeoutMs?: number,
+) {
+  let state: State | undefined;
+  const check = () => {
+    state = latest();
+    return !!state && ready(state.phase);
+  };
+  return until(check, timeoutMs, () => `wanted ${wanted}, ${lastSeen(state)}`);
+}
+
+export const untilPhase = (latest: Latest, phase: Phase, timeoutMs?: number) =>
+  untilSeen(latest, `"${phase}"`, (now) => now === phase, timeoutMs);
+
+export const untilPhaseEnds = (
+  latest: Latest,
+  phase: Phase,
+  timeoutMs?: number,
+) =>
+  untilSeen(latest, `the end of "${phase}"`, (now) => now !== phase, timeoutMs);

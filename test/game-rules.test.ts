@@ -7,7 +7,14 @@ import { awardsPoints, isScored } from "../src/scoring.ts";
 import type { Question, Rank, Result, State } from "../src/types.ts";
 import { blank } from "../src/quiz.ts";
 import { item } from "./question.ts";
-import { party, position, room, until } from "./room.ts";
+import {
+  party,
+  position,
+  room,
+  until,
+  untilPhase,
+  untilPhaseEnds,
+} from "./room.ts";
 
 // One host and a phone per vote. A missing vote is a player who skips.
 function popularRoom(choices: (number | undefined)[], questions: Question[]) {
@@ -30,9 +37,7 @@ function popularRoom(choices: (number | undefined)[], questions: Question[]) {
       const reply = phones[i].send("vote", { index, answer: [choice] });
       assert.deepEqual(reply, { myCorrect: undefined });
     });
-  const results = async () => {
-    while (host.screen.state!.phase !== "results") await delay(1);
-  };
+  const results = () => untilPhase(() => host.screen.state, "results");
   const scores = () => phones.map((p) => p.screen.state!.me!.score);
   return { device, reports, host, phones, pin, next, vote, results, scores };
 }
@@ -206,7 +211,7 @@ test("a popular vote neither adds to a streak nor breaks it", async () => {
       }),
     );
     host.send("next", { pin, ...position(host.screen.state!) });
-    while (host.screen.state!.phase !== "results") await delay(1);
+    await untilPhase(() => host.screen.state, "results");
     return phones.map((p) => p.screen.state!.me!.streak);
   };
   assert.deepEqual(await play([0, 1, 1]), [1, 0, 0]);
@@ -276,7 +281,7 @@ test("a meme reaches only the shared screen, and only once the answer is out", a
   next();
   assert.equal(host.screen.state!.phase, "locked");
   assert.deepEqual([visit(true), visit(false)], [[], []]);
-  while (host.screen.state!.phase !== "results") await delay(1);
+  await untilPhase(() => host.screen.state, "results");
   assert.deepEqual(host.screen.state!.question!.meme, meme);
   assert.deepEqual([visit(true), visit(false)], [["results"], []]);
   next();
@@ -311,7 +316,7 @@ test("no accepted spelling reaches a phone before the reveal, also after a recon
   const again = device();
   again.send("join", { pin, token: phones[2].token });
   next();
-  while (host.screen.state!.phase !== "results") await delay(1);
+  await untilPhase(() => host.screen.state, "results");
   for (const { screen } of [host, again, ...phones])
     for (const state of screen.log)
       if (!["spotlight", "results"].includes(state.phase))
@@ -360,7 +365,7 @@ test("an ordering question is mixed once for the room, and the right order still
     const tapped = again.send("vote", { index: 0, answer: top });
     assert.equal(tapped.myCorrect, false);
     next();
-    while (state().phase !== "results") await delay(1);
+    await untilPhase(state, "results");
     next();
     const [{ question, results }] = reports[0].rounds;
     assert.equal(answerText(question, question.correct), "1 → 5 → 10 → 20");
@@ -408,7 +413,7 @@ test("a mixed quiz plays to the end with every right answer still right", async 
       const { error } = phone.send("vote", { index, answer });
       assert.equal(error, undefined);
       next();
-      while (host.screen.state!.phase !== "results") await delay(1);
+      await untilPhase(() => host.screen.state, "results");
     }
     next();
     const { rounds, ranks } = reports[0];
@@ -479,7 +484,7 @@ test("the closest guesses win when voting closes, and tell nothing before", asyn
       // The rule itself is no secret.
       assert.equal(state.question!.closest, true);
     }
-  while (game.state().phase !== "results") await delay(1);
+  await untilPhase(game.state, "results");
   const gained = game.phones.map(
     ({ screen }, i) => screen.state!.me!.score - before[i],
   );
@@ -526,7 +531,7 @@ test("with the same points for everyone, time decides nothing and is not kept", 
     now += 20 * 1000 - 1;
     assert.equal(game.phones[1].send("vote", vote).myCorrect, true);
     game.next();
-    while (game.state().phase !== "results") await delay(1);
+    await untilPhase(game.state, "results");
     const results = game.state().results!;
     assert.deepEqual(
       results.map(({ points }) => points),
@@ -611,7 +616,7 @@ test("the owl announces a golden question before it can be read or answered", as
   const again = game.device();
   again.send("join", { pin: game.pin, token: ari.token });
   assert.equal(again.screen.state!.phase, "golden");
-  while (game.state().phase === "golden") await delay(1);
+  await untilPhaseEnds(game.state, "golden");
   const { phase, question, deadline } = game.state();
   assert.equal(phase, "question");
   assert.equal(question!.golden, true);
@@ -631,7 +636,7 @@ test("ending during the announcement stops the game for good", async () => {
   // The timer of a later game runs out after that of the first one.
   const later = party(same, "Bo");
   later.next();
-  await until(() => later.state().phase === "question");
+  await untilPhase(later.state, "question");
   assert.equal(game.host.screen.events.length, length);
 });
 
@@ -881,10 +886,10 @@ test("an animal follows its player through the game, a reconnect and the report"
     { name: "Bo", score: 0, animal: "bat" },
   );
   game.next();
-  await until(() => game.state().phase === "question");
+  await untilPhase(game.state, "question");
   back.send("vote", { index: 1, answer: [1] });
   game.next();
-  await until(() => game.state().phase === "results");
+  await untilPhase(game.state, "results");
   // An animal beside an anonymous vote would give its player away.
   assert.doesNotMatch(JSON.stringify(game.state().results), /bat|Bo/);
   game.next();
@@ -912,7 +917,7 @@ test("the cover is on the shared screen in the lobby, and nowhere else", async (
   assert.equal(game.state().cover, "/photos/cover");
   assert.equal(ari.screen.state!.cover, undefined, "phones save their data");
   game.next();
-  await until(() => game.state().phase === "question");
+  await untilPhase(game.state, "question");
   assert.equal(game.state().cover, undefined);
   assert.deepEqual(published, [image], "one address for the whole lobby");
   assert.doesNotMatch(JSON.stringify(game.state()), /base64/);
