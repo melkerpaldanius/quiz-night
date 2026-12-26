@@ -954,7 +954,7 @@ test("an assignment takes a whole order of favorites, without points or a verdic
   assert.equal(order, undefined);
 });
 
-test("an assignment and practice take ratings for a part of the things, without points", async (t) => {
+test("an assignment takes ratings for a part of the things, without points or a verdict", async (t) => {
   const { data, post } = await fixture(t);
   const courses = ["Starter", "Main course", "Dessert"];
   const question = {
