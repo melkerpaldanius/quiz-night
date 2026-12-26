@@ -4,6 +4,9 @@
   align-items: center;
   gap: 8px 14px;
 }
+.study .clip {
+  margin-bottom: 1rem;
+}
 .clip-controls label {
   display: flex;
   align-items: center;

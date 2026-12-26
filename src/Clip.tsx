@@ -8,7 +8,7 @@ import "./clip.css";
 const Label = ({ playing, text }: { playing: boolean; text: string }) => (
   <>
     {playing ? (
-      <Square size={18} aria-hidden />
+      <Square size={16} fill="currentColor" aria-hidden />
     ) : (
       <Play size={18} aria-hidden />
     )}

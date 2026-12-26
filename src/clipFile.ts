@@ -19,7 +19,7 @@ async function check(bytes: Uint8Array<ArrayBuffer>) {
 
 const tooLarge = (size: number) =>
   Error(
-    `Use a sound of up to 1 MB. This one has ${megabytes(size)}. Cut out the part that you need, or save it as an MP3.`,
+    `Use a sound of up to 1 MB. This one is ${megabytes(size)}. Cut out the part that you need, or save it as an MP3.`,
   );
 
 // Makes a file ready for a quiz, without its name and the title inside it.

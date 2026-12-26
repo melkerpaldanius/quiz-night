@@ -146,6 +146,7 @@ test("the shared screen says what it is loading", async (t) => {
   const loading = { waiting: 1, listen: true };
   await show("loading", { ...loading, pictures: [], clip: "/photos/x" });
   assert.equal(await title.innerText(), "Loading the sound…");
+  await page.getByText("You can start anyway.").waitFor();
   await show("loading", { ...loading, pictures: ["/a"], clip: "/photos/x" });
   assert.equal(await title.innerText(), "Loading pictures and sound…");
   await show("loading", { pictures: ["/a"], waiting: 1 });

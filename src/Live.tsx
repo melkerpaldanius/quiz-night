@@ -1344,7 +1344,8 @@ function Stage({
         {host && (
           <p>
             Waiting for {s.waiting} {s.waiting === 1 ? "screen" : "screens"}.
-            You can start anyway if a phone is asleep.
+            You can start anyway
+            {s.pictures?.length ? " if a phone is asleep" : ""}.
           </p>
         )}
       </div>

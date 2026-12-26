@@ -59,7 +59,7 @@ test("a host adds a sound, and a file that does not work leaves it as it was", a
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 375);
   const large = Buffer.concat([wav(0.4), Buffer.alloc(1024 * 1024)]);
   for (const [buffer, reason] of [
-    [large, /1 MB.*This one has 1\.1 MB/],
+    [large, /1 MB.*This one is 1\.1 MB/],
     [Buffer.alloc(16 * 1024 * 1024), /1 MB/],
     [Buffer.from("ID3\x04\0\0\0\0\0\0This is no song"), /cannot be played/],
     [Buffer.alloc(0), /MP3, M4A, AAC, WAV or FLAC/],
