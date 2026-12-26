@@ -51,6 +51,8 @@ export type Quiz = {
   samePoints?: boolean;
   // Nobody sees totals or places before the podium.
   secret?: boolean;
+  // The cover. It has the name of every other photo, and is stored like them.
+  image?: string;
   questions: Question[];
 };
 // A quiz as the library lists it, without its photos.
@@ -59,6 +61,8 @@ export type QuizSummary = Pick<Quiz, "id" | "title" | "theme"> & {
   questions: number;
   // Changes when the saved quiz does.
   stamp: string;
+  // Whether there is one to ask for.
+  cover?: true;
 };
 export type Rank = {
   name: string;
@@ -143,6 +147,8 @@ export type State = {
   paused?: boolean;
   // Why such a game stopped. Only hosts can do something about it.
   problem?: string;
+  // The address of the picture behind the lobby on the shared screen.
+  cover?: string;
   // Answers that a host has approved since the results came up. Hosts only.
   approved?: string[];
   hasHiddenWords?: boolean;

@@ -416,6 +416,7 @@ pub struct Rules {
     /// 0 is silent, 1 the first tune, and 2 and 3 the others.
     #[ephyra(gen = gens::int(0u8..=3))]
     pub tune: u8,
+    pub cover: bool,
     pub same_points: bool,
     pub secret: bool,
 }
@@ -436,6 +437,9 @@ pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
     }
     if rules.secret {
         quiz["secret"] = json!(true);
+    }
+    if rules.cover {
+        quiz["image"] = json!(PICTURES[0]);
     }
     quiz["questions"] = items.iter().map(Item::json).collect();
     quiz

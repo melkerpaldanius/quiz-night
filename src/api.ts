@@ -199,7 +199,8 @@ function assign(db: DatabaseSync, store: Store, id: string) {
   if (!questions.length) return fail(onlyCards);
   const key = randomUUID();
   // Answers are graded by their place, so mix once for everyone.
-  const copy = mixOrderings({ ...quiz, questions });
+  // The cover is for the library and the lobby.
+  const copy = mixOrderings({ ...quiz, questions, image: undefined });
   db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(copy));
   return reply({ id: key });
 }
@@ -293,6 +294,7 @@ export function createApi(options: ApiOptions) {
     ["report", ({ id }) => report(db, store, id)],
     ["library", (call) => library(options, call)],
     ["quiz", ({ id }) => open(store, id)],
+    ["cover", ({ id }) => large({ image: store.cover(id) })],
     [
       "save",
       (call) => refusing(() => save(store, validate(call.body.quiz), call)),

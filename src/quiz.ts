@@ -194,6 +194,7 @@ const schema = z.object({
   tune: z.enum(Object.keys(tuneNames) as Tune[]).optional(),
   samePoints: z.boolean().optional(),
   secret: z.boolean().optional(),
+  image,
   questions: z
     .array(
       z.object({

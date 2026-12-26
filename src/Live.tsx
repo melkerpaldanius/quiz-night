@@ -32,6 +32,7 @@ import { Reader, useReader } from "./Reader.tsx";
 import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
 import { animals, pickAnimal, type Animal } from "./animals.ts";
+import { Cover } from "./Cover.tsx";
 import { Critter } from "./Critter.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
@@ -1182,6 +1183,7 @@ function Lobby({
   const { host, busy, online } = session;
   return (
     <div className="live-lobby">
+      {s.cover && <Cover src={s.cover} />}
       {host && (
         <div className="live-ticket">
           <h2>Scan to join</h2>

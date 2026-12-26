@@ -319,6 +319,8 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
                     q.as_object_mut().unwrap().remove(hidden);
                 }
             }
+            // guide.md: "Phones and assignments do without" the cover.
+            open.as_object_mut().unwrap().remove("image");
             assert_eq!(
                 shot["tasks"][n], open,
                 "step {i}: assignment {n}, without its answer key"

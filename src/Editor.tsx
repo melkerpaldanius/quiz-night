@@ -315,6 +315,31 @@ function QuizTools({
   );
 }
 
+// The color and the picture of a quiz.
+function Look({ state }: { state: Pick<Draft, "draft" | "edit" | "run"> }) {
+  const { draft, edit, run } = state;
+  return (
+    <>
+      <label>
+        Theme{" "}
+        <input
+          aria-label="Theme"
+          type="color"
+          value={draft.theme}
+          onChange={(e) => edit({ theme: e.target.value })}
+        />
+      </label>
+      <Photo
+        run={run}
+        label="Cover picture"
+        empty="＋ Cover"
+        value={draft.image}
+        change={(image) => edit({ image })}
+      />
+    </>
+  );
+}
+
 function QuizToolbar({
   state,
   importQuiz,
@@ -331,15 +356,7 @@ function QuizToolbar({
   const file = useRef<HTMLInputElement>(null);
   return (
     <div className="qe-tools row">
-      <label>
-        Theme{" "}
-        <input
-          aria-label="Theme"
-          type="color"
-          value={draft.theme}
-          onChange={(e) => edit({ theme: e.target.value })}
-        />
-      </label>
+      <Look state={state} />
       <label>
         <input
           type="checkbox"
@@ -449,6 +466,7 @@ const noSettings = {
   tune: undefined,
   samePoints: undefined,
   secret: undefined,
+  image: undefined,
 };
 
 function ToolButtons({
