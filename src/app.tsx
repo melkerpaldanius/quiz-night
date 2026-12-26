@@ -49,7 +49,7 @@ import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
 import { asked, onlyCards } from "./cards.ts";
 import { describeRound } from "./report.ts";
-import { answerText, letterOf } from "./answers.ts";
+import { answerText, letterOf, optionName } from "./answers.ts";
 import type { Answer, Question, Quiz, QuizSummary, Report } from "./types.ts";
 import { LibraryCover } from "./Cover.tsx";
 import { Critter } from "./Critter.tsx";
@@ -527,7 +527,12 @@ function StudyAnswer({
         q.correct.map(
           (i) =>
             q.options[i]?.image && (
-              <Picture key={i} className="sample" src={q.options[i].image} />
+              <Picture
+                key={i}
+                className="sample"
+                src={q.options[i].image}
+                alt={optionName(q, i)}
+              />
             ),
         )}
     </>
@@ -660,7 +665,9 @@ function StudyRound({ session }: { session: StudySession }) {
         </p>
       )}
       <h1>{q.prompt}</h1>
-      {q.image && !spot && <Picture className="sample" src={q.image} />}
+      {q.image && !spot && (
+        <Picture className="sample" src={q.image} alt="Question" />
+      )}
       {spot && (cards || answered) && (
         <SpotPhoto
           src={q.image}

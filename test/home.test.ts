@@ -17,7 +17,8 @@ const image =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 const pick = (page: Page, title: string) =>
   page.locator(".pack").filter({ hasText: title }).click();
-const photo = (page: Page) => page.locator("img.sample, canvas.sample");
+const photo = (page: Page) =>
+  page.getByRole("img", { name: "Question", exact: true });
 
 test("a quiz is deleted only after a yes", async (t) => {
   const { api, open } = await evening(t, browser, draft());
@@ -40,8 +41,17 @@ test("a quiz is deleted only after a yes", async (t) => {
   }
 });
 
-test("a question photo is there in practice, in an assignment and in its report", async (t) => {
-  const quiz = draft({ questions: [question({ image })] });
+test("the photos of a question have a name in practice, in an assignment and in its report", async (t) => {
+  const options = [
+    { text: "", image },
+    { text: "", image },
+  ];
+  const quiz = draft({
+    questions: [question({ type: "picture", image, options })],
+  });
+  // The right answer, shown again under its name.
+  const answer = (page: Page) =>
+    page.locator("img.sample").and(page.getByAltText("Picture A"));
   const { open } = await evening(t, browser, quiz);
   const page = await open();
   await pick(page, "Draft");
@@ -49,11 +59,13 @@ test("a question photo is there in practice, in an assignment and in its report"
   await photo(page).waitFor();
   await page.locator(".vote-tile").first().click();
   await page.getByRole("heading", { name: "Correct!" }).waitFor();
+  await answer(page).waitFor();
   await click(page, "Library");
   await click(page, "Flashcards");
   await photo(page).waitFor();
   await click(page, "Show answer");
   await page.getByRole("heading", { name: "Answer", exact: true }).waitFor();
+  await answer(page).waitFor();
   await click(page, "Library");
   await click(page, "Assign");
   const link = await page.locator(".network div").innerText();
