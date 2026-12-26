@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { qr } from "../src/qr.ts";
+import { describeRound } from "../src/report.ts";
 import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
 import { validate } from "../src/quiz.ts";
@@ -908,6 +909,48 @@ test("an assignment mixes an ordering question once, and the right order scores"
     (i: number) => round.question.options[i].text,
   );
   assert.deepEqual(key, texts);
+});
+
+test("an assignment takes a whole order of favorites, without points or a verdict", async (t) => {
+  const { data, post } = await fixture(t);
+  const texts = ["Popcorn", "Crisps", "Sweets"];
+  const question = {
+    type: "favorites",
+    prompt: "Which snack is best?",
+    options: texts.map((text) => ({ text })),
+    correct: [],
+    seconds: 20,
+  };
+  const [scored] = photoQuiz.questions;
+  const quiz = { ...photoQuiz, id: "snacks", questions: [question, scored] };
+  await data("save", { quiz });
+  const { id } = await data("assign", { id: quiz.id });
+  const [asked] = (await data("task", { id })).questions;
+  const shown = asked.options.map(({ text }: { text: string }) => text);
+  assert.deepEqual(shown.toSorted(), texts.toSorted());
+  assert.deepEqual(asked.correct, []);
+  const submit = (favorites: number[]) => {
+    const answers = [favorites, scored.correct];
+    return post("submit", { id, name: "Ari", answers });
+  };
+  for (const part of [
+    [0, 1],
+    [0, 1, 1],
+  ])
+    assert.equal((await submit(part)).status, 400);
+  const wanted = ["Sweets", "Popcorn", "Crisps"];
+  const answer = wanted.map((text) => shown.indexOf(text));
+  assert.deepEqual(await (await submit(answer)).json(), { score: 1000 });
+  const { reports } = await data("library");
+  assert.equal(reports.length, 1);
+  const { rounds } = await data("report", { id: reports[0].id });
+  const { responses, summary, answer: order } = describeRound(rounds[0]);
+  assert.deepEqual(responses, [
+    { text: "Ari · Sweets → Popcorn → Crisps", fastest: false },
+  ]);
+  assert.equal(summary, "1 vote · 0 skipped");
+  // The order of one person is no order of a room.
+  assert.equal(order, undefined);
 });
 
 test("an assignment counts a golden question twice", async (t) => {

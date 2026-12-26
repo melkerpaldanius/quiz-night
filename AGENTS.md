@@ -174,8 +174,9 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/verdicts.ts` chooses the words of the reveal.
 - `src/award.ts` works out the standings after a round, always from the standings before it, and what changes when a host approves a typed answer.
 - `src/popular.ts` decides who wins a popular vote, and `src/closest.ts` who made the closest guess.
-- `src/teams.ts` scores teams beside the players, always from the rounds so far. No total of a team is kept anywhere. While the standings are secret, screens get `teamRoster`, which knows no scores. `src/Teams.tsx` and `src/teams.css` have everything that people see of teams, from the lobby to the report.
+- `src/favorites.ts` combines everyone's favorites into the order of the room, and `src/Favorites.tsx` shows it.
 - `src/mix.ts` changes the order of questions, of their answers and of votes without names. A game, an assignment and a practice each use one mixed copy from start to end. For the votes, `src/game.ts` passes in the draws of `node:crypto`, which `src/mix.ts` cannot import because phones load it.
+- `src/teams.ts` scores teams beside the players, always from the rounds so far. No total of a team is kept anywhere. While the standings are secret, screens get `teamRoster`, which knows no scores. `src/Teams.tsx` and `src/teams.css` have everything that people see of teams, from the lobby to the report.
 - `src/secrecy.ts` holds what the screens get while the standings are secret. `withoutAnswer` in `src/answers.ts` strips a question before its answer is out. Add every new field that gives something away to the matching one.
 - `src/cards.ts` holds the rules of title cards, which stand between the questions and ask nothing. Count and number questions with it, never by their place in the quiz. `src/TitleCard.tsx` shows a card and `src/CardFields.tsx` edits it.
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.

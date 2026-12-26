@@ -44,6 +44,8 @@ const hint: Partial<Record<Kind, string>> = {
   boolean: "Mark the correct answer.",
   poll: "A vote without points.",
   anonymous: "A vote without names or points.",
+  favorites:
+    "Players put all the answers in order, with their favorite first. The room gets one combined order. No points.",
   text: "Players type an answer. Capitals and quote styles are ignored. Accents count.",
   number: "Enter the exact number players should guess.",
   order:

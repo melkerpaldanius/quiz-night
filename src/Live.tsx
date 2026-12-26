@@ -22,6 +22,7 @@ import {
   answerLimit,
   awardsPoints,
   breakdown,
+  isRanked,
   isScored,
   numberFromInput,
   valid,
@@ -56,6 +57,7 @@ import {
   RemovableNames,
   TypedAnswers,
 } from "./HostTools.tsx";
+import { Favorites } from "./Favorites.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import { Notes } from "./Notes.tsx";
 import { TitleCard } from "./TitleCard.tsx";
@@ -94,6 +96,7 @@ const instructions = {
   multi: "Choose all that apply.",
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
+  favorites: "Tap your favorite first, then the next. Tap again to remove.",
   poll: "Poll",
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
@@ -254,7 +257,7 @@ export function Vote({
 }) {
   const [choice, select] = useState<number[]>([]);
   const [text, write] = useState("");
-  const order = q.type === "order",
+  const order = isRanked(q),
     many = q.type === "multi" || order,
     rating = q.type === "rating";
   const options = tiles(q);
@@ -492,14 +495,22 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
           {typeof correct === "string" && correct && (
             <h2>Answer · {correct}</h2>
           )}
-          {options.map((option) => (
-            <Bar
-              key={option.index}
+          {q.type === "favorites" ? (
+            <Favorites
               q={q}
-              option={option}
-              responses={responses}
+              results={responses}
+              mine={s.me && responses.find((r) => r.name === s.me?.name)}
             />
-          ))}
+          ) : (
+            options.map((option) => (
+              <Bar
+                key={option.index}
+                q={q}
+                option={option}
+                responses={responses}
+              />
+            ))
+          )}
           <Words session={session} s={s} q={q} />
         </div>
         {s.secret ? (

@@ -9,11 +9,17 @@ export function hasKey(q: Question) {
     "poll",
     "anonymous",
     "popular",
+    "favorites",
     "cloud",
     "open",
     "rating",
     "title",
   ].includes(q.type);
+}
+
+// An answer that gives every option a place.
+export function isRanked(q: Question) {
+  return q.type === "order" || q.type === "favorites";
 }
 
 // Decided by comparing everyone's answers, once voting has closed.
@@ -128,7 +134,7 @@ export function valid(q: Question, a: unknown): a is Answer {
     a.some((i) => i < 0 || i >= q.options.length)
   )
     return false;
-  if (q.type === "order") return a.length === q.options.length;
+  if (isRanked(q)) return a.length === q.options.length;
   return q.type === "multi" || a.length === 1;
 }
 

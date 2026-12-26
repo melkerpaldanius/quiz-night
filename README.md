@@ -11,7 +11,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Play tonight.** Start with seven ready-made quizzes and 110 questions.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
-- **Keep them guessing.** There are 13 question types, from photos and ordering to votes where the room decides who wins.
+- **Keep them guessing.** There are 14 question types, from photos and ordering to votes where the room decides who wins.
 - **Keep it yours.** Quizzes, photos and results stay on your computer.
 
 ## Features
@@ -59,6 +59,10 @@ Add a photo and a quote to any question. When the results are up, it glides, pop
 ### Votes where the room decides
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.
+
+Pizza or popcorn? With **Favorites in order**, everyone ranks the options on their phone. The shared screen shows what the whole room likes best, and how close it was.
+
+![The shared screen shows the combined order of four holiday ideas while a phone shows its player's own order beside it](docs/screens/favorites.png)
 
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
@@ -122,6 +126,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Number** | Type the exact number, or let the closest guess win | 500–1,000 |
 | **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
+| **Favorites in order** | Put all the answers in order, favorite first, and see what the room likes best | None |
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
@@ -241,7 +246,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 A quiz night should not stop halfway. Every change is tested automatically, from single scoring rules to full games.
 
-- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 16 rounds with 20 simulated phones.
+- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 17 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.

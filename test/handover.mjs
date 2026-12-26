@@ -178,7 +178,11 @@ async function vote(page, q, step) {
         : picks({ type: q.type, options }, step);
     for (const place of places) await tiles.nth(place).tap();
   }
-  if (["multi", "order", "cloud", "open", "text", "number"].includes(q.type))
+  if (
+    ["multi", "order", "cloud", "open", "text", "number", "favorites"].includes(
+      q.type,
+    )
+  )
     await click(page, "Submit");
   await text(page, received(q));
 }
@@ -311,7 +315,8 @@ try {
     );
   }
   await host.getByLabel("Import quiz", { exact: true }).setInputFiles(file);
-  await host.getByRole("button", { name: /15\. Which city/ }).waitFor();
+  const lastRound = rounds.length + ". " + rounds.at(-1).question.prompt;
+  await host.getByRole("button", { name: lastRound }).waitFor();
   const editorPhoto = process.env.LARGE_PHOTOS === "editor";
   if (editorPhoto) {
     const picture = rounds[10].question;
