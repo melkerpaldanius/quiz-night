@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Play a sound clip with a question on the shared screen, for a music round or a famous voice. Version 1.1.0 and earlier open such a quiz without its sounds, and saving it there leaves them out.
 - Play in two to six teams with your own phones. Players choose their team in the lobby, and the average of its players counts. The teams stand first on the results, on the podium and in the report, and the standings file gets a column for them.
 - Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
 - Open a moderated question box for guests to ask the host questions and support each other's questions.

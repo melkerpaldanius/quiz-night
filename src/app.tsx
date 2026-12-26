@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   RefreshCw,
 } from "lucide-react";
+import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
 import { SpotPhoto } from "./Spot.tsx";
 import { Live, Vote } from "./Live.tsx";
@@ -40,7 +41,7 @@ import {
   standingsCsv,
 } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
-import { blank, exportQuiz } from "./quiz.ts";
+import { blank } from "./quizDraft.ts";
 import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
@@ -296,6 +297,7 @@ function ReportRound({
       {question.image && !spot && (
         <Picture className="sample" src={question.image} alt="Question" />
       )}
+      {question.clip && <ClipButton src={question.clip} />}
       {spot && (
         <SpotPhoto
           src={question.image}
@@ -661,6 +663,7 @@ function StudyRound({ session }: { session: StudySession }) {
           mine={answer}
         />
       )}
+      {q.clip && <ClipButton key={"clip" + index} src={q.clip} />}
       {!answered &&
         (cards ? (
           <button onClick={() => record([])}>Show answer</button>
@@ -772,7 +775,10 @@ function useWholeQuiz({
     latest.current++;
     wait(false);
   }
-  function withQuiz(id: string, use: (whole: WholeQuiz) => void) {
+  function withQuiz(
+    id: string,
+    use: (whole: WholeQuiz, wanted: () => boolean) => void | Promise<void>,
+  ) {
     return run(async (request) => {
       const turn = ++latest.current;
       const wanted = () =>
@@ -780,7 +786,7 @@ function useWholeQuiz({
       wait(true);
       try {
         const whole = await loadQuiz(id);
-        if (wanted()) use(whole);
+        if (wanted()) await use(whole, wanted);
       } catch (e) {
         if (wanted()) throw e;
       } finally {
@@ -1307,7 +1313,14 @@ function QuizActions({
         <Copy />
         Duplicate quiz
       </button>
-      <button onClick={() => withQuiz(q.id, ({ quiz }) => exportQuiz(quiz))}>
+      <button
+        onClick={() =>
+          withQuiz(q.id, async ({ quiz }, wanted) => {
+            const { exportQuiz } = await import("./quiz.ts");
+            if (wanted()) exportQuiz(quiz);
+          })
+        }
+      >
         <Download />
         Export
       </button>

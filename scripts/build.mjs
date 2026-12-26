@@ -17,11 +17,11 @@ const browser = {
   metafile: true,
   target: "es2020",
 };
-// The app asks for this file when it needs a QR code.
-const qr = await build({
+// Players do not need QR codes or the schema for editing quiz files.
+const host = await build({
   ...browser,
-  entryPoints: ["src/qr.ts"],
-  outfile: "dist/qr.js",
+  entryPoints: { qr: "src/qr.ts", "quiz-file": "src/quiz.ts" },
+  outdir: "dist",
   format: "esm",
 });
 const web = await build({
@@ -30,12 +30,17 @@ const web = await build({
   outfile: "dist/app.js",
   plugins: [
     {
-      name: "separate-qr",
+      name: "separate-host-assets",
       setup({ onResolve }) {
-        onResolve({ filter: /\/qr\.ts$/, namespace: "file" }, ({ kind }) =>
-          kind === "dynamic-import"
-            ? { path: "/qr.js", external: true }
-            : undefined,
+        onResolve(
+          { filter: /^\.\/(qr|quiz)\.ts$/, namespace: "file" },
+          ({ kind, path }) => {
+            if (kind !== "dynamic-import") return;
+            return {
+              path: path === "./qr.ts" ? "/qr.js" : "/quiz-file.js",
+              external: true,
+            };
+          },
         );
       },
     },
@@ -65,6 +70,7 @@ for (const file of [
   "dist/app.css",
   "dist/app.js",
   "dist/qr.js",
+  "dist/quiz-file.js",
   "Start Quiz Night.command",
   "START HERE.txt",
   "LICENSE",
@@ -78,7 +84,7 @@ writeFileSync(
 
 // Include the licenses of the packages actually present in the browser and server bundles.
 const dirs = new Set();
-for (const result of [web, qr, server])
+for (const result of [web, host, server])
   for (const file of Object.keys(result.metafile.inputs)) {
     const dir = file.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1];
     if (dir) dirs.add(dir);

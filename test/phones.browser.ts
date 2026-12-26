@@ -1,9 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, firefox, webkit, type Locator, type Page } from "playwright";
+import {
+  chromium,
+  firefox,
+  webkit,
+  type Browser,
+  type Locator,
+  type Page,
+} from "playwright";
 import { PNG } from "pngjs";
 import type { Question } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
+import { soundUrl, wav } from "./sound.ts";
 import { spotBox } from "./photo.ts";
 
 // Most guests bring an iPhone, and the other tests use Chrome. This one plays an
@@ -19,6 +27,7 @@ const sample = new PNG({ width: 40, height: 30 });
 sample.data.fill(200);
 const image =
   "data:image/png;base64," + PNG.sync.write(sample).toString("base64");
+const soundQuestion = { prompt: "Which song?", clip: soundUrl("wav", wav(0.5)) };
 const texts = (...all: string[]) => all.map((text) => ({ text }));
 const pictures = [
   { text: "", image },
@@ -113,6 +122,14 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     /1 response/,
   ],
   [
+    soundQuestion,
+    async (p) => {
+      await p.getByText("Listen to the shared screen").waitFor();
+      await tile(p, 0).tap();
+    },
+    /Correct · \+1000 points/,
+  ],
+  [
     { ...typed("spot"), image, correct: [2500, 5000, 1000, 10_000, 7500] },
     async (p) => {
       const photo = p.locator(spotBox);
@@ -126,6 +143,30 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     /Correct · \+1000 points/,
   ],
 ];
+
+// A sound that a phone plays alone, in the engine of its own browser.
+async function listenAlone(phone: Page, id: string) {
+  await phone.goto(new URL("/?task=" + id, phone.url()).href);
+  await click(phone, "Play sound");
+  await phone.getByRole("button", { name: "Stop sound" }).waitFor();
+  await phone.getByRole("button", { name: "Play sound" }).waitFor();
+  assert.equal(await phone.getByText("could not play").count(), 0);
+}
+
+// A phone with the page open, and everything that goes wrong on it.
+async function guest(phones: Browser, address: URL) {
+  const context = await phones.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    locale: "en-US",
+  });
+  const phone = await context.newPage();
+  phone.setDefaultTimeout(15_000);
+  const errors: string[] = [];
+  phone.on("pageerror", (error) => errors.push(error.message));
+  await phone.goto(address.href);
+  return { phone, errors };
+}
 
 const wide = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -141,7 +182,7 @@ async function joinTeam(tv: Page, phone: Page) {
 async function checkPodium(phone: Page) {
   await phone.getByText("Final scores").waitFor();
   const team = phone.locator(".my-team", { hasText: "Hedgehogs" });
-  assert.match(await team.innerText(), /9,000 pts\s+#1 of 1/);
+  assert.match(await team.innerText(), /10,000 pts\s+#1 of 1/);
   for (const [view, winner] of [
     ["Players", ".critter:not(.team-mark *)"],
     ["Teams", ".team-mark"],
@@ -167,18 +208,17 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
     samePoints: true,
     questions: [question({ ...card, prompt: heading }), ...questions],
   });
-  const { host } = await evening(t, chrome, quiz);
-  const { page, pin } = await host("Draft");
-  const context = await phones.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    locale: "en-US",
+  const alone = draft({
+    id: "alone",
+    title: "Alone",
+    questions: [question(soundQuestion)],
   });
-  const phone = await context.newPage();
-  phone.setDefaultTimeout(15_000);
-  const errors: string[] = [];
-  phone.on("pageerror", (error) => errors.push(error.message));
-  await phone.goto(new URL("/?pin=" + pin, page.url()).href);
+  const { api, host } = await evening(t, chrome, quiz, alone);
+  const { page, pin } = await host("Draft");
+  const { phone, errors } = await guest(
+    phones,
+    new URL("/?pin=" + pin, page.url()),
+  );
   await click(phone, "Suggest a name");
   await phone.getByRole("radio", { name: "Frog" }).check();
   await click(phone, "Join game");
@@ -210,5 +250,6 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
     await click(page, i + 1 < rounds.length ? "Next question" : "Show podium");
   }
   await checkPodium(phone);
+  await listenAlone(phone, (await api("assign", { id: "alone" })).id);
   assert.deepEqual(errors, []);
 });

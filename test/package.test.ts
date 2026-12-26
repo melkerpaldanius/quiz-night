@@ -12,6 +12,7 @@ test("handover contains compiled launchers and web assets without personal data 
     "dist/index.html",
     "dist/app.js",
     "dist/qr.js",
+    "dist/quiz-file.js",
     "dist/app.css",
     "Third party notices.txt",
     "Phone test/Phone check.json",
@@ -114,7 +115,13 @@ function startPortableRelease(
 async function checkPublicAssets(url: string) {
   const index = await fetch(url);
   assert.match(await index.text(), /Quiz Night/);
-  for (const path of ["/app.js", "/qr.js", "/app.css", "/api/check"])
+  for (const path of [
+    "/app.js",
+    "/qr.js",
+    "/quiz-file.js",
+    "/app.css",
+    "/api/check",
+  ])
     assert.equal((await fetch(url + path)).status, 200);
   for (const path of ["/app/server.mjs", "/quizzes.sqlite", "/sessions.sqlite"])
     assert.equal((await fetch(url + path)).status, 404, path);
