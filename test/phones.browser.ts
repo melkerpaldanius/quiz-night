@@ -111,41 +111,13 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
   ],
 ];
 
-// Temporary: what the media element says in this engine, over many rounds.
+// A sound that a phone plays alone, in the engine of its own browser.
 async function listenAlone(phone: Page, id: string) {
-  await phone.addInitScript(() => {
-    const w = window as any;
-    const { play } = HTMLMediaElement.prototype;
-    HTMLMediaElement.prototype.play = function () {
-      const log: string[] = (w.log = []);
-      const from = performance.now();
-      const say = (what: string) =>
-        log.push(what + "@" + Math.round((performance.now() - from) / 100));
-      for (const name of ["playing", "pause", "ended", "error", "stalled"])
-        this.addEventListener(name, () =>
-          say(name + (this.error ? this.error.code + this.error.message : "")),
-        );
-      const result = play.call(this);
-      result.then(
-        () => say("resolved"),
-        (e) => say(e.name + " " + e.message),
-      );
-      return result;
-    };
-  });
-  const seen: Record<string, number> = {};
-  for (let i = 0; i < 40; i++) {
-    await phone.goto(new URL("/?task=" + id, phone.url()).href);
-    await click(phone, "Play sound");
-    await phone.getByRole("button", { name: "Stop sound" }).waitFor();
-    await phone.getByRole("button", { name: "Play sound" }).waitFor();
-    const failed = await phone.getByText("could not play").count();
-    const log = await phone.evaluate(() => (window as any).log.join(" | "));
-    const key = (failed ? "FAILED " : "fine ") + log;
-    seen[key] = (seen[key] ?? 0) + 1;
-  }
-  console.log("PROBE", JSON.stringify(seen, null, 1));
-  assert.ok(!Object.keys(seen).some((key) => key.startsWith("FAILED")));
+  await phone.goto(new URL("/?task=" + id, phone.url()).href);
+  await click(phone, "Play sound");
+  await phone.getByRole("button", { name: "Stop sound" }).waitFor();
+  await phone.getByRole("button", { name: "Play sound" }).waitFor();
+  assert.equal(await phone.getByText("could not play").count(), 0);
 }
 
 // A phone with the page open, and everything that goes wrong on it.
