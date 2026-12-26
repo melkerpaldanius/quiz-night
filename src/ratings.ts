@@ -28,8 +28,8 @@ export type Rated = {
 type Votes = Pick<Result, "answer">[];
 
 // Best first. Equal averages keep the order of the question, and things that
-// nobody rated come last. Both sums are whole numbers, so equal averages are
-// exactly the same, however many players rated each thing.
+// nobody rated come last. Sums and numbers of votes are whole, so equal averages
+// are exactly the same, however many players rated each thing.
 export function combineRatings(count: number, results: Votes): Rated[] {
   return Array.from({ length: count }, (_, index) => {
     const given = results.map(({ answer }) => Number(answer[index]));
