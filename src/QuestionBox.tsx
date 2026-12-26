@@ -4,13 +4,14 @@ import { hostQuestionLength, type QuestionBoxView } from "./questionBox.ts";
 type Props = {
   box?: QuestionBoxView | null;
   host: boolean;
+  review: boolean;
   disabled: boolean;
   send: (event: string, body: object, done?: () => void) => void;
 };
 
 type Controls = Omit<Props, "host">;
 
-function HostQuestionBox({ box, disabled, send }: Controls) {
+function HostQuestionBox({ box, disabled, review, send }: Controls) {
   const moderate = (action: string, id?: number) =>
     send("questionBox", { action, id });
   return (
@@ -22,7 +23,7 @@ function HostQuestionBox({ box, disabled, send }: Controls) {
       >
         {box?.open ? "Close question box" : "Open question box"}
       </button>
-      {!!box?.entries.length && (
+      {review && !!box?.entries.length && (
         <details>
           <summary>Review questions</summary>
           <ul>
@@ -53,6 +54,7 @@ function HostQuestionBox({ box, disabled, send }: Controls) {
           </ul>
         </details>
       )}
+      {box?.open && !review && <p>Review questions on a paired device.</p>}
       {box?.featured && (
         <section aria-label="Question from the room">
           <h2>Question from the room</h2>

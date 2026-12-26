@@ -11,10 +11,13 @@ before(async () => {
 after(() => browser?.close());
 
 test("a host approves a phone question before another phone can support it", async (t) => {
-  const { host, player } = await evening(t, browser, draft());
+  const { api, host, open, player } = await evening(t, browser, draft());
   const { page, pin } = await host("Draft");
   const ari = await player(pin, "Ari");
   const bo = await player(pin, "Bo");
+  const { key } = await api("pair");
+  const moderator = await open("/#pair=" + key);
+  await click(moderator, "Resume game " + pin);
   await click(page, "Open question box");
   const input = ari.getByRole("textbox", {
     name: "Your question for the host",
@@ -22,11 +25,13 @@ test("a host approves a phone question before another phone can support it", asy
   await input.fill("What should we play next?");
   await click(ari, "Send question");
   await ari.getByText("2 questions left").waitFor();
-  await page.getByText("Review questions").click();
-  await page.getByText("What should we play next?").waitFor();
+  await moderator.getByText("Review questions").click();
+  await moderator.getByText("What should we play next?").waitFor();
+  assert.equal(await page.getByText("Review questions").count(), 0);
+  assert.equal(await page.getByText("What should we play next?").count(), 0);
   assert.equal(await bo.getByText("What should we play next?").count(), 0);
 
-  await click(page, "Approve");
+  await click(moderator, "Approve");
   await bo.getByText("What should we play next?").waitFor();
   await click(bo, "Support");
   await bo.getByRole("button", { name: "Supported" }).waitFor();
@@ -34,7 +39,7 @@ test("a host approves a phone question before another phone can support it", asy
     await bo.getByRole("button", { name: "Supported" }).isDisabled(),
     true,
   );
-  await click(page, "Show on shared screen");
+  await click(moderator, "Show on shared screen");
   await page.getByRole("region", { name: "Question from the room" }).waitFor();
 
   await click(page, "Close question box");

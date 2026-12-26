@@ -529,6 +529,7 @@ type Ack = {
 type Props = {
   socket: Socket;
   host: boolean;
+  reviewQuestions?: boolean;
   initialPin: string;
   onExit: () => void;
   network: (pin: string) => ReactNode;
@@ -1377,7 +1378,8 @@ export function Live(props: Props) {
       <QuestionBox
         key={s.pin}
         box={s.questionBox}
-        host={Boolean(host)}
+        host={host}
+        review={Boolean(props.reviewQuestions)}
         disabled={!online || session.busy}
         send={(event, body, done) =>
           session.request(event, { ...expected(s), ...body }, done)
