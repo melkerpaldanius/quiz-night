@@ -5,8 +5,8 @@ import type { Question, Quiz } from "./types.ts";
 type Random = (max: number) => number;
 const dice: Random = (max) => Math.floor(Math.random() * max);
 
-// The caller has to name its source. Anonymous votes need one that nobody can
-// predict, so there is no default to fall back on.
+// The caller has to name its source. Answers without names need one that nobody
+// can predict, so there is no default to fall back on.
 export function shuffle<T>(list: T[], random: Random): T[] {
   const mixed = [...list];
   for (let i = mixed.length - 1; i > 0; i--) {

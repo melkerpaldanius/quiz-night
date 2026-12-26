@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setTimeout as delay } from "node:timers/promises";
 import { answerText } from "../src/answers.ts";
 import { readAs } from "../src/text.ts";
 import { awardsPoints, isScored } from "../src/scoring.ts";
@@ -106,7 +105,7 @@ test("the order of anonymous votes does not follow the order of the players", as
       phones[i].send("vote", { index, answer: [choice] }),
     );
     next();
-    while (host.screen.state!.phase !== "results") await delay(1);
+    await untilPhase(() => host.screen.state, "results");
   }
   next();
   const orders = reports[0].rounds.map(({ results }) =>
