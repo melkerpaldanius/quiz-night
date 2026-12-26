@@ -69,6 +69,8 @@ type Session = {
   auto?: number;
   paused?: boolean;
   problem?: string;
+  // The address of the picture behind the lobby.
+  cover?: string;
   // The names of the teams, if the host has turned them on.
   teams?: string[];
   // Join keys of removed players, whose phones may still try to come back.
@@ -218,6 +220,7 @@ function publish(g: Session, only?: Socket) {
         : {
             ...state,
             problem: g.problem,
+            cover: state.phase === "lobby" ? g.cover : undefined,
             questionBox: g.questionBox.view(),
             hasHiddenWords:
               (state.phase === "results" &&
@@ -417,7 +420,12 @@ type Timings = {
   // Without a time limit, a phone that dropped out has this long to come back.
   lostMs?: number;
 };
-type Photos = { present: (question: Question) => Question; clear: () => void };
+type Photos = {
+  present: (question: Question) => Question;
+  // Without it, a game has no cover.
+  publish?: (image?: string) => string | undefined;
+  clear: () => void;
+};
 // Each server owns one room. Sockets can stay connected across sessions,
 // so resolve the active game when a message arrives.
 type Room = {
@@ -628,6 +636,15 @@ function close(room: Room) {
   room.current = undefined;
 }
 
+// A game starts without its cover rather than not at all.
+function coverOf({ photos }: Room, { image }: Quiz) {
+  try {
+    return photos?.publish?.(image);
+  } catch {
+    return undefined;
+  }
+}
+
 function start(room: Room, socket: Socket, message: Message): Reply {
   const { id, mix } = message;
   const untimed = message.untimed === true || undefined;
@@ -658,6 +675,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     quiz: untimed ? { ...quiz, samePoints: true } : quiz,
     untimed,
     pin,
+    cover: coverOf(room, quiz),
     index: 0,
     openedAt: 0,
     phase: "lobby",

@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { answerText } from "../src/answers.ts";
 import { awardsPoints, isScored } from "../src/scoring.ts";
 import type { Question, Rank, Result, State } from "../src/types.ts";
+import { blank } from "../src/quiz.ts";
 import { item } from "./question.ts";
 import { party, position, room, until } from "./room.ts";
 
@@ -889,4 +890,47 @@ test("an animal follows its player through the game, a reconnect and the report"
   const [{ ranks }] = game.reports;
   assert.equal(ranks.find(({ name }) => name === "Bo")!.animal, "bat");
   assert.ok(!("animal" in ranks.find(({ name }) => name === "Ari")!));
+});
+
+test("the cover is on the shared screen in the lobby, and nowhere else", async () => {
+  const published: string[] = [];
+  const photos = {
+    present: (question: Question) => question,
+    publish: (image?: string) => {
+      if (image) published.push(image);
+      return image && "/photos/cover";
+    },
+    clear() {},
+  };
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const question = { ...blank("single"), prompt: "Which?" };
+  const set = room([question], { photos, quiz: { image } });
+  const game = party(set, "Ari");
+  const [ari] = game.phones;
+  await until(() => game.state().ranks.length === 1);
+  assert.equal(game.state().cover, "/photos/cover");
+  assert.equal(ari.screen.state!.cover, undefined, "phones save their data");
+  game.next();
+  await until(() => game.state().phase === "question");
+  assert.equal(game.state().cover, undefined);
+  assert.deepEqual(published, [image], "one address for the whole lobby");
+  assert.doesNotMatch(JSON.stringify(game.state()), /base64/);
+});
+
+test("a lobby without a cover, or with one that cannot be read, opens as before", () => {
+  const broken = {
+    present: (question: Question) => question,
+    publish: (image?: string) => {
+      if (image) throw Error("unreadable");
+      return undefined;
+    },
+    clear() {},
+  };
+  for (const image of [undefined, "data:image/png;base64,broken"]) {
+    const quiz = { image };
+    const set = room([item(2, "single", [0])], { photos: broken, quiz });
+    const { state } = party(set);
+    assert.equal(state().phase, "lobby");
+    assert.equal(state().cover, undefined);
+  }
 });

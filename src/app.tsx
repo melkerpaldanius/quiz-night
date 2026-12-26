@@ -45,6 +45,7 @@ import { asked, onlyCards } from "./cards.ts";
 import { describeRound } from "./report.ts";
 import { answerText, letterOf } from "./answers.ts";
 import type { Answer, Question, Quiz, QuizSummary, Report } from "./types.ts";
+import { LibraryCover } from "./Cover.tsx";
 import { Critter } from "./Critter.tsx";
 import { Mark, Nightscape } from "./Owl.tsx";
 import "./home.css";
@@ -748,6 +749,7 @@ const noChoices = { id: "", mix: false, untimed: false };
 
 type WholeQuiz = { quiz: Quiz; version: string };
 const loadQuiz = (id: string): Promise<WholeQuiz> => api("quiz", { id });
+const loadCover = async (id: string) => (await api("cover", { id })).image;
 
 // Fetches a quiz with its photos for what the host wants to do with it. Another
 // choice in the meantime wins, so that no old one opens by surprise.
@@ -855,13 +857,14 @@ function LibraryEditor({
           await refresh(++revision.current);
         } catch {
           // The write succeeded, so list what it saved.
-          const { title, theme, questions } = quiz;
+          const { title, theme, questions, image } = quiz;
           const saved = {
             id,
             title,
             theme,
             stamp,
             questions: questions.length,
+            ...(image && { cover: true as const }),
           };
           update({
             ...l,
@@ -1205,6 +1208,7 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
         style={{ "--stage": q.theme } as React.CSSProperties}
       >
         <Nightscape />
+        {q.cover && <LibraryCover quiz={q} load={loadCover} />}
         <div className="copy">
           <b>{count(q.questions, "question")}</b>
           <h2>{q.title}</h2>

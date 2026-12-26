@@ -44,12 +44,13 @@ const library = {
 type Shown = { quizzes: Quiz[]; versions?: Record<string, string> };
 const listed = ({ versions = {}, ...rest }: Shown) => ({
   ...rest,
-  quizzes: rest.quizzes.map(({ id, title, theme, questions }) => ({
+  quizzes: rest.quizzes.map(({ id, title, theme, questions, image }) => ({
     id,
     title,
     theme,
     questions: questions.length,
     stamp: "stamp-" + versions[id],
+    ...(image && { cover: true as const }),
   })),
 });
 function whole({ quizzes, versions }: Shown, id: string) {
@@ -208,6 +209,57 @@ test("adding from another quiz waits for its questions, and can try again", asyn
   await page.locator(".qe-picks input").check();
   await add.click();
   await page.getByRole("button", { name: /^2\. / }).waitFor();
+});
+
+const white =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='40'%3E%3Crect width='60' height='40' fill='white'/%3E%3C/svg%3E";
+
+test("the library shows the cover of the chosen quiz, and the night sky without one", async (t) => {
+  const slow = Promise.withResolvers<object>();
+  const asked: string[] = [];
+  const covered = (id: string, title: string) => ({
+    ...quiz,
+    id,
+    title,
+    image: white,
+  });
+  const shelf = {
+    ...two,
+    quizzes: [
+      covered("saved", "Summer"),
+      covered("slow", "Slow"),
+      { ...quiz, id: "bare", title: "Bare" },
+      covered("broken", "Broken"),
+    ],
+  };
+  const { page } = await fixture(t, (action, { id }) => {
+    if (action === "library") return shelf;
+    if (action !== "cover") return;
+    asked.push(id);
+    if (id === "broken") return Error("Restore the photo");
+    return id === "slow" ? slow.promise : { image: white };
+  });
+  const cover = page.locator(".cover img");
+  const pick = async (title: string) => {
+    await page.locator(".pack").filter({ hasText: title }).click();
+    await page.locator(".cover h2").getByText(title).waitFor();
+  };
+  await cover.waitFor();
+  assert.equal(await cover.getAttribute("alt"), "", "the title says it");
+  await pick("Slow");
+  assert.equal(await cover.count(), 0, "not the cover of another quiz");
+  await pick("Bare");
+  const late = page.waitForResponse("**/api/cover");
+  slow.resolve({ image: white });
+  await (await late).finished();
+  assert.equal(await cover.count(), 0);
+  const failed = page.waitForResponse("**/api/cover");
+  await pick("Broken");
+  await (await failed).finished();
+  assert.equal(await cover.count(), 0);
+  assert.ok(await page.locator(".cover .nightscape").isVisible());
+  assert.equal(await page.getByRole("alert").count(), 0, "it is decoration");
+  assert.deepEqual(asked, ["saved", "slow", "broken"]);
 });
 
 test("the bin names the version that the list shows", async (t) => {

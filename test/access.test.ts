@@ -55,6 +55,7 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
     network: {},
     library: {},
     quiz: { id: quiz.id },
+    cover: { id: quiz.id },
     report: { id: "1" },
     save: { quiz: { ...quiz, title: "Taken" }, version },
     delete: { id: quiz.id, stamp: quizzes[0].stamp },

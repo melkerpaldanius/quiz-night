@@ -340,6 +340,13 @@ function QuizToolbar({
           onChange={(e) => edit({ theme: e.target.value })}
         />
       </label>
+      <Photo
+        run={run}
+        label="Cover picture"
+        empty="＋ Cover"
+        value={draft.image}
+        change={(image) => edit({ image })}
+      />
       <label>
         <input
           type="checkbox"
@@ -449,6 +456,7 @@ const noSettings = {
   tune: undefined,
   samePoints: undefined,
   secret: undefined,
+  image: undefined,
 };
 
 function ToolButtons({

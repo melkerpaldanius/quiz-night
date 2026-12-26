@@ -1,7 +1,9 @@
 import { kinds, type Kind } from "../src/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { duplicateQuiz } from "../src/draft.ts";
 import { parsePaste, validate, blank } from "../src/quiz.ts";
+import { starters } from "../src/starter.ts";
 
 const image =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
@@ -322,4 +324,29 @@ test("every type with choices takes up to six answers, and the key can name each
   }
   assert.throws(() => validate(quiz("single", 6, [6])));
   assert.throws(() => validate(quiz("boolean", 6, [0])), /True and False/);
+});
+
+test("a quiz can have a cover, which counts towards its size", () => {
+  const cover = "data:image/jpeg;base64,/9j/" + "A".repeat(400);
+  const plain = validate(starters[0]);
+  assert.ok(!("image" in plain));
+  const covered = validate({ ...plain, image: cover });
+  assert.equal(covered.image, cover);
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(covered))), covered);
+  assert.equal(duplicateQuiz(covered).image, cover);
+  for (const image of [
+    "https://example.com/a.jpg",
+    "data:text/html;base64,QQ==",
+  ])
+    assert.throws(() => validate({ ...plain, image }));
+  const large = "data:image/jpeg;base64,/9j/" + "A".repeat(1_900_000);
+  const questions = [..."BCDE"].map((letter) => ({
+    ...plain.questions[0],
+    image: large.replaceAll("A", letter),
+  }));
+  assert.ok(validate({ ...plain, questions }));
+  assert.throws(
+    () => validate({ ...plain, questions, image: large }),
+    /too large/,
+  );
 });
