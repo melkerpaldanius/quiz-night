@@ -17,6 +17,13 @@ import {
 } from "./quiz.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
 import { asked, isCard, nameAt } from "./cards.ts";
+import {
+  addChoice,
+  markChoice,
+  markedChoices,
+  placeChoice,
+  removeChoice,
+} from "./choices.ts";
 import { CardFields } from "./CardFields.tsx";
 import { scoreFor, tuneNames, type Tune } from "./music.ts";
 import { playMusic } from "./playMusic.ts";
@@ -30,7 +37,9 @@ import {
   type DraftIssue,
   changeTypeAgain,
   firstDraftIssue,
+  firstAdded,
   isUntouched,
+  moveQuestion,
   validTimer,
   copyQuestion,
   insertQuestions as insertAfter,
@@ -613,9 +622,8 @@ function QuestionList({
   const { draft, index, questions, edit, setIndex, issue, setError } = state;
   // Cards belong between questions, so a new one follows the open question.
   function addCard() {
-    const list = insertAfter(draft, index, [blank("title")]);
-    edit({ questions: list });
-    setIndex(list.length > questions.length ? index + 1 : 0);
+    edit({ questions: insertAfter(draft, index, [blank("title")]) });
+    setIndex(firstAdded(questions, index));
   }
   return (
     <aside>
@@ -797,7 +805,6 @@ type AnswerFields = Pick<Draft, "q" | "update" | "feedback" | "issue" | "run">;
 function Answers({ state }: { state: AnswerFields }) {
   const { q, update, feedback } = state;
   const { options, type } = q;
-  const key = Array.isArray(q.correct) ? q.correct : [];
   return (
     <>
       {options.map((_, i) => (
@@ -806,15 +813,7 @@ function Answers({ state }: { state: AnswerFields }) {
       {options.length > 0 &&
         options.length < maxAnswers &&
         type !== "boolean" && (
-          <button
-            className="secondary"
-            onClick={() =>
-              update({
-                options: [...options, { text: "" }],
-                correct: type === "order" ? [...key, options.length] : key,
-              })
-            }
-          >
+          <button className="secondary" onClick={() => update(addChoice(q))}>
             Add answer
           </button>
         )}
@@ -885,15 +884,10 @@ function Choice({ state, index: i }: { state: AnswerFields; index: number }) {
   const { q, update, feedback, issue, run } = state;
   const { options, type } = q;
   const o = options[i];
-  const key = Array.isArray(q.correct) ? q.correct : [];
   function setChoice(i: number, patch: Partial<Question["options"][number]>) {
     update({
       options: options.map((o, j) => (j === i ? { ...o, ...patch } : o)),
     });
-  }
-  function remove(i: number) {
-    const correct = key.filter((k) => k !== i).map((k) => (k > i ? k - 1 : k));
-    update({ options: options.filter((_, j) => j !== i), correct });
   }
   return (
     <div className="qe-line">
@@ -919,7 +913,7 @@ function Choice({ state, index: i }: { state: AnswerFields; index: number }) {
         <button
           className="secondary"
           aria-label={"Remove answer " + (i + 1)}
-          onClick={() => remove(i)}
+          onClick={() => update(removeChoice(q, i))}
         >
           ×
         </button>
@@ -937,42 +931,25 @@ function AnswerKey({
 }) {
   const { q, update, feedback } = state;
   const { options, type } = q;
-  const key = Array.isArray(q.correct) ? q.correct : [];
+  const marked = markedChoices(q);
   const scored = hasChoiceKey(type);
-  function check(i: number) {
-    update({
-      correct:
-        type !== "multi"
-          ? [i]
-          : key.includes(i)
-            ? key.filter((k) => k !== i)
-            : [...key, i].sort(),
-    });
-  }
-  function position(i: number, rank: number) {
-    const correct = [...key];
-    const old = correct.indexOf(i);
-    correct[old] = correct[rank];
-    correct[rank] = i;
-    update({ correct });
-  }
   return (
     <>
       {scored && (
         <input
           type={type === "multi" ? "checkbox" : "radio"}
           name={type === "multi" ? undefined : "correct"}
-          checked={key.includes(i)}
+          checked={marked.includes(i)}
           aria-label={"Correct answer " + (i + 1)}
           {...(i === 0 && feedback("correct"))}
-          onChange={() => check(i)}
+          onChange={() => update(markChoice(q, i))}
         />
       )}
       {type === "order" && (
         <select
           aria-label={"Position of answer " + (i + 1)}
-          value={key.indexOf(i)}
-          onChange={(e) => position(i, Number(e.target.value))}
+          value={marked.indexOf(i)}
+          onChange={(e) => update(placeChoice(q, i, Number(e.target.value)))}
         >
           {options.map((_, j) => (
             <option key={j} value={j}>
@@ -993,10 +970,7 @@ function QuestionActions({
   const { questions, index, q, edit, setIndex } = state;
   const what = isCard(q) ? "title card" : "question";
   function move(delta: number) {
-    const list = [...questions];
-    list.splice(index, 1);
-    list.splice(index + delta, 0, q);
-    edit({ questions: list });
+    edit({ questions: moveQuestion(questions, index, delta) });
     setIndex(index + delta);
   }
   function duplicateQuestion() {

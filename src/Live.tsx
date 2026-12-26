@@ -35,6 +35,13 @@ import { Reader, useReader } from "./Reader.tsx";
 import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
 import { animals, pickAnimal, type Animal } from "./animals.ts";
+import {
+  inRightOrder,
+  isComplete,
+  markedChoices,
+  tapChoice,
+  votesFor,
+} from "./choices.ts";
 import { Cover } from "./Cover.tsx";
 import { Critter } from "./Critter.tsx";
 import { Mark } from "./Owl.tsx";
@@ -78,7 +85,7 @@ import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
 import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
-import { cloudTask, isWords, wordLimit } from "./words.ts";
+import { cloudTask, wordLimit } from "./words.ts";
 import { SeveralWords } from "./Words.tsx";
 
 function tiles(q: Question) {
@@ -264,12 +271,7 @@ export function Vote({
   function choose(index: number) {
     if (!onVote) return;
     if (!many) onVote([index]);
-    else
-      select(
-        choice.includes(index)
-          ? choice.filter((v) => v !== index)
-          : [...choice, index],
-      );
+    else select(tapChoice(choice, index));
   }
 
   return (
@@ -296,7 +298,7 @@ export function Vote({
       {many && onVote && (
         <button
           className="vote-submit"
-          disabled={order ? choice.length !== options.length : !choice.length}
+          disabled={!isComplete(q, choice)}
           onClick={() => onVote(choice)}
         >
           Submit
@@ -366,11 +368,8 @@ function Bar({
   option: ReturnType<typeof tiles>[number];
   responses: Result[];
 }) {
-  const count = responses.filter(
-    ({ answer }) =>
-      Array.isArray(answer) && !isWords(answer) && answer.includes(index),
-  ).length;
-  const position = Array.isArray(q.correct) ? q.correct.indexOf(index) : -1;
+  const count = votesFor(responses, index);
+  const position = markedChoices(q).indexOf(index);
   const order = q.type === "order";
   return (
     <div className={"live-bar" + (position >= 0 ? " right" : "")}>
@@ -479,9 +478,7 @@ function OpenAnswers({ session, s }: StageProps) {
 function Results({ session, s, q }: StageProps & { q: Question }) {
   const responses = s.results ?? [];
   const { correct } = q;
-  const options = tiles(q);
-  if (q.type === "order" && Array.isArray(correct))
-    options.sort((a, b) => correct.indexOf(a.index) - correct.indexOf(b.index));
+  const options = inRightOrder(q, tiles(q));
   const wordy = options.some((o) => o.text.length > 75);
   return (
     <>
