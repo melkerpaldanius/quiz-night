@@ -701,6 +701,8 @@ function Study({
   );
 }
 
+const loadLibrary = (): Promise<Library> => api("library", { summaries: true });
+
 function useLibrary(initial: Library) {
   const [l, update] = useState(initial);
   const revision = useRef(0);
@@ -712,7 +714,7 @@ function useLibrary(initial: Library) {
     });
   }
   async function refresh(request: number) {
-    const data = await api("library");
+    const data = await loadLibrary();
     if (request !== revision.current) return;
     update(data);
     checkActive(request);
@@ -1332,7 +1334,7 @@ async function start() {
   if (token) {
     // Back after a dropout, or after a restart that needs new access.
     socket.io.on("reconnect", () => void api("network").catch(() => {}));
-    root.render(<Home initial={await api("library")} />);
+    root.render(<Home initial={await loadLibrary()} />);
   } else {
     // Pasting a pairing link on the PIN page changes only the URL fragment.
     window.addEventListener("hashchange", () => {

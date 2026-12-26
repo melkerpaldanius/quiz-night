@@ -88,6 +88,7 @@ async function fixture(
     if (json instanceof Error)
       return route.fulfill({ status: 409, json: { error: json.message } });
     if (action === "library") {
+      assert.equal(body.summaries, true);
       const answer = json as Shown;
       if (turn > newest) [newest, shown] = [turn, answer];
       json = listed(answer);
