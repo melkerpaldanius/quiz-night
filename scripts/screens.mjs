@@ -226,6 +226,13 @@ async function reveal(host, phone, name) {
   await Promise.all([inPhase(host, "results"), inPhase(phone, "results")]);
 }
 
+// The next game cannot start before this one is over.
+async function endGame(host) {
+  await click(host, "End game");
+  await click(host, "Close without saving");
+  await host.getByRole("heading", { name: "My quizzes" }).waitFor();
+}
+
 async function capturePhones(link) {
   const names = ["Ari", "Bo", "Cleo", "Dani"];
   const phones = await Promise.all(names.map(() => open(link, 375, 750)));
@@ -385,8 +392,7 @@ async function captureEnds() {
   await reveal(host, phones[0]);
   await settle(host);
   await pair("ends", host, phones[0]);
-  await click(host, "Show podium");
-  await click(host, "Finish");
+  await endGame(host);
 }
 
 async function captureFavorites() {
@@ -419,6 +425,7 @@ async function captureFavorites() {
   }
   await reveal(host, phones[3]);
   await pair("favorites", host, phones[3]);
+  await endGame(host);
 }
 
 function addSampleReport() {
@@ -492,6 +499,7 @@ async function captureTeams(host) {
   await answer(host, phones, [1, 1, 1, 0, 1, 2, 1]);
   await reveal(host, ari);
   await pair("team-results", host, ari);
+  await endGame(host);
 }
 
 const post = (action, body) =>
@@ -600,6 +608,7 @@ async function captureSpot(host) {
     await phones[i].locator(".receipt").waitFor();
   }
   await reveal(host, phones[0], "spot");
+  await endGame(host);
 }
 
 async function captureWorksheet() {
