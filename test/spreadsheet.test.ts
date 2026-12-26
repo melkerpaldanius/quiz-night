@@ -121,3 +121,11 @@ test("the text format is unchanged, also with tabs or quotes inside a line", () 
   ]);
   assert.throws(() => parsePaste("Why?\nA\nB"), /^Error: Question 1 needs/);
 });
+
+test("a loose quote and a tab do not join separate plain-text questions", () => {
+  const pasted = ['"', "* a", "a", "", "a", '"\t*a\ta', "* a"].join("\n");
+  assert.deepEqual(short(pasted), [
+    ["single", '"', ["a", "a"], [0]],
+    ["single", "a", ['"\t*a\ta', "a"], [1]],
+  ]);
+});
