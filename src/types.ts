@@ -12,7 +12,8 @@ export const kinds = [
   "rating",
   "cloud",
 ] as const;
-export type Kind = (typeof kinds)[number];
+// A title card stands between the questions and asks nothing. See src/cards.ts.
+export type Kind = (typeof kinds)[number] | "title";
 export type Answer = number[] | string;
 export type Motion = "glide" | "pop" | "bounce";
 // A draft can lack the photo. A saved quiz cannot.
@@ -20,6 +21,8 @@ export type Meme = { image?: string; text: string; motion: Motion };
 export type Question = {
   type: Kind;
   prompt: string;
+  // What a title card says under its heading.
+  text?: string;
   image?: string;
   stepPhoto?: boolean;
   options: { text: string; image?: string }[];
@@ -46,7 +49,7 @@ export type Quiz = {
 };
 // A quiz as the library lists it, without its photos.
 export type QuizSummary = Pick<Quiz, "id" | "title" | "theme"> & {
-  // How many there are.
+  // How many there are, without title cards.
   questions: number;
   // Changes when the saved quiz does.
   stamp: string;
@@ -92,8 +95,15 @@ export type State = {
     | "locked"
     | "spotlight"
     | "results"
+    | "card"
     | "finished";
+  // The place in the quiz, title cards included. Messages refer to it.
   index: number;
+  // How many title cards there are up to here, which have no number.
+  cards?: number;
+  // A title card comes next, instead of a question or the podium.
+  cardNext?: boolean;
+  // Questions only.
   total: number;
   question?: Question;
   deadline: number;

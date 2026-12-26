@@ -4,6 +4,7 @@ import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { withoutAnswer } from "./answers.ts";
 import { award, withApproved, type Standing } from "./award.ts";
+import { asked, cardsUpTo, isCard, onlyCards } from "./cards.ts";
 import { memeTime, withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
@@ -93,14 +94,27 @@ function voteStatus(g: Session, player?: Player | null) {
   };
 }
 
+// Title cards leave no round behind, so the latest one is not that of the index.
+const latest = (g: Session) => g.rounds.at(-1)!;
+
+// How far the evening has come, without title cards in the count.
+function progress({ quiz: { questions }, index }: Session) {
+  const next = questions[index + 1];
+  return {
+    index,
+    cards: cardsUpTo(questions, index) || undefined,
+    cardNext: (next && isCard(next)) || undefined,
+    total: asked(questions).length,
+  };
+}
+
 // What the shared screen shows now. Phones get a part of it.
 function describe(g: Session): State {
   const {
     pin,
     phase,
-    index,
     deadline,
-    quiz: { title, theme, music, samePoints, questions },
+    quiz: { title, theme, music, samePoints },
   } = g;
   const state: State = {
     pin,
@@ -108,11 +122,10 @@ function describe(g: Session): State {
     theme,
     music,
     samePoints,
-    index,
+    ...progress(g),
     phase,
     deadline,
     serverTime: Date.now(),
-    total: questions.length,
     ranks: shownRanks(g),
     secret: isSecret(g) || undefined,
     count: [...g.players.values()].filter((p) => p.vote).length,
@@ -126,15 +139,15 @@ function describe(g: Session): State {
     state.pictures = g.loading.pictures;
     state.waiting = g.loading.waiting.size;
   }
-  if ((phase === "question" || phase === "locked") && g.displayed)
+  if (["question", "locked", "card"].includes(phase) && g.displayed)
     state.question = withoutAnswer(g.displayed);
   if (phase === "results" && !state.secret)
     state.previousOrder = g.previousOrder;
-  if (phase === "locked") state.participants = g.rounds[index].participants;
+  if (phase === "locked") state.participants = latest(g).participants;
   if (phase === "results" || phase === "spotlight") {
     state.question = g.displayed;
-    state.results = g.rounds[index].results.filter((result) => !result.hidden);
-    state.participants = g.rounds[index].participants;
+    state.results = latest(g).results.filter((result) => !result.hidden);
+    state.participants = latest(g).participants;
   }
   return state;
 }
@@ -167,7 +180,7 @@ function publish(g: Session, only?: Socket) {
             problem: g.problem,
             hasHiddenWords:
               (state.phase === "results" &&
-                g.rounds[g.index].results.some((result) => result.hidden)) ||
+                latest(g).results.some((result) => result.hidden)) ||
               undefined,
             approved: g.approved.length ? g.approved : undefined,
           },
@@ -230,7 +243,7 @@ function approve(room: Room, g: Session, message: Message): Reply {
   if (question.type !== "text")
     return { error: "Only typed answers can be approved." };
   const word = readAs(answer);
-  const wasWrong = g.rounds[g.index].results.some(
+  const wasWrong = latest(g).results.some(
     (vote) =>
       readAs(String(vote.answer)) === word && !points(question, vote.answer, 1),
   );
@@ -239,7 +252,7 @@ function approve(room: Room, g: Session, message: Message): Reply {
   g.approved = g.approved.filter((other) => other !== word);
   if (approved) g.approved.push(word);
   const regraded = withApproved(question, g.approved);
-  g.rounds[g.index].question = withoutMeme(regraded);
+  latest(g).question = withoutMeme(regraded);
   for (const { player } of g.counted)
     if (player.vote)
       player.vote.points = points(regraded, player.vote.answer, player.left!);
@@ -254,7 +267,7 @@ function approve(room: Room, g: Session, message: Message): Reply {
 function moderate(g: Session, { word }: Message): Reply {
   if (g.phase !== "results" || g.quiz.questions[g.index].type !== "cloud")
     return { error: "Wait for a word cloud." };
-  const results = g.rounds[g.index].results;
+  const { results } = latest(g);
   if (word === null) {
     for (const result of results) delete result.hidden;
   } else {
@@ -490,6 +503,15 @@ function lock(room: Room, g: Session) {
   });
 }
 
+// Stays up until a host goes on, also in a game that moves on by itself. Nobody
+// races against a clock here, so nobody has to wait for the photo.
+function showCard(g: Session) {
+  clearTimeout(g.timer);
+  g.phase = "card";
+  g.deadline = 0;
+  publish(g);
+}
+
 function startRound(room: Room, g: Session, index: number): Reply {
   const { photos } = room;
   const question = g.quiz.questions[index];
@@ -505,6 +527,10 @@ function startRound(room: Room, g: Session, index: number): Reply {
   for (const p of g.players.values()) {
     delete p.vote;
     delete p.rank.movement;
+  }
+  if (isCard(question)) {
+    showCard(g);
+    return {};
   }
   const pictures = photos ? picturesIn(g.displayed) : [];
   if (!pictures.length) {
@@ -575,6 +601,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     };
   }
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
+  if (!asked(quiz.questions).length) return { error: onlyCards };
   close(room);
   const pin = String(randomInt(100000, 1000000));
   // One mixed copy lasts the whole game, so that a phone that comes back, the
@@ -736,11 +763,11 @@ function skipQuestion(room: Room, g: Session): Reply {
     return { error: "The question is no longer open." };
   clearTimeout(g.timer);
   g.deadline = 0;
-  g.rounds[g.index] = {
+  g.rounds.push({
     question: g.quiz.questions[g.index],
     results: [],
     skipped: true,
-  };
+  });
   for (const player of g.players.values()) delete player.vote;
   // If loading or saving fails, the host can retry from the skipped round.
   g.displayed = undefined;
@@ -916,9 +943,10 @@ function hostControls(room: Room, socket: Socket) {
   control("approve", (g, body) => approve(room, g, body));
   control("next", (g) => advance(room, g, socket));
   control("skip", (g) => skipQuestion(room, g));
-  // Ends the evening early. Only results have been counted and recorded.
+  // Ends the evening early. Only results have been counted and recorded, and
+  // they still stand during a break.
   control("podium", (g) =>
-    g.phase === "results"
+    g.phase === "results" || (g.phase === "card" && g.rounds.length)
       ? finish(room, g)
       : { error: "Wait for the results." },
   );

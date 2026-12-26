@@ -4,7 +4,9 @@ import type { Question, Answer, Result, Rank } from "./types.ts";
 
 // The host knows the answer. Opinions have none.
 export function hasKey(q: Question) {
-  return !["poll", "anonymous", "popular", "cloud", "rating"].includes(q.type);
+  return !["poll", "anonymous", "popular", "cloud", "rating", "title"].includes(
+    q.type,
+  );
 }
 
 // Decided by comparing everyone's answers, once voting has closed.

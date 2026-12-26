@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ephyra::{gens, Arbitrary, BoxGen, Gen, GenExt, Source};
 use quiz_night_properties::{
-    ask, items, quiz_json, quiz_with, shown_order, straighten, Item, Junk, Kind, Rules, SPELLINGS,
+    ask, items, quiz_json, quiz_with, quizzes, shown_order, straighten, Item, Junk, Kind, Rules,
+    SPELLINGS,
 };
 use serde_json::{json, Value};
 use unicode_normalization::UnicodeNormalization;
@@ -225,9 +226,9 @@ fn step(g: &mut Source) -> Step {
 
 #[derive(Clone, Debug, PartialEq, Arbitrary)]
 struct Evening {
-    #[ephyra(gen = items())]
+    #[ephyra(gen = quizzes())]
     quiz: Vec<Item>,
-    #[ephyra(gen = items())]
+    #[ephyra(gen = quizzes())]
     other: Vec<Item>,
     rules: Rules,
     /// Removed in the lobby, before anything else happens.
@@ -325,6 +326,7 @@ enum Phase {
     Locked,
     Spotlight,
     Results,
+    Card,
     Finished,
 }
 
@@ -338,6 +340,7 @@ impl Phase {
             "locked",
             "spotlight",
             "results",
+            "card",
             "finished",
         ][self as usize]
     }
@@ -435,6 +438,13 @@ impl Game {
     fn item(&self) -> &Item {
         &self.quiz[self.index]
     }
+    fn is_last(&self) -> bool {
+        self.index + 1 == self.quiz.len()
+    }
+    /// guide.md: "End the evening early after any question", or during a break.
+    fn has_scores(&self) -> bool {
+        self.phase == Phase::Results || (self.phase == Phase::Card && !self.rounds.is_empty())
+    }
     fn has_screen(&self) -> bool {
         self.seats.values().any(Option::is_none)
     }
@@ -499,16 +509,21 @@ impl Game {
             self.schedule(now);
         }
     }
-    /// The next question, or its pictures.
+    /// The next question, its pictures, or a title card.
     fn open(&mut self, now: u64) {
-        self.index += usize::from(self.phase == Phase::Results);
+        self.index += usize::from(matches!(self.phase, Phase::Results | Phase::Card));
         self.before = None;
         self.paused = false;
         for p in &mut self.players {
             p.vote = None;
             p.movement = None;
         }
-        if self.item().image.is_some() || self.item().kind == Kind::Picture {
+        // guide.md: "The card stays up until you go on, also in a game that
+        // moves on by itself."
+        if self.item().card {
+            self.phase = Phase::Card;
+            self.deadline = 0;
+        } else if self.item().image.is_some() || self.item().kind == Kind::Picture {
             self.phase = Phase::Loading;
             self.waiting = self
                 .seats
@@ -678,7 +693,7 @@ impl Model {
             self.now = due;
             match g.phase {
                 Phase::Loading => g.begin(self.now),
-                Phase::Results if g.index + 1 == g.quiz.len() => self.finish(),
+                Phase::Results if g.is_last() => self.finish(),
                 Phase::Results => g.open(self.now),
                 Phase::Golden => g.vote_now(self.now),
                 Phase::Question => g.lock(self.now),
@@ -829,7 +844,7 @@ impl Model {
                 let asked = self
                     .game
                     .as_ref()
-                    .is_some_and(|g| g.seats.get(&dev) == Some(&None) && g.phase == Phase::Results);
+                    .is_some_and(|g| g.seats.get(&dev) == Some(&None) && g.has_scores());
                 let ok = asked && !disk_full;
                 if ok {
                     self.finish();
@@ -1077,7 +1092,7 @@ impl Model {
             Phase::Finished | Phase::Golden | Phase::Locked | Phase::Spotlight => return false,
             Phase::Loading => g.begin(now),
             Phase::Question => g.lock(now),
-            Phase::Results if g.index + 1 == g.quiz.len() => {
+            Phase::Results | Phase::Card if g.is_last() => {
                 if disk_full {
                     g.stop(now);
                     return false;
@@ -1086,7 +1101,7 @@ impl Model {
             }
             // guide.md: "At least one player is required."
             Phase::Lobby if g.players.is_empty() => return false,
-            Phase::Results | Phase::Lobby => g.open(now),
+            Phase::Results | Phase::Card | Phase::Lobby => g.open(now),
         }
         true
     }
@@ -1275,10 +1290,22 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
     assert_eq!(
         view["index"],
         json!(g.index),
-        "question number on device {dev}"
+        "place in the quiz on device {dev}"
     );
     assert_eq!(view["title"], g.title);
-    assert_eq!(view["total"], json!(g.quiz.len()));
+    // guide.md: "after a card, question 6 of 10 is still question 6 of 10".
+    let cards = |items: &[Item]| items.iter().filter(|i| i.card).count();
+    assert_eq!(view["total"], json!(g.quiz.len() - cards(&g.quiz)));
+    assert_eq!(
+        view["cards"].as_u64().unwrap_or(0) as usize,
+        cards(&g.quiz[..=g.index]),
+        "cards so far on device {dev}"
+    );
+    assert_eq!(
+        view["cardNext"] == true,
+        g.quiz.get(g.index + 1).is_some_and(|i| i.card),
+        "what comes next on device {dev}"
+    );
     if !settled {
         return;
     }
@@ -1336,6 +1363,16 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
             words(&item.json()),
             "question on device {dev}"
         );
+    }
+    if g.phase == Phase::Card {
+        let mut shown = view["question"].clone();
+        let mut card = item.json();
+        // The address of a photo is random.
+        for q in [&mut shown, &mut card] {
+            q["image"] = json!(q["image"].is_string());
+        }
+        assert_eq!(shown, card, "title card on device {dev}");
+        assert!(view["results"].is_null(), "old votes on device {dev}");
     }
     if revealed || g.phase == Phase::Locked {
         assert_eq!(
@@ -1433,7 +1470,11 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     let quiz: Vec<Item> = quiz
         .into_iter()
         .map(|item| Item {
-            kind: if typed { Kind::Text } else { item.kind },
+            kind: if typed && !item.card {
+                Kind::Text
+            } else {
+                item.kind
+            },
             ..item
         })
         .collect();
@@ -1479,6 +1520,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     let mut model = Model::new(rules, &chosen);
     let mut rounds = 0;
     let mut early_podium = false;
+    let mut breaks = false;
     let mut all_in = false;
     let mut lost = false;
     let mut approvals = 0;
@@ -1526,6 +1568,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         views.values_mut().for_each(straighten);
         if let Some(g) = &model.game {
             rounds = rounds.max(g.rounds.len());
+            breaks |= g.phase == Phase::Card && rounds > 0;
             for (&dev, &seat) in &g.seats {
                 screen_matches(g, dev, seat, &views[&dev], settled);
             }
@@ -1580,6 +1623,7 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
     ephyra::cover(rounds >= 2, "two rounds were closed");
     ephyra::cover(!reports.is_empty(), "a report was saved");
     ephyra::cover(early_podium, "an evening ended early");
+    ephyra::cover(breaks, "a title card came after a round");
     ephyra::cover(approvals > 0, "a host approved an answer");
     ephyra::cover(undone, "a host took an approval back");
     ephyra::cover(all_in, "everyone answered before the time was up");

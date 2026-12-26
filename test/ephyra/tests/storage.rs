@@ -19,7 +19,7 @@ fn repeated_id() -> impl Gen<Value = u8> {
 struct Draft {
     #[ephyra(gen = gens::int(0usize..=9))]
     title: usize,
-    #[ephyra(gen = quiz_night_properties::items())]
+    #[ephyra(gen = quiz_night_properties::quizzes())]
     items: Vec<Item>,
     rules: Rules,
 }
@@ -167,7 +167,10 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
             }
             Step::Assign(slot) => {
                 if !saved.is_empty() {
-                    let draft = saved[slot % saved.len()].now.clone();
+                    let mut draft = saved[slot % saved.len()].now.clone();
+                    // guide.md: "Practice, flashcards and assignments skip
+                    // title cards."
+                    draft.items.retain(|item| !item.card);
                     if draft.items.iter().any(Item::live_only) {
                         answer = Some((400, None));
                     } else {

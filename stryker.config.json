@@ -7,6 +7,7 @@
     "src/animation.ts",
     "src/answers.ts",
     "src/award.ts",
+    "src/cards.ts",
     "src/closest.ts",
     "src/draft.ts",
     "src/meme.ts",
