@@ -69,6 +69,7 @@ export function isUntouched([q, ...more]: Question[]) {
     !more.length &&
     !q.prompt &&
     !q.image &&
+    !q.clip &&
     !(typeof q.correct === "string" && q.correct) &&
     (!q.meme || isEmptyMeme(q.meme)) &&
     q.options.every((option) => !option.text && !option.image)

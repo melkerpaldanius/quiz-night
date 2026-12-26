@@ -1,4 +1,5 @@
 import { maxAnswers, maxSpellings, otherSpellings } from "./answers.ts";
+import { clipFormats, fitsClip, isClip } from "./clip.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
@@ -177,6 +178,12 @@ const image = z
   }, "Unsupported photo data")
   .transform(usualEncoding)
   .optional();
+const clip = z
+  .string()
+  .refine(fitsClip, "Use a sound clip of up to 1 MB.")
+  .refine(isClip, `Use ${clipFormats} for a sound clip.`)
+  .transform(usualEncoding)
+  .optional();
 const meme = z.object({
   image,
   text: z.string().trim().max(120),
@@ -196,6 +203,7 @@ const schema = z.object({
         prompt: z.string().trim().min(1).max(300),
         image,
         stepPhoto: z.boolean().optional(),
+        clip,
         options: z
           .array(z.object({ text: z.string().trim().max(120), image }))
           .max(maxAnswers),
@@ -234,7 +242,9 @@ function dropUnused(q: Question) {
 
 export function checkSize(quiz: Quiz) {
   if (new TextEncoder().encode(JSON.stringify(quiz)).length > 8_000_000)
-    throw Error("Quiz too large. Use fewer photos (8 MB per quiz).");
+    throw Error(
+      "Quiz too large. Use fewer photos or sound clips (8 MB per quiz).",
+    );
 }
 
 export function validate(raw: unknown, { fromFile = false } = {}): Quiz {

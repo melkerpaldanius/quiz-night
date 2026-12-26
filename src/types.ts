@@ -22,6 +22,8 @@ export type Question = {
   prompt: string;
   image?: string;
   stepPhoto?: boolean;
+  // A sound that the shared screen plays when the question opens.
+  clip?: string;
   options: { text: string; image?: string }[];
   correct: Answer;
   // Other spellings of a typed answer that are just as right.
