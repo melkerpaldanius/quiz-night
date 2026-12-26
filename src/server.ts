@@ -109,6 +109,7 @@ function serveAssets(app: express.Express, send: Send, photos: LivePhotos) {
   for (const [path, mime, content] of [
     [["/", "/index.html"], "html", Buffer.from(html)],
     ["/app.js", "js", readFileSync(join(dist, "app.js"))],
+    ["/qr.js", "js", readFileSync(join(dist, "qr.js"))],
     ["/app.css", "css", Buffer.from(css)],
   ] satisfies [string | string[], string, Buffer][]) {
     const compressed = gzipSync(content);

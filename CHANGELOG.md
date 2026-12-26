@@ -51,6 +51,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - The answers of an ordering question are mixed for the players. Tapping from top to bottom no longer gives full points.
 - A name needs something to see, and names that differ only in extra spaces or invisible characters count as the same.
 - A game needs at least one player to start, also when the last one is removed at the same moment.
+- Phones download a little less when they join, because only hosts fetch what draws the QR code.
 
 ### Fixed
 
