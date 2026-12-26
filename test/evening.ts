@@ -51,6 +51,17 @@ export const draft = (patch: Partial<Quiz> = {}): Quiz => ({
 });
 
 // The real server with an empty data folder, and a browser page per person.
+// Everything that the server keeps, photos included, newest first.
+async function savedQuizzes(
+  api: (action: string, body: object) => Promise<any>,
+): Promise<Quiz[]> {
+  const { quizzes }: { quizzes: { id: string }[] } = await api("library", {
+    summaries: true,
+  });
+  const whole = await Promise.all(quizzes.map(({ id }) => api("quiz", { id })));
+  return whole.map(({ quiz }) => quiz);
+}
+
 export async function evening(
   t: TestContext,
   browser: Browser,
@@ -77,13 +88,7 @@ export async function evening(
     return response.json();
   }
   for (const quiz of quizzes) await api("save", { quiz });
-  // Everything that the server keeps, photos included, newest first.
-  const saved = async (): Promise<Quiz[]> => {
-    const list: { id: string }[] = (await api("library", { summaries: true }))
-      .quizzes;
-    const whole = await Promise.all(list.map(({ id }) => api("quiz", { id })));
-    return whole.map(({ quiz }) => quiz);
-  };
+  const saved = () => savedQuizzes(api);
   async function open(path = "/", width = 375, height = 720) {
     const page = await browser.newPage({
       viewport: { width, height },
