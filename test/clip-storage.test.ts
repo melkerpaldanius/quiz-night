@@ -101,6 +101,19 @@ test("a quiz, its assignment and the report share the clip, and outlive the quiz
   assert.equal(files().length, 1);
 });
 
+test("the library lists a quiz without its sounds, and opens it with them", async (t) => {
+  const { data } = await serve(t);
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const saved = { ...quiz([{ ...question, clip }, question]), image };
+  await data("save", { quiz: saved });
+  const list = await data("library", { summaries: true });
+  const { stamp, ...first } = list.quizzes[0];
+  const { id, title, theme } = saved;
+  assert.deepEqual(first, { id, title, theme, questions: 2, cover: true });
+  assert.ok(!JSON.stringify(list).includes("audio"));
+  assert.deepEqual((await data("quiz", { id })).quiz, saved);
+});
+
 test("a missing clip is explained like a missing photo, and other quizzes open", async (t) => {
   const { dir, files, post, data } = await serve(t);
   await data("save", { quiz: quiz([{ ...question, clip }]) });
@@ -109,10 +122,13 @@ test("a missing clip is explained like a missing photo, and other quizzes open",
   await data("submit", { id, name: "Sam", answers: [[0]] });
   const { reports } = await data("library");
   for (const name of files()) rmSync(join(dir, "images", name));
-  const { quizzes, warnings } = await data("library");
-  const ids = quizzes.map((q: Quiz) => q.id);
-  assert.ok(ids.includes("plain") && !ids.includes("tunes"));
-  assert.match(warnings[0], /Quiz tunes is unavailable.*sound/);
+  // The library of today, and that of a page open since before an update.
+  for (const body of [{ summaries: true }, {}]) {
+    const { quizzes, warnings } = await data("library", body);
+    const ids = quizzes.map((q: Quiz) => q.id);
+    assert.ok(ids.includes("plain") && !ids.includes("tunes"));
+    assert.match(warnings[0], /Quiz tunes is unavailable.*sound/);
+  }
   for (const [action, body] of [
     ["quiz", { id: "tunes" }],
     ["task", { id }],

@@ -244,6 +244,7 @@ const schema = z.object({
 function dropUnused(q: Question) {
   if (isCard(q)) {
     delete q.meme;
+    delete q.clip;
     delete q.stepPhoto;
   } else delete q.text;
   if (!q.text) delete q.text;

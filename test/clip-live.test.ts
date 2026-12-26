@@ -2,6 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
+import { blank } from "../src/quiz.ts";
 import type { Quiz } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
 import { mp3, soundUrl, wav } from "./sound.ts";
@@ -136,6 +137,7 @@ test("a sound can be dropped, copied with its question and taken along in a file
 const songs = draft({
   questions: [
     question({ prompt: "Which song?", clip: long, seconds: 60 }),
+    question({ ...blank("title"), prompt: "Round 2: Short ones" }),
     question({ prompt: "And this one?", clip }),
   ],
 });
@@ -172,6 +174,9 @@ test("the shared screen has the sound before the question, and a reload does not
 
   await phone.locator("button.vote-tile").first().click();
   await click(page, "Reveal answers");
+  await click(page, "Show title card");
+  await phone.getByText("Round 2: Short ones").waitFor();
+  assert.equal(await page.getByRole("button", { name: /sound/ }).count(), 0);
   await click(page, "Next question");
   await phone.getByText("And this one?").waitFor();
   await button(page, "Play sound again").waitFor();

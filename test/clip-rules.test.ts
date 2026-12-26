@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LivePhotos } from "../src/photos.ts";
+import { blank } from "../src/quiz.ts";
 import type { Question, State } from "../src/types.ts";
 import { party, room, until } from "./room.ts";
 import { soundUrl, wav } from "./sound.ts";
@@ -94,6 +95,32 @@ test("with a picture beside the sound, the phones are waited for as well", () =>
   assert.equal(state().phase, "loading");
   ready(bo);
   assert.equal(state().phase, "question");
+});
+
+test("a sound after a title card, with an open question, stays on the shared screen", async () => {
+  const card = { ...blank("title"), prompt: "Round 1: Music", image };
+  const open: Partial<Question> = { type: "open", options: [], correct: [] };
+  const { host, ari, bo, ready, next, state } = play([
+    card,
+    ask({ ...open, clip }),
+  ]);
+  next();
+  for (const { screen } of [host, ari]) {
+    assert.equal(screen.state!.phase, "card");
+    assert.equal(screen.state!.listen, undefined);
+  }
+  next();
+  assert.equal(state().phase, "loading");
+  assert.equal(state().waiting, 1);
+  ready();
+  assert.equal(ari.screen.state!.listen, true);
+  ari.send("vote", { index: 1, answer: "The one about a battle" });
+  next();
+  await until(() => state().phase === "results");
+  assert.match(state().question!.clip!, address);
+  assert.equal(state().results!.length, 1);
+  for (const { screen } of [ari, bo])
+    assert.ok(!words(screen.events).includes("clip"));
 });
 
 test("a sound that does not arrive never holds the game", async (t) => {

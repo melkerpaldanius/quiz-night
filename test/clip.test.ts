@@ -90,6 +90,13 @@ test("a quiz keeps its clips, on every type of question", () => {
   assert.equal(mixAnswers({ ...item(3), clip }).clip, clip);
 });
 
+test("a title card asks nothing, so it has no sound", () => {
+  const card = { ...blank("title"), prompt: "Round 2: Music" };
+  const [question] = quiz({ clip }).questions;
+  const mixed = { ...quiz(), questions: [{ ...card, clip }, question] };
+  assert.deepEqual(validate(mixed).questions, [card, question]);
+});
+
 test("a quiz without clips is the same as before, to the letter", () => {
   // As version 1.1.0 saved it.
   const old =

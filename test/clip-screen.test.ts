@@ -20,7 +20,8 @@ const asked = (clip?: string) => ({
   clip,
 });
 
-// Writes down each sound that a page starts, and each note of the music.
+// Writes down each sound that a page starts, each note of the music, and the
+// notes that came over a sound.
 async function stage(t: TestContext) {
   const page = await setup(t);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -28,6 +29,7 @@ async function stage(t: TestContext) {
     const w = window as any;
     w.plays = [];
     w.notes = 0;
+    w.over = 0;
     const { play } = HTMLMediaElement.prototype;
     HTMLMediaElement.prototype.play = function () {
       w.sound = this;
@@ -37,6 +39,7 @@ async function stage(t: TestContext) {
     const { start } = OscillatorNode.prototype;
     OscillatorNode.prototype.start = function (when) {
       w.notes++;
+      if (w.sound && !w.sound.paused) w.over++;
       return start.call(this, when);
     };
   });
@@ -67,13 +70,15 @@ test("a sound plays once when its question opens, and the music waits for it", a
   const s = await stage(t);
   const { page, show, read, plays, button } = s;
   await start(s, { music: true });
+  await page.waitForFunction("notes > 0");
   const open = { music: true, question: asked(short) };
   await show("question", open);
   await button("Stop sound").waitFor();
   assert.deepEqual(await read("plays"), [short]);
-  assert.equal(await read("notes"), 0, "music over the sound");
+  const before = await read<number>("notes");
   await button("Play sound again").waitFor();
-  await page.waitForFunction("notes > 0");
+  // The music of the lobby has stopped, and that of the question starts now.
+  await page.waitForFunction((n) => (window as any).notes > n + 1, before);
   // A vote sends the question again.
   await show("question", { ...open, count: 1 });
   assert.equal(await plays(), 1);
@@ -82,6 +87,8 @@ test("a sound plays once when its question opens, and the music waits for it", a
   await button("Play sound again").waitFor();
   await show("question", { ...open, index: 1 });
   assert.equal(await plays(), 3, "the next question has the same sound");
+  await button("Play sound again").waitFor();
+  assert.equal(await read("over"), 0, "music over the sound");
 });
 
 test("a sound stops with the voting, and the host can play it on the results", async (t) => {
@@ -155,12 +162,13 @@ test("the shared screen says what it is loading", async (t) => {
 
 test("a sound that cannot be played is reported, and the game goes on with its music", async (t) => {
   const s = await stage(t);
-  const { page, show, button } = s;
+  const { page, show, read, button } = s;
   await start(s, { music: true });
   await show("question", { music: true, question: asked(broken) });
   const alert = page.getByRole("alert");
   await alert.filter({ hasText: "The sound could not be played" }).waitFor();
-  await page.waitForFunction("notes > 0");
+  const before = await read<number>("notes");
+  await page.waitForFunction((n) => (window as any).notes > n, before);
   await button("Reveal answers").waitFor();
   await alert.getByRole("button", { name: "Try again" }).click();
   await alert.filter({ hasText: "The sound could not be played" }).waitFor();
