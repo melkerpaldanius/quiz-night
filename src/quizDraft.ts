@@ -16,6 +16,7 @@ export const kindNames: Record<Kind, string> = {
   number: "Number",
   order: "Ordering",
   rating: "Rating",
+  ratings: "Rate several things",
   cloud: "Word cloud",
   open: "Open answers",
   spot: "Find the spot",

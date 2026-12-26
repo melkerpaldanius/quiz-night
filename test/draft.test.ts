@@ -119,6 +119,7 @@ test("open questions do not require a key, while scored questions point to the k
     "cloud",
     "open",
     "rating",
+    "ratings",
     "text",
     "number",
     "multi",

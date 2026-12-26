@@ -1,5 +1,6 @@
-import { reportedAnswer, answerText } from "./answers.ts";
+import { reportedAnswer, answerText, optionNames } from "./answers.ts";
 import { roomOrder } from "./favorites.ts";
+import { roomAverages } from "./ratings.ts";
 import {
   awardsPoints,
   breakdown,
@@ -16,6 +17,11 @@ function outcome(question: Question, results: Result[]) {
     return {
       label: "The room’s order",
       answer: roomOrder(question, results),
+    };
+  if (question.type === "ratings")
+    return {
+      label: "The room’s averages",
+      answer: roomAverages(optionNames(question), results),
     };
   return {
     label: question.type === "popular" ? "Most votes" : "Answer",

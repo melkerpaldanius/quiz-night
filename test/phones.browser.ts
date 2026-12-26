@@ -92,6 +92,16 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
   [{ type: "popular", correct: [] }, tap(1), /Most votes · \+1000 points/],
   [{ type: "poll", correct: [] }, tap(0), /1 response/],
   [typed("rating"), tap(3), /1 response/],
+  [
+    { type: "ratings", options: texts("Soup", "Fish", "Cake"), correct: [] },
+    async (p) => {
+      // Soup gets a 4 and loses it again. Fish gets a 5 and cake a 1.
+      for (const i of [3, 3, 9, 10]) await tile(p, i).tap();
+      assert.equal(await p.locator('[aria-pressed="true"]').count(), 2);
+      await click(p, "Submit");
+    },
+    /1 response/,
+  ],
   [typed("cloud"), type("sunny"), /1 response/],
   [
     { ...typed("cloud"), words: 3 },

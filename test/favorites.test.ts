@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { answerText, withoutAnswer } from "../src/answers.ts";
+import { averageTexts } from "../src/averages.ts";
 import { changeQuestionType } from "../src/draft.ts";
-import { averageTexts, combineOrders } from "../src/favorites.ts";
+import { combineOrders } from "../src/favorites.ts";
 import { mixOrdering } from "../src/mix.ts";
 import { practiceFeedback, practiceScore } from "../src/practice.ts";
 import { blank, validate } from "../src/quiz.ts";
