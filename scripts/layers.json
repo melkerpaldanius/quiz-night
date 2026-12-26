@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "name": "layers",
+  "rules": [
+    {
+      "id": "pure-rules",
+      "kind": "banned-import",
+      "severity": "error",
+      "zones": ["rules"],
+      "specifiers": [
+        "react",
+        "react-dom",
+        "socket.io",
+        "socket.io-client",
+        "express",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:http",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:sqlite"
+      ],
+      "message": "Rules stay independent of React, Socket.IO, the database and files."
+    }
+  ]
+}

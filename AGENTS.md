@@ -137,8 +137,17 @@ When closing a gap, verify that the test detects the missing or incorrect behavi
 The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
 - The [fallow](https://github.com/fallow-rs/fallow) health score MUST stay at or above 90. Aim for a score above 95. Scores from 90 through 95 pass the score check. Functions MUST be 60 lines or fewer, including in tests. `npm run quality` enforces both checks. It leaves out the penalty for files that change often, which a plain `fallow health` includes.
+- Every import MUST stay within its layer, and there MUST be no circular import at run time. `npm run quality` enforces both. `.fallowrc.json` holds the layers and `scripts/layers.json` what the rules must not import:
+
+  | Layer | Files in `src/` | May import |
+  | --- | --- | --- |
+  | Rules | Every `.ts` file that no other layer names | Only rules. Not React, Socket.IO, Express or modules of Node.js |
+  | Server | The files under `server`, such as `store.ts` and `game.ts` | Server and rules |
+  | Browser | Every `.tsx` file, and the files under `browser`, such as `download.ts` | Browser and rules. From the server only types |
+
+- A new `.ts` file belongs to the rules. Name it under `server` or `browser` only when that is where it runs, never to silence the check. The check follows imports, so it does not notice a rule that uses `document` or `fetch`.
 - You SHOULD run `npm run quality` for larger changes, such as a new module, a refactoring or a feature that touches several files. You MAY skip it for small ones.
-- Branch pushes and pull requests run both checks. Fix failures before merging.
+- Branch pushes and pull requests run these checks. Fix failures before merging.
 - You MUST NOT raise the score by excluding files, suppressing findings or splitting code that belongs together. A standalone script that nothing imports SHOULD be listed under `entry` in `.fallowrc.json`.
 - You SHOULD check each finding before acting on it. Fallow estimates test coverage from imports, so it can call tested code untested.
 - When you split a large function, the rules in it SHOULD move to a pure module with unit tests.
@@ -151,7 +160,7 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 | --- | --- |
 | `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages |
 | `.github/workflows/` | Compare the major version of each `uses:` line with `git ls-remote --tags https://github.com/<owner>/<action>` |
-| `scripts/quality.ts` | `npm view fallow version`. The version appears twice |
+| `scripts/quality.ts` | `npm view fallow version` |
 | `test/ephyra/` and `ephyra-cli` in `properties.yml` | `cargo update --manifest-path test/ephyra/Cargo.toml`, and `cargo search` for the pinned versions |
 
 - You MUST read the release notes of a new major version and run `npm test` after updating. A browser test covers what types and unit tests miss.
