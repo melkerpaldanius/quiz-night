@@ -29,11 +29,12 @@ test("mobile controls submit exactly one answer with the expected shape", async 
   await page.locator("input").fill("-3.5");
   await click("Submit");
   assert.deepEqual(await votes(), ["-3.5"]);
-  for (const type of ["text", "cloud"]) {
+  for (const type of ["text", "cloud", "open"]) {
     await page.evaluate((type) => (window as any).show(type, 0), type);
-    await page.locator("input").fill("  Go  ");
+    // Only a number has its comma and its long minus changed.
+    await page.getByLabel("Your answer").fill("  3,5  −  1,5  ");
     await click("Submit");
-    assert.deepEqual(await votes(), ["Go"]);
+    assert.deepEqual(await votes(), ["3,5 − 1,5"]);
   }
   for (const type of ["boolean", "picture", "poll", "anonymous", "popular"]) {
     await page.evaluate((type) => (window as any).show(type, 2), type);
