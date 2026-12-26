@@ -10,6 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Skip an open question without awarding points or breaking streaks.
+
 - Let a question photo come into focus on the shared screen and phones as time runs down.
 - Cheer from your phone on the results screen and podium. The host can turn cheers off.
 - Turn on high contrast for live questions in a bright room.

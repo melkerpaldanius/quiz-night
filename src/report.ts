@@ -12,7 +12,9 @@ export function describeRound({
   question,
   results,
   participants,
+  skipped,
 }: Report["rounds"][number]) {
+  if (skipped) return { summary: "Skipped by host", responses: [] };
   const scored = isScored(question);
   const fastest = scored ? fastestMs(results) : undefined;
   const stats = breakdown(question, results, participants ?? results.length);

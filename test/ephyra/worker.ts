@@ -159,6 +159,9 @@ class SessionDriver {
     const screen = { pin, index: step.index, phase: step.phase };
     let ack: Json = null;
     switch (step.do) {
+      case "skip":
+        ack = d.call("skip", screen);
+        break;
       case "next":
         this.failSave = !!step.failSave;
         ack = d.call("next", screen);

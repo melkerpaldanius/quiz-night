@@ -79,6 +79,7 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
       active: {},
       start: { id: quiz.id },
       next: screen,
+      skip: screen,
       end: { ...screen, confirmed: true },
       remove: { ...screen, name: "Ari" },
       door: { ...screen, closed: true },

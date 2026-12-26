@@ -80,6 +80,7 @@ Say which question is worth twice as much, and let the owl do the rest.
 - **No lost players.** A phone that drops out can reload and carry on with its name, score and vote. If the host closes the tab, the game can be resumed.
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - **The host plays too.** Let the game move on by itself, join from your own phone and stay on the sofa.
+- **Skip a mistaken question.** Move on during voting and keep everyone’s points and streaks.
 - **Home before midnight.** End early after any question, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
 - **No idea for a nickname?** Tap for a suggestion, such as Sleepy Badger.

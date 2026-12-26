@@ -101,3 +101,10 @@ test("the report marks hidden words without losing them", () => {
   };
   assert.equal(describeRound(round).responses[0].text, "Ari · mint (hidden)");
 });
+
+test("the report identifies a question skipped by the host", () => {
+  const view = describeRound({ question, results: [], skipped: true });
+  assert.equal(view.summary, "Skipped by host");
+  assert.equal(view.answer, undefined);
+  assert.deepEqual(view.responses, []);
+});

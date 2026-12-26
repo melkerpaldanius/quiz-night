@@ -1266,6 +1266,19 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
       {!!s.auto && (s.phase === "results" || s.phase === "loading") && (
         <UpNext s={s} session={session} />
       )}
+      {asking && (
+        <SteadyButton
+          waiting={busy || !online}
+          screen={screen}
+          className="secondary"
+          onClick={() => {
+            if (confirm("Skip this question? Nobody will score points for it."))
+              session.request("skip", expected(s));
+          }}
+        >
+          Skip question
+        </SteadyButton>
+      )}
       <SteadyButton
         ref={main}
         waiting={busy || !online}
@@ -1319,6 +1332,7 @@ function Stage({
         <Board ranks={s.ranks} finished me={s.me} />
       </div>
     );
+  if (s.phase === "results" && !q) return <h1>Question skipped</h1>;
   return q && <Round s={s} session={session} q={q} />;
 }
 
