@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, firefox, webkit, type Locator, type Page } from "playwright";
+import {
+  chromium,
+  firefox,
+  webkit,
+  type Browser,
+  type Locator,
+  type Page,
+} from "playwright";
 import { PNG } from "pngjs";
 import type { Question } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
@@ -100,6 +107,21 @@ async function listenAlone(phone: Page, id: string) {
   assert.equal(await phone.getByText("could not play").count(), 0);
 }
 
+// A phone with the page open, and everything that goes wrong on it.
+async function guest(phones: Browser, address: URL) {
+  const context = await phones.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    locale: "en-US",
+  });
+  const phone = await context.newPage();
+  phone.setDefaultTimeout(15_000);
+  const errors: string[] = [];
+  phone.on("pageerror", (error) => errors.push(error.message));
+  await phone.goto(address.href);
+  return { phone, errors };
+}
+
 const wide = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
@@ -125,16 +147,10 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
   });
   const { api, host } = await evening(t, chrome, quiz, alone);
   const { page, pin } = await host("Draft");
-  const context = await phones.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    locale: "en-US",
-  });
-  const phone = await context.newPage();
-  phone.setDefaultTimeout(15_000);
-  const errors: string[] = [];
-  phone.on("pageerror", (error) => errors.push(error.message));
-  await phone.goto(new URL("/?pin=" + pin, page.url()).href);
+  const { phone, errors } = await guest(
+    phones,
+    new URL("/?pin=" + pin, page.url()),
+  );
   await click(phone, "Suggest a name");
   await phone.getByRole("radio", { name: "Frog" }).check();
   await click(phone, "Join game");

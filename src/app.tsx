@@ -29,7 +29,9 @@ import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
-import { downloadFile } from "./download.ts";
+import { Assignments } from "./Assignments.tsx";
+import { dateText, type Assignment } from "./assignment.ts";
+import { CsvDownload } from "./CsvDownload.tsx";
 import {
   answersCsv,
   combinedStandings,
@@ -55,7 +57,7 @@ type Library = {
   quizzes: QuizSummary[];
   reports: (Omit<Report, "rounds"> & { id: string })[];
   warnings: string[];
-  tasks: { id: string; title: string }[];
+  tasks: Assignment[];
   addresses: string[];
   port: number;
   laptop: boolean;
@@ -115,6 +117,10 @@ async function api(action: string, body: object = {}) {
   if (!res.ok) throw Error(data.error);
   return data;
 }
+const explain = (e: unknown) =>
+  e instanceof TypeError
+    ? "Could not reach Quiz Night. Check your Wi-Fi and try again."
+    : (e as Error).message;
 // Phones never show a QR code, so what draws it is a file of its own.
 async function drawCode(url: string) {
   const { qr } = await import("./qr.ts");
@@ -221,31 +227,6 @@ function Network({ path }: { path: string }) {
 }
 function count(n: number, word: string) {
   return n + " " + word + (n === 1 ? "" : "s");
-}
-
-function CsvDownload({
-  name,
-  label,
-  csv,
-}: {
-  name: string;
-  label: string;
-  csv: () => string;
-}) {
-  return (
-    <button
-      className="secondary standings-download"
-      onClick={() =>
-        downloadFile(
-          "quiz-night-" + name + ".csv",
-          new Blob([csv()], { type: "text/csv;charset=utf-8" }),
-        )
-      }
-    >
-      <Download size={18} aria-hidden="true" />
-      {label}
-    </button>
-  );
 }
 
 function ReportDetails({ id }: { id: string }) {
@@ -566,7 +547,7 @@ function useStudy(source: Quiz, mode: string) {
     try {
       done((await api("submit", { id: task, name, answers, attemptId })).score);
     } catch (e) {
-      fail(String(e));
+      fail(explain(e));
     } finally {
       wait(false);
     }
@@ -681,7 +662,8 @@ function Study({
   mode,
   exit,
 }: {
-  quiz: Quiz;
+  // An assignment can have a last date.
+  quiz: Quiz & Pick<Assignment, "until">;
   mode: string;
   exit: () => void;
 }) {
@@ -698,6 +680,9 @@ function Study({
         <b>
           {mode} · {quiz.title}
         </b>
+        {quiz.until !== undefined && score === undefined && (
+          <p>Open until {dateText(quiz.until)}.</p>
+        )}
         {score !== undefined ? (
           <>
             <h1>{assigned ? "Submitted" : "Complete"}</h1>
@@ -995,20 +980,24 @@ function ConnectDevices({ state }: { state: HomeState }) {
             Test connection
           </button>
           {l.laptop && <PairDevice state={state} />}
-          <Assignments state={state} />
         </div>
-        <div className="sheet share">
-          <h2>
-            {path.includes("pair")
-              ? "Pair a trusted device"
-              : path.includes("task")
-                ? "Scan for assignment"
-                : "Scan to test"}
-          </h2>
-          <Network
-            key={JSON.stringify([l.addresses, l.port, path])}
-            path={path || "/api/check"}
-          />
+        <div>
+          <div className="sheet share">
+            <h2>
+              {path.includes("pair")
+                ? "Pair a trusted device"
+                : path.includes("task")
+                  ? "Scan for assignment"
+                  : "Scan to test"}
+            </h2>
+            <Network
+              key={JSON.stringify([l.addresses, l.port, path])}
+              path={path || "/api/check"}
+            />
+          </div>
+          <div className="sheet">
+            <AssignmentControls state={state} />
+          </div>
         </div>
       </div>
     </>
@@ -1045,37 +1034,32 @@ function PairDevice({
   );
 }
 
-function Assignments({
+function AssignmentControls({
   state,
 }: {
   state: Pick<HomeState, "l" | "run" | "share" | "revision" | "refresh">;
 }) {
   const { l, run, share, revision, refresh } = state;
   return (
-    <>
-      <h2>Assignments</h2>
-      {!l.tasks.length && <p>Choose Assign in your library to share a quiz.</p>}
-      {l.tasks.map((t) => (
-        <div className="row" key={t.id}>
-          <button onClick={() => run(() => share("/?task=" + t.id))}>
-            {t.title}
-          </button>
-          <button
-            className="secondary"
-            onClick={() =>
-              run(async (request) => {
-                await api("stop", { id: t.id });
-                if (request !== revision.current) return;
-                share("");
-                await refresh(request);
-              })
-            }
-          >
-            Close assignment
-          </button>
-        </div>
-      ))}
-    </>
+    <Assignments
+      tasks={l.tasks}
+      refresh={() => run(refresh)}
+      share={(id) => run(() => share("/?task=" + id))}
+      close={(id) =>
+        run(async (request) => {
+          await api("stop", { id });
+          if (request !== revision.current) return;
+          share("");
+          await refresh(request);
+        })
+      }
+      changeLastDate={(id, until) =>
+        run(async (request) => {
+          await api("lastDate", { id, until });
+          await refresh(request);
+        })
+      }
+    />
   );
 }
 
@@ -1368,12 +1352,7 @@ async function start() {
 start().catch((e) =>
   root.render(
     <main className="study">
-      <p role="alert">
-        {e instanceof TypeError
-          ? "Could not reach Quiz Night. Check your Wi-Fi and try again."
-          : String(e)}
-      </p>{" "}
-      <a href="/">Home</a>
+      <p role="alert">{explain(e)}</p> <a href="/">Home</a>
     </main>,
   ),
 );
