@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { answerText } from "../src/answers.ts";
-import { mixAnswers, mixOrdering, mixOrderings, mixQuiz } from "../src/mix.ts";
+import {
+  mixAnswers,
+  mixOrdering,
+  mixOrderings,
+  mixQuiz,
+  shuffle,
+} from "../src/mix.ts";
 import { points } from "../src/scoring.ts";
 import { kinds, type Kind, type Question } from "../src/types.ts";
 import { item } from "./question.ts";
@@ -18,6 +24,30 @@ const extremes = [() => 0, (max: number) => max - 1];
 const ordering = (count: number, correct = [...Array(count).keys()]) =>
   item(count, "order", correct);
 const texts = (q: Question) => q.options.map(({ text }) => text);
+
+test("a shuffle makes every order equally likely", () => {
+  const times: Record<string, number> = {};
+  // Every series of three draws from up to three numbers, each equally often.
+  for (let series = 0; series < 6 ** 3; series++) {
+    let left = series;
+    const random = (max: number) => {
+      const draw = left % max;
+      left = Math.floor(left / max);
+      return draw;
+    };
+    const order = shuffle(["a", "b", "c"], random).join("");
+    times[order] = (times[order] ?? 0) + 1;
+  }
+  const each = 6 ** 3 / 6;
+  assert.deepEqual(times, {
+    abc: each,
+    acb: each,
+    bac: each,
+    bca: each,
+    cab: each,
+    cba: each,
+  });
+});
 
 test("an ordering question never shows the right order, whatever the chance", () => {
   for (const count of [2, 3, 4]) {

@@ -29,11 +29,12 @@ test("mobile controls submit exactly one answer with the expected shape", async 
   await page.locator("input").fill("-3.5");
   await click("Submit");
   assert.deepEqual(await votes(), ["-3.5"]);
-  for (const type of ["text", "cloud"]) {
+  for (const type of ["text", "cloud", "open"]) {
     await page.evaluate((type) => (window as any).show(type, 0), type);
-    await page.locator("input").fill("  Go  ");
+    // Only a number has its comma and its long minus changed.
+    await page.getByLabel("Your answer").fill("  3,5  −  1,5  ");
     await click("Submit");
-    assert.deepEqual(await votes(), ["Go"]);
+    assert.deepEqual(await votes(), ["3,5 − 1,5"]);
   }
   for (const type of ["boolean", "picture", "poll", "anonymous", "popular"]) {
     await page.evaluate((type) => (window as any).show(type, 2), type);
@@ -2258,6 +2259,8 @@ test("a phone tells before writing whether names are shown, and reads every note
   await p.getByText("Your name stands beside it.").waitFor();
   const field = p.getByLabel("Your answer");
   assert.equal(await field.getAttribute("maxlength"), "180");
+  const { width } = (await field.boundingBox())!;
+  assert.ok(width > 320, "room to write, not " + width);
   await field.fill("  ");
   assert.ok(await p.getByRole("button", { name: "Submit" }).isDisabled());
   await p.evaluate("window.calls=[]");
@@ -2270,4 +2273,69 @@ test("a phone tells before writing whether names are shown, and reads every note
   assert.equal(await p.locator(".note").count(), 100);
   assert.equal(await p.getByRole("button", { name: /^Hide/ }).count(), 0);
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
+});
+
+test("a meme leaves room for the results on a co-host's phone", async (t) => {
+  const p = await setup(t);
+  const meme = { image, text: "Well done", motion: "pop" };
+  const footer = p.locator("footer");
+  for (const [width, height] of [
+    [375, 667],
+    [360, 640],
+  ]) {
+    await p.setViewportSize({ width, height });
+    for (const paused of [false, true]) {
+      const heights = [];
+      for (const more of [{}, { meme }]) {
+        await p.evaluate(
+          ([patch, paused, more]) => {
+            const deadline = paused ? 0 : Date.now() + 20_000;
+            const tv = (window as any).tv;
+            tv("results", { ...patch, paused, deadline, ...more });
+          },
+          [
+            { auto: 20, results: [], count: 0 },
+            paused,
+            { question: { ...picture, ...more } },
+          ] as const,
+        );
+        heights.push((await footer.boundingBox())!.height);
+      }
+      assert.equal(heights[1], heights[0], `${width} px, paused ${paused}`);
+      assert.ok(heights[1] <= height / 4);
+    }
+  }
+  await p.evaluate("window.calls=[]");
+  await p.getByRole("button", { name: "Replay meme" }).click();
+  await p.locator(".meme").waitFor({ state: "attached" });
+  assert.deepEqual(await p.evaluate("window.calls"), []);
+});
+
+test("a phone without a minus sign on its keyboard can still answer below zero", async (t) => {
+  const p = await setup(t);
+  const field = p.getByLabel("Your answer");
+  const sign = p.getByRole("button", { name: "Change the sign" });
+  const answer = async (text: string, presses: number) => {
+    await p.evaluate("window.show('text',0); window.show('number',0)");
+    await field.focus();
+    await field.pressSequentially(text.slice(0, 1));
+    for (let i = 0; i < presses; i++) await sign.click();
+    // The keyboard stays open, and writing goes on where it was.
+    await p.keyboard.type(text.slice(1));
+    await p.getByRole("button", { name: "Submit" }).click();
+    return await p.evaluate("window.votes");
+  };
+  assert.deepEqual(await answer("3,5", 1), ["-3.5"]);
+  assert.deepEqual(await answer("3,5", 2), ["3.5"]);
+  assert.deepEqual(await answer("−12", 1), ["12"]);
+  await p.evaluate("window.show('text',0); window.show('number',0)");
+  await sign.click();
+  assert.equal(await field.inputValue(), "-");
+  assert.ok(await p.getByRole("button", { name: "Submit" }).isDisabled());
+  assert.equal(await p.getByRole("alert").count(), 0, "nothing is wrong yet");
+  await p.keyboard.type("7");
+  assert.ok(await p.getByRole("button", { name: "Submit" }).isEnabled());
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
+  await p.evaluate("window.show('text',0)");
+  assert.equal(await sign.count(), 0);
 });

@@ -7,7 +7,7 @@ import { withoutAnswer } from "./answers.ts";
 import { award, withApproved, type Standing } from "./award.ts";
 import { asked, cardsUpTo, isCard, onlyCards } from "./cards.ts";
 import { memeTime, withoutMeme } from "./meme.ts";
-import { mixOrderings, mixQuiz } from "./mix.ts";
+import { mixOrderings, mixQuiz, shuffle } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
 import {
@@ -370,15 +370,10 @@ function settlePopularVote(g: Session, question: Question, results: Result[]) {
 
 function recordRound(g: Session, players: Player[]) {
   let question = g.quiz.questions[g.index];
-  const results: Result[] = [];
+  let results: Result[] = [];
   for (const player of players) if (player.vote) results.push(player.vote);
-  if (isNameless(question)) {
-    // Registration order could link an anonymous choice back to its author.
-    for (let i = results.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
-      [results[i], results[j]] = [results[j], results[i]];
-    }
-  }
+  // Registration order could link an anonymous choice back to its author.
+  if (isNameless(question)) results = shuffle(results, randomInt);
   if (question.type === "popular")
     question = settlePopularVote(g, question, results);
   if (isClosest(question)) settleClosest(question, results);

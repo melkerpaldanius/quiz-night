@@ -23,6 +23,7 @@ import {
   awardsPoints,
   breakdown,
   isScored,
+  numberFromInput,
   valid,
   place,
   wordCounts,
@@ -112,6 +113,30 @@ function instructionFor(q: Question) {
 
 type CastVote = (answer: Answer) => void;
 
+// The number keyboard of an iPhone has no minus sign.
+function ChangeSign({
+  text,
+  write,
+}: {
+  text: string;
+  write: (text: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="secondary change-sign"
+      aria-label="Change the sign"
+      onClick={(e) => {
+        write(/^\s*[-−]/.test(text) ? text.replace(/[-−]/, "") : "-" + text);
+        // Keep the keyboard open.
+        e.currentTarget.form?.querySelector("input")?.focus();
+      }}
+    >
+      ±
+    </button>
+  );
+}
+
 function TypedAnswer({
   q,
   text,
@@ -125,9 +150,10 @@ function TypedAnswer({
 }) {
   const numeric = q.type === "number";
   const answer = numeric
-    ? text.trim().replace(",", ".").replace("−", "-")
+    ? numberFromInput(text)
     : text.trim().replace(/\s+/g, " ");
   const ready = valid(q, answer);
+  const wrong = !!answer && answer !== "-" && !ready;
   const field = {
     "aria-label": "Your answer",
     placeholder: "Your answer",
@@ -148,17 +174,16 @@ function TypedAnswer({
         <input
           {...field}
           inputMode={numeric ? "decimal" : "text"}
-          aria-invalid={!!answer && !ready}
+          aria-invalid={wrong}
           onChange={(e) => write(e.target.value)}
         />
       )}
+      {numeric && <ChangeSign text={text} write={write} />}
       <button disabled={!ready}>
         <Send size={18} />
         Submit
       </button>
-      {answer && !ready && (
-        <p role="alert">Enter a number such as 7 or −3.5.</p>
-      )}
+      {wrong && <p role="alert">Enter a number such as 7 or −3.5.</p>}
     </form>
   );
 }
@@ -1427,11 +1452,11 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
     <footer className="row">
       <span>PIN {s.pin}</span>
       {!finished && <GameDoor session={session} s={s} />}
-      {s.phase === "results" && s.question?.meme && (
-        <LiveMeme key={s.index} meme={s.question.meme} />
-      )}
       {!!s.auto && ["results", "loading", "card"].includes(s.phase) && (
         <UpNext s={s} session={session} />
+      )}
+      {s.phase === "results" && s.question?.meme && (
+        <LiveMeme key={s.index} meme={s.question.meme} />
       )}
       {asking && (
         <SteadyButton
