@@ -43,6 +43,7 @@ import {
   RemovableNames,
   TypedAnswers,
 } from "./HostTools.tsx";
+import { ClipControls, ClipNotice, loadingText, useClip } from "./Clip.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import {
   GoldenAnnouncement,
@@ -50,7 +51,7 @@ import {
   Receipt,
   PersonalBadges,
 } from "./Reveal.tsx";
-import { loadPhoto } from "./pictureLoad.ts";
+import { loadPhoto, loadSound } from "./pictureLoad.ts";
 import { answerText, letterOf } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
@@ -543,8 +544,10 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   const exit = useRef(onExit);
   exit.current = onExit;
 
+  const clip = useClip(state, muted);
   // Socket listeners keep only stable refs and setters between renders.
   const connection = {
+    playsIn: clip.playsIn,
     socket,
     host,
     initialPin,
@@ -561,8 +564,10 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     exit,
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
-  const reader = useReader(host, state, muted || expired || !online);
-  useMusic({ state, audio, muted: muted || reader.reading, expired, online });
+  const silent = muted || expired || !online;
+  const reader = useReader(host, state, silent, clip.playing);
+  const quiet = muted || clip.playing || reader.reading;
+  useMusic({ state, audio, muted: quiet, expired, online });
   return {
     host,
     contrast: useContrast(host),
@@ -579,6 +584,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     expired,
     setExpired,
     reader,
+    clip,
     muted,
     mute,
     audio,
@@ -652,6 +658,8 @@ function useMusic({
 }
 
 type Connection = Pick<Props, "socket" | "host" | "initialPin"> & {
+  // Whether this screen makes the sound of that game.
+  playsIn: (pin: string) => boolean;
   update: React.Dispatch<React.SetStateAction<State | undefined>>;
   setPin: (pin: string) => void;
   setName: (name: string) => void;
@@ -779,20 +787,23 @@ function closeSession(session: Connection) {
 }
 
 async function prepare(
-  { socket, setError }: Connection,
+  { socket, setError, playsIn }: Connection,
   photos: Map<string, string>,
-  pin: string,
-  index: number,
-  urls: string[],
+  { pin, index, pictures = [], clip }: State,
   signal: AbortSignal,
 ) {
+  const fetched = async (url: string, load: typeof loadPhoto) => {
+    const data = await load(url, signal);
+    if (!signal.aborted) photos.set(url, data);
+  };
+  // The game goes on without a sound. The player tries again and says so.
+  const sound =
+    clip && playsIn(pin) && fetched(clip, loadSound).catch(() => {});
   try {
-    await Promise.all(
-      urls.map(async (url) => {
-        const data = await loadPhoto(url, signal);
-        if (!signal.aborted) photos.set(url, data);
-      }),
-    );
+    await Promise.all([
+      sound,
+      ...pictures.map((url) => fetched(url, loadPhoto)),
+    ]);
   } catch {
     if (!signal.aborted)
       setError("A picture failed to load. Check Wi-Fi and reload the page.");
@@ -822,7 +833,7 @@ function roundReceiver(session: Connection) {
     if (s.phase === "loading" && s.pictures) {
       photos.clear();
       loading = new AbortController();
-      void prepare(session, photos, s.pin, s.index, s.pictures, loading.signal);
+      void prepare(session, photos, s, loading.signal);
     } else if (s.question && photos.size) {
       // Display the bytes we actually decoded, including a successful retry.
       const local = (src?: string) =>
@@ -831,6 +842,7 @@ function roundReceiver(session: Connection) {
         ...s,
         question: {
           ...s.question,
+          clip: local(s.question.clip),
           image: local(s.question.image),
           options: s.question.options.map((o) => ({
             ...o,
@@ -990,16 +1002,23 @@ const isShow = ({ phase }: State) =>
 const expected = ({ pin, index, phase }: State) => ({ pin, index, phase });
 
 function SoundControls({ session, s }: StageProps) {
-  const { reader, muted, mute } = session;
+  const { reader, clip, muted, mute } = session;
   const voice = s.phase !== "finished" && reader.voice;
-  const sound = voice ? (s.music ? "music and voice" : "voice") : "music";
+  const sounds = [
+    s.music && "music",
+    clip.offered && "sound clip",
+    voice && "voice",
+  ].filter((sound) => typeof sound === "string");
   return (
     <>
       {s.phase !== "finished" && <Reader {...reader} />}
-      {(s.music || voice) && (
+      {sounds.length > 0 && (
         <button
           className="secondary"
-          aria-label={(muted ? "Enable " : "Mute ") + sound}
+          aria-label={
+            (muted ? "Enable " : "Mute ") +
+            new Intl.ListFormat("en-GB").format(sounds)
+          }
           onClick={() => mute(!muted)}
         >
           {muted ? <VolumeX /> : <Volume2 />}
@@ -1224,6 +1243,9 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
           <h1>{q.prompt}</h1>
         </div>
       )}
+      {asking && s.listen && s.me && (
+        <p className="vote-rule">Listen to the shared screen</p>
+      )}
       {asking && rule && (
         <p className="vote-rule" data-golden={q.golden}>
           {rule.name} · <span>{rule.rule}</span>
@@ -1261,6 +1283,7 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
     <footer className="row">
       <span>PIN {s.pin}</span>
       {!finished && <GameDoor session={session} s={s} />}
+      <ClipControls clip={session.clip} />
       {s.phase === "results" && s.question?.meme && (
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}
@@ -1316,8 +1339,8 @@ function Stage({
   if (s.phase === "loading")
     return (
       <div className="live-final" role="status">
-        <h1>Loading pictures…</h1>
-        <p>The timer starts when the pictures are ready.</p>
+        <h1>{loadingText(s).title}</h1>
+        <p>{loadingText(s).hint}</p>
         {host && (
           <p>
             Waiting for {s.waiting} {s.waiting === 1 ? "screen" : "screens"}.
@@ -1352,6 +1375,7 @@ export function Live(props: Props) {
       audio.current ??= new AudioContext();
       void audio.current.resume();
     }
+    session.clip.ready(s.pin);
     session.request("next", expected(s));
   }
   return (
@@ -1363,6 +1387,7 @@ export function Live(props: Props) {
     >
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
+      {host && <ClipNotice clip={session.clip} />}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
       {!s.cheersOff &&
         (s.phase === "results" || s.phase === "finished") &&
