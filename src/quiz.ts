@@ -2,7 +2,6 @@ import { maxAnswers, maxSpellings, otherSpellings } from "./answers.ts";
 import { isCard, nameAt } from "./cards.ts";
 import { clipFormats, fitsClip, isClip } from "./clip.ts";
 import { isClosest } from "./closest.ts";
-import { downloadFile } from "./download.ts";
 import { maxEnd } from "./ends.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { tuneNames, type Tune } from "./music.ts";
@@ -184,11 +183,8 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
   return quiz;
 }
 
-export function exportQuiz(q: Quiz) {
-  downloadFile(
-    q.title + ".json",
-    new Blob([JSON.stringify(validate(q), null, 2)], {
-      type: "application/json",
-    }),
-  );
-}
+// The screen downloads it, because the host computer loads this module as well.
+export const quizFile = (q: Quiz) =>
+  new Blob([JSON.stringify(validate(q), null, 2)], {
+    type: "application/json",
+  });

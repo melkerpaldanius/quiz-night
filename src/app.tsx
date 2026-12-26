@@ -35,6 +35,7 @@ import { Editor } from "./Editor.tsx";
 import { Assignments } from "./Assignments.tsx";
 import { dateText, type Assignment } from "./assignment.ts";
 import { CsvDownload } from "./CsvDownload.tsx";
+import { downloadFile } from "./download.ts";
 import {
   answersCsv,
   combinedStandings,
@@ -1320,8 +1321,8 @@ function QuizActions({
       <button
         onClick={() =>
           withQuiz(q.id, async ({ quiz }, wanted) => {
-            const { exportQuiz } = await import("./quiz.ts");
-            if (wanted()) exportQuiz(quiz);
+            const { quizFile } = await import("./quiz.ts");
+            if (wanted()) downloadFile(quiz.title + ".json", quizFile(quiz));
           })
         }
       >
