@@ -652,7 +652,12 @@ fn every_kind_of_question_is_generated() {
     // Fails when src/types.ts gains a kind that these generators do not know.
     let types = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/types.ts"))
         .unwrap();
-    let list = types.split("] as const").next().unwrap();
+    let (_, declaration) = types
+        .split_once("export const kinds = [")
+        .expect("src/types.ts must export the kinds array");
+    let (list, _) = declaration
+        .split_once("] as const")
+        .expect("the kinds array must end with as const");
     let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
     assert_eq!(
         names,
