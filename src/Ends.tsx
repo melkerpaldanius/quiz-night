@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { letterOf, optionName } from "./answers.ts";
 import {
   describePlacement,
@@ -154,10 +154,9 @@ function Slider({
   // What the finger does until it lets go, and the step from before.
   const held = useRef<{ moved: boolean; before?: number }>({ moved: false });
   // A touch of the grip moves nothing, and some phones ignore one beside it. Both
-  // mean the step under the finger. A screen reader may send only a click.
-  function letGo({ clientX, currentTarget }: MouseEvent) {
+  // mean the step under the finger.
+  function letGo({ clientX, currentTarget }: PointerEvent) {
     if (held.current.moved || currentTarget.matches(":disabled")) return;
-    held.current.moved = true;
     const { left, width } = currentTarget.getBoundingClientRect();
     place(stepAt(clientX - left, width, grip));
   }
@@ -181,7 +180,8 @@ function Slider({
           place(Number(e.target.value));
         }}
         onPointerUp={letGo}
-        onClick={letGo}
+        // A screen reader may send nothing but a click, which has no place.
+        onClick={() => step === undefined && place(middle)}
         // The finger only scrolls the page, but may have moved the grip already.
         onPointerCancel={() => place(held.current.before)}
       />

@@ -158,6 +158,29 @@ test("a finger that touches the grip or the line puts the mark there", async (t)
   assert.deepEqual(await votes(), [{ index: 0, answer: [5, 5, 8] }]);
 });
 
+test("a click from a screen reader, without a place, takes the grip where it is", async (t) => {
+  const { p, show, slider } = await screen(t);
+  await show("question", { question: ask() });
+  await slider("Swimming").dispatchEvent("click");
+  assert.equal(await said(slider("Swimming")), "5 of 10, in the middle");
+  await slider("Hiking").fill("8");
+  await slider("Hiking").dispatchEvent("click");
+  assert.equal(await slider("Hiking").inputValue(), "8");
+});
+
+test("a grip that nobody has touched looks different from one in the middle", async (t) => {
+  const { p, show, slider } = await screen(t);
+  await show("question", { question: ask() });
+  const before = await slider("Swimming").screenshot();
+  assert.deepEqual(await slider("Swimming").screenshot(), before);
+  const { x, y } = await pointOf(slider("Swimming"), 5);
+  await p.mouse.click(x, y);
+  // Without the ring of the focus, which has nothing to do with it.
+  await slider("Swimming").blur();
+  assert.equal(await slider("Swimming").inputValue(), "5");
+  assert.notDeepEqual(await slider("Swimming").screenshot(), before);
+});
+
 for (const viewport of phones)
   test(`a finger drags six sliders on ${viewport.width} × ${viewport.height} and the page stays put`, async (t) => {
     const { p, show, votes, slider, submit } = await screen(t, viewport);
