@@ -258,10 +258,14 @@ function library({ db, store, port, now }: ApiOptions, laptop: boolean) {
     laptop,
     reports: db
       .prepare(
-        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks FROM reports WHERE json_valid(body) ORDER BY rowid DESC",
+        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks, json_extract(body,'$.teams') AS teams FROM reports WHERE json_valid(body) ORDER BY rowid DESC",
       )
       .all()
-      .map((r) => ({ ...r, ranks: JSON.parse(String(r.ranks)) })),
+      .map(({ teams, ...r }) => ({
+        ...r,
+        ranks: JSON.parse(String(r.ranks)),
+        ...(teams && { teams: JSON.parse(String(teams)) }),
+      })),
     tasks: listAssignments(db, now()),
   });
 }

@@ -34,7 +34,7 @@ The expected behavior comes from [the guide](../../docs/guide.md), not from the 
 | File | Rule |
 | --- | --- |
 | `tests/rules.rs` | Only the exact answer earns points, however it is typed. A refused draft shows what to fix. Pasted, generated and exported text keeps its content. |
-| `tests/session.rs` | After any order of joins, removals, votes, dropouts, reconnects and host actions, every screen shows what a reference model says. Answers and anonymous names never leak. No message can stop the game. |
+| `tests/session.rs` | After any order of joins, removals, votes, dropouts, reconnects, choices of a team and host actions, every screen shows what a reference model says. Answers and anonymous names never leak. No message can stop the game. |
 | `tests/storage.rs` | Saved quizzes, assignments and reports match a reference model through edits, conflicts, retries and restarts on the real server. An assignment has one row per person and closes at its last date. No request breaks it. |
 | `src/lib.rs` | The worker connection and the generators for valid quizzes. |
 
