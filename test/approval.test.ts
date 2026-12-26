@@ -153,6 +153,50 @@ test("undo leaves no trace on any screen or in the report", (t) => {
   );
 });
 
+test("one approval and undo cover both uppercase spellings and preserve the report", (t) => {
+  const q = text({ correct: "Berlin" });
+  const game = evening(t, [q, q], ["Ari", "Bo", "Cy"], {
+    quiz: { samePoints: true },
+  });
+  game.round("Straße", "STRASSE", "Paris");
+  game.ok("Straße");
+  assert.deepEqual(game.scores(), { Ari: 1000, Bo: 1000, Cy: 0 });
+  game.round("Straße", "STRASSE", "Paris");
+  game.ok("STRASSE");
+  assert.deepEqual(game.scores(), { Ari: 2000, Bo: 2000, Cy: 0 });
+  game.ok("Straße", false);
+  assert.deepEqual(game.scores(), { Ari: 1000, Bo: 1000, Cy: 0 });
+  game.next();
+  const [report] = game.reports;
+  assert.deepEqual(report.rounds[0].question.accept, ["straße"]);
+  assert.equal(report.rounds[1].question.accept, undefined);
+  assert.deepEqual(
+    report.rounds.map(({ results }) =>
+      results.map(({ answer, points }) => [answer, points]),
+    ),
+    [
+      [
+        ["Straße", 1000],
+        ["STRASSE", 1000],
+        ["Paris", 0],
+      ],
+      [
+        ["Straße", 0],
+        ["STRASSE", 0],
+        ["Paris", 0],
+      ],
+    ],
+  );
+  assert.deepEqual(
+    report.ranks.map(({ name, score }) => [name, score]),
+    [
+      ["Ari", 1000],
+      ["Bo", 1000],
+      ["Cy", 0],
+    ],
+  );
+});
+
 test("places, ties, movement and streaks are counted again, and the next round goes on from there", (t) => {
   const quiz = { samePoints: true };
   const questions = [text(), text(), text()];

@@ -64,6 +64,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Fixed
 
+- Count `Straße` and `STRASSE` as the same typed answer when grading or approving answers.
 - Preserve plain-text questions when quotes and tabs make part of the paste look like spreadsheet cells.
 
 - A double-click on **Next question** no longer closes the new question at once, and one on **Show podium** no longer closes the podium.

@@ -27,7 +27,7 @@ import {
   teamStandings,
   validTeamCount,
 } from "./teams.ts";
-import { readAs, seenAs } from "./text.ts";
+import { readAnswer, readAs, seenAs } from "./text.ts";
 import { questionBox } from "./questionBox.ts";
 import { eachOnce, hasWord, hideWord, shownResult } from "./words.ts";
 
@@ -311,15 +311,16 @@ function approve(room: Room, g: Session, message: Message): Reply {
   const question = g.quiz.questions[g.index];
   if (question.type !== "text")
     return { error: "Only typed answers can be approved." };
-  const word = readAs(answer);
+  const key = readAnswer(answer);
   const wasWrong = latest(g).results.some(
     (vote) =>
-      readAs(String(vote.answer)) === word && !points(question, vote.answer, 1),
+      readAnswer(String(vote.answer)) === key &&
+      !points(question, vote.answer, 1),
   );
   if (approved && !wasWrong) return { error: "Nobody gave that answer." };
   // Another host may have done the same just now.
-  g.approved = g.approved.filter((other) => other !== word);
-  if (approved) g.approved.push(word);
+  g.approved = g.approved.filter((other) => readAnswer(other) !== key);
+  if (approved) g.approved.push(readAs(answer));
   const regraded = withApproved(question, g.approved);
   latest(g).question = withoutMeme(regraded);
   for (const { player } of g.counted)
