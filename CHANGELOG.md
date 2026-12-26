@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Ask the room to put its **Favorites in order**. The shared screen shows the combined order and how close it was, and each phone its player's own order beside it. Earlier versions cannot open a quiz with this question type.
 - Combine standings from several reports and download per-game scores and totals as CSV.
 
 - Let a question photo come into focus on the shared screen and phones as time runs down.

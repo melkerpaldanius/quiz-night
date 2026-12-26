@@ -9,6 +9,7 @@
     "src/award.ts",
     "src/closest.ts",
     "src/draft.ts",
+    "src/favorites.ts",
     "src/meme.ts",
     "src/mix.ts",
     "src/popular.ts",

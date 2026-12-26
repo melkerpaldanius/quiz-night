@@ -45,6 +45,10 @@ Add a photo and a quote to any question. When the results are up, it glides, pop
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.
 
+Pizza or popcorn? With **Favorites in order**, everyone ranks the options on their phone. The shared screen shows what the whole room likes best, and how close it was.
+
+![The shared screen shows the combined order of four holiday ideas while a phone shows its player's own order beside it](docs/screens/favorites.png)
+
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)

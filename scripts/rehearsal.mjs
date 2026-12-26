@@ -190,7 +190,10 @@ export function writeRehearsal(out) {
   );
   const rows = rounds
     .map(({ question: q, steps, right }, i) => {
-      const cells = steps.map((a) => "<td>" + a + "</td>").join("");
+      // A long order may continue on the next line.
+      const cells = steps
+        .map((a) => "<td>" + a.replaceAll(",", ",<wbr>") + "</td>")
+        .join("");
       return (
         '<tr data-right="' +
         (isGraded(q, right) ? right : "poll") +

@@ -50,6 +50,22 @@ const party = {
   ],
 };
 
+// Played apart from the party, so that its pictures stay as they are.
+const outing = {
+  ...party,
+  id: "outing",
+  title: "Plans for the summer",
+  questions: [
+    {
+      type: "favorites",
+      prompt: "Where should we go together next summer?",
+      options: options("Cabin", "City trip", "Beach", "Hiking"),
+      correct: [],
+      seconds: 60,
+    },
+  ],
+};
+
 const data = mkdtempSync(join(tmpdir(), "quiz-screens-"));
 const server = await launch(data, 0);
 const browser = await chromium.launch({ channel: "chrome" });
@@ -256,6 +272,48 @@ async function captureGame(host) {
   await click(host, "Finish");
 }
 
+const save = (quiz) =>
+  fetch(server.url + "/api/save", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      authorization: "Bearer " + server.secret,
+    },
+    body: JSON.stringify({ quiz }),
+  });
+
+async function captureFavorites() {
+  await save(outing);
+  const host = await open("/", 1280, 720);
+  await host.locator(".pack").filter({ hasText: outing.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const orders = {
+    Ari: ["Cabin", "Beach", "Hiking", "City trip"],
+    Bo: ["Beach", "Cabin", "City trip", "Hiking"],
+    Cleo: ["Cabin", "Beach", "City trip", "Hiking"],
+    Dani: ["Beach", "Cabin", "Hiking", "City trip"],
+    Eli: ["Cabin", "City trip", "Beach", "Hiking"],
+  };
+  const phones = [];
+  for (const name of Object.keys(orders)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await click(phone, "Join game");
+    phones.push(phone);
+    await host.getByText(phones.length + " joined").waitFor();
+  }
+  await click(host, "Start quiz");
+  for (const [i, order] of Object.values(orders).entries()) {
+    for (const name of order)
+      await phones[i].locator("button.vote-tile", { hasText: name }).click();
+    await click(phones[i], "Submit");
+    await phones[i].locator(".receipt").waitFor();
+  }
+  await reveal(host, phones[3]);
+  await pair("favorites", host, phones[3]);
+}
+
 function addSampleReport() {
   const db = new DatabaseSync(join(data, "sessions.sqlite"));
   try {
@@ -303,18 +361,12 @@ async function captureWorksheet() {
 
 try {
   addSampleReport();
-  await fetch(server.url + "/api/save", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      authorization: "Bearer " + server.secret,
-    },
-    body: JSON.stringify({ quiz: party }),
-  });
+  await save(party);
   const host = await open("/", 1280, 720);
   await captureEditor(host);
   await captureGame(host);
   await captureReports(host);
+  await captureFavorites();
   await captureWorksheet();
 } finally {
   await browser.close();

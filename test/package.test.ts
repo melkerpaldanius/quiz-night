@@ -372,6 +372,15 @@ test("phone worksheet matches the scoring rules for every group size from one th
   if (process.env.QUIZ_TEST_LOOPBACK === "1")
     await page.setContent(readFileSync(worksheet, "utf8"));
   else await page.goto(pathToFileURL(worksheet).href);
+  // The counts to compare with stay in view beside the longest answers.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("button", { name: "Eight phones" }).click();
+  assert.equal(
+    await page
+      .locator(".scroll")
+      .evaluate((table) => table.scrollWidth - table.clientWidth),
+    0,
+  );
   const actual = await readWorksheet(page);
   for (const [index, rows] of actual.entries()) {
     const size = index + 1;
