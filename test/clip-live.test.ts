@@ -176,6 +176,7 @@ test("the shared screen has the sound before the question, and a reload does not
   await click(page, "Reveal answers");
   await click(page, "Show title card");
   await phone.getByText("Round 2: Short ones").waitFor();
+  await page.getByText("Round 2: Short ones").waitFor();
   assert.equal(await page.getByRole("button", { name: /sound/ }).count(), 0);
   await click(page, "Next question");
   await phone.getByText("And this one?").waitFor();
