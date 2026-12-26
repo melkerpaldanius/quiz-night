@@ -72,6 +72,25 @@ test("a host lets the closest number win, and an absurd answer is refused", asyn
   assert.deepEqual((await save("Draft")).questions, [number]);
 });
 
+test("a host lets each player send up to three words, or one as before", async (t) => {
+  const cloud = question({ type: "cloud", options: [], correct: [] });
+  const { page, open, save } = await editor(t, draft({ questions: [cloud] }));
+  await open("Draft");
+  const words = page.getByLabel("Words per player");
+  assert.equal(await words.inputValue(), "1");
+  await words.selectOption("Up to three words per player");
+  assert.deepEqual((await save("Draft")).questions, [{ ...cloud, words: 3 }]);
+  await open("Draft");
+  assert.equal(await words.inputValue(), "3");
+  await page.getByLabel("Question type").selectOption("rating");
+  assert.equal(await words.count(), 0);
+  await page.getByLabel("Question type").selectOption("cloud");
+  assert.equal(await words.inputValue(), "1");
+  await words.selectOption("2");
+  await words.selectOption("One word per player");
+  assert.deepEqual((await save("Draft")).questions, [cloud]);
+});
+
 test("a host chooses the rules of a quiz, and an import brings its own", async (t) => {
   const quiz = draft();
   const { page, open, save } = await editor(t, quiz);
