@@ -372,15 +372,6 @@ test("phone worksheet matches the scoring rules for every group size from one th
   if (process.env.QUIZ_TEST_LOOPBACK === "1")
     await page.setContent(readFileSync(worksheet, "utf8"));
   else await page.goto(pathToFileURL(worksheet).href);
-  // The counts to compare with stay in view beside the longest answers.
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.getByRole("button", { name: "Eight phones" }).click();
-  assert.equal(
-    await page
-      .locator(".scroll")
-      .evaluate((table) => table.scrollWidth - table.clientWidth),
-    0,
-  );
   const actual = await readWorksheet(page);
   for (const [index, rows] of actual.entries()) {
     const size = index + 1;
@@ -420,6 +411,23 @@ test("phone worksheet matches the scoring rules for every group size from one th
       assert.equal(row.displayed, Math.min(size, 8));
     }
   }
+});
+
+test("the worksheet keeps the expected counts in view beside the longest answers", async (t) => {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+  });
+  await page.setContent(
+    readFileSync("release/Quiz Night/Phone test/Run the check.html", "utf8"),
+  );
+  await page.getByRole("button", { name: "Eight phones" }).click();
+  const hidden = await page
+    .locator(".scroll")
+    .evaluate((table) => table.scrollWidth - table.clientWidth);
+  assert.equal(hidden, 0);
 });
 
 test("Bash launcher finds a compatible Node after an older one on PATH", () => {
