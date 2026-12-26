@@ -129,3 +129,22 @@ test("a loose quote and a tab do not join separate plain-text questions", () => 
     ["single", "a", ['"\t*a\ta', "a"], [1]],
   ]);
 });
+
+test("a cell full of spaces does not hold up the paste", () => {
+  const spaces = " ".repeat(50_000);
+  const source = rows([spaces + "Capital of France?", "* Paris", "London"]);
+  const start = performance.now();
+  assert.deepEqual(short(source), [
+    ["single", "Capital of France?", ["Paris", "London"], [0]],
+  ]);
+  // It takes less than a millisecond. Trying again from every space takes
+  // seconds, and the page stands still meanwhile.
+  assert.ok(performance.now() - start < 500);
+});
+
+test("the lines of a cell are joined by one space, also around empty ones", () => {
+  const cell = '" Capital \r\n \r\n\u00a0of\n\n\n France? \n"';
+  assert.deepEqual(short(rows([cell, "* Paris", "London"])), [
+    ["single", "Capital of France?", ["Paris", "London"], [0]],
+  ]);
+});

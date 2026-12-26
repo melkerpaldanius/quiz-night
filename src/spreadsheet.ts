@@ -2,6 +2,15 @@
 // quotes around a cell that has line breaks or quotes of its own.
 const cell = /"((?:[^"]|"")*)"(?=\t|\r?\n|$)|[^\t\r\n]*/y;
 
+// Splits before it trims. One expression for both would try again from every
+// space, and a cell with thousands of them would hold up the page.
+const onOneLine = (text: string) =>
+  text
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+
 function rowsOf(source: string) {
   const rows: { cells: string[]; offset: boolean }[] = [];
   let next = true;
@@ -11,7 +20,7 @@ function rowsOf(source: string) {
     const [raw, quoted] = cell.exec(source)!;
     const text = quoted === undefined ? raw : quoted.replaceAll('""', '"');
     if (next) rows.push({ cells: [], offset: !raw.trim() });
-    rows.at(-1)!.cells.push(text.replace(/\s*[\r\n]+\s*/g, " ").trim());
+    rows.at(-1)!.cells.push(onOneLine(text));
     at += raw.length;
     if (at >= source.length) return rows;
     next = source[at] !== "\t";
