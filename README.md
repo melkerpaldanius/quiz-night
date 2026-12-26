@@ -11,7 +11,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Play tonight.** Start with seven ready-made quizzes and 110 questions.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
-- **Keep them guessing.** There are 12 question types, from photos and ordering to votes where the room decides who wins.
+- **Keep them guessing.** There are 13 question types, from photos and ordering to votes where the room decides who wins.
 - **Keep it yours.** Quizzes, photos and results stay on your computer.
 
 ## Features
@@ -114,6 +114,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
 | **Word cloud** | Send a word or short phrase. Hosts can hide words | None |
+| **Open answers** | Write up to 180 characters. Every answer goes on the shared screen, with names only if you say so. Without names in live games only | None |
 
 Faster correct answers earn more points in a live game, unless the quiz gives the same points to everyone. Practice and assignments give 1,000 points per correct answer. A **Golden question** counts twice everywhere. See [what players see](docs/guide.md#what-players-see) for the details.
 
@@ -228,7 +229,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 A quiz night should not stop halfway. Every change is tested automatically, from single scoring rules to full games.
 
-- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 15 rounds with 20 simulated phones.
+- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 16 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.

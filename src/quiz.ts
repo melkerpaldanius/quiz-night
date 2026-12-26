@@ -29,6 +29,7 @@ export const kindNames: Record<Kind, string> = {
   order: "Ordering",
   rating: "Rating",
   cloud: "Word cloud",
+  open: "Open answers",
   title: "Title card",
 };
 
@@ -40,7 +41,7 @@ export function blank(type: Kind = "single"): Question {
   const values =
     type === "boolean"
       ? ["True", "False"]
-      : ["text", "number", "rating", "cloud", "title"].includes(type)
+      : ["text", "number", "rating", "cloud", "open", "title"].includes(type)
         ? []
         : ["", ""];
   return {
@@ -220,6 +221,7 @@ const schema = z.object({
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
         closest: z.boolean().optional(),
+        named: z.boolean().optional(),
         golden: z.boolean().optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
@@ -241,6 +243,7 @@ function dropUnused(q: Question) {
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
   if (!isClosest(q)) delete q.closest;
+  if (!q.named || q.type !== "open") delete q.named;
   if (!q.golden || !awardsPoints(q)) delete q.golden;
 }
 

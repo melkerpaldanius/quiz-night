@@ -4,9 +4,15 @@ import type { Question, Answer, Result, Rank } from "./types.ts";
 
 // The host knows the answer. Opinions have none.
 export function hasKey(q: Question) {
-  return !["poll", "anonymous", "popular", "cloud", "rating", "title"].includes(
-    q.type,
-  );
+  return ![
+    "poll",
+    "anonymous",
+    "popular",
+    "cloud",
+    "open",
+    "rating",
+    "title",
+  ].includes(q.type);
 }
 
 // Decided by comparing everyone's answers, once voting has closed.
@@ -26,10 +32,18 @@ export function awardsPoints(q: Question) {
 // How many times its points a question counts, in every way to play.
 export const worth = (q: Question) => (q.golden ? 2 : 1);
 
+// Nobody may learn who gave which answer.
+export function isNameless(q: Question) {
+  return q.type === "anonymous" || (q.type === "open" && !q.named);
+}
+
 // Needs a room of players, so it cannot be answered alone.
 export function isLiveOnly(q: Question) {
-  return q.type === "anonymous" || isContest(q);
+  return isNameless(q) || isContest(q);
 }
+
+// How long a typed answer can be.
+export const answerLimit = (q: Question) => (q.type === "cloud" ? 40 : 180);
 
 export function breakdown(
   question: Question,
@@ -87,12 +101,8 @@ function decimal(text: string) {
 }
 
 export function valid(q: Question, a: unknown): a is Answer {
-  if (q.type === "text" || q.type === "number" || q.type === "cloud") {
-    if (
-      typeof a !== "string" ||
-      !a.trim() ||
-      a.length > (q.type === "cloud" ? 40 : 180)
-    )
+  if (["text", "number", "cloud", "open"].includes(q.type)) {
+    if (typeof a !== "string" || !a.trim() || a.length > answerLimit(q))
       return false;
     if (q.type !== "number") return true;
     return validNumber(a) && (!isClosest(q) || isComparable(a));

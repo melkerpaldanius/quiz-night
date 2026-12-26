@@ -345,3 +345,22 @@ test("a reload asks first when it would lose a draft", async (t) => {
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   assert.deepEqual(asked, ["beforeunload"], "nothing to lose");
 });
+
+test("a host decides whether names stand beside open answers", async (t) => {
+  const { page, open, save } = await editor(t, draft());
+  await open("Draft");
+  await page.getByLabel("Question type").selectOption("Open answers");
+  const names = page.getByLabel("Show names beside the answers");
+  assert.equal(await names.isChecked(), false);
+  await page.getByText(/up to 180 characters/).waitFor();
+  await names.check();
+  const [named] = (await save("Draft")).questions;
+  assert.equal(named.type, "open");
+  assert.equal(named.named, true);
+  await open("Draft");
+  assert.ok(await names.isChecked());
+  await page.getByLabel("Question type").selectOption("Word cloud");
+  assert.equal(await names.count(), 0);
+  const [cloud] = (await save("Draft")).questions;
+  assert.ok(!("named" in cloud));
+});
