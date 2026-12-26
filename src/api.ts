@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
 import { isMoment, isOver } from "./assignment.ts";
 import { asked, onlyCards } from "./cards.ts";
+import { eachOnce } from "./words.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate, generateDraft } from "./generate.ts";
 import { withoutMeme } from "./meme.ts";
@@ -53,7 +54,7 @@ function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
     return {
       question,
       participants: 1,
-      results: [{ name, answer: answers[i], points: earned }],
+      results: [{ name, answer: eachOnce(answers[i]), points: earned }],
     };
   });
   return {

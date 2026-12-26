@@ -7,6 +7,7 @@ import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { tuneNames, type Tune } from "./music.ts";
 import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
 import { spreadsheetRows, type Row } from "./spreadsheet.ts";
+import { maxWords, wordLimit } from "./words.ts";
 import * as z from "zod";
 import {
   kinds,
@@ -231,6 +232,7 @@ const schema = z.object({
         closest: z.boolean().optional(),
         named: z.boolean().optional(),
         golden: z.boolean().optional(),
+        words: z.number().int().min(1).max(maxWords).optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
       }),
@@ -252,6 +254,7 @@ function dropUnused(q: Question) {
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
   if (!isClosest(q)) delete q.closest;
+  if (wordLimit(q) === 1) delete q.words;
   if (!q.named || q.type !== "open") delete q.named;
   if (!q.golden || !awardsPoints(q)) delete q.golden;
 }

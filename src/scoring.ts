@@ -1,6 +1,7 @@
 import { isClosest, isComparable } from "./closest.ts";
 import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
+import { isWords, wordLimit, wordsOf } from "./words.ts";
 
 // The host knows the answer. Opinions have none.
 export function hasKey(q: Question) {
@@ -60,14 +61,12 @@ export function breakdown(
   };
 }
 
-// The words of a cloud, most common first.
+// The words of a cloud and how many players sent each, most common first.
 export function wordCounts(results: Result[]) {
   const words = new Map<string, number>();
   for (const { answer } of results)
-    if (typeof answer === "string") {
-      const word = readAs(answer);
+    for (const word of new Set(wordsOf(answer).map(readAs)))
       words.set(word, (words.get(word) ?? 0) + 1);
-    }
   return [...words].sort((a, b) => b[1] - a[1]);
 }
 
@@ -101,6 +100,13 @@ function decimal(text: string) {
 }
 
 export function valid(q: Question, a: unknown): a is Answer {
+  // Each of several words follows the rule for a single one.
+  if (Array.isArray(a) && wordLimit(q) > 1)
+    return (
+      a.length > 0 &&
+      a.length <= wordLimit(q) &&
+      a.every((word) => typeof word === "string" && valid(q, word))
+    );
   if (["text", "number", "cloud", "open"].includes(q.type)) {
     if (typeof a !== "string" || !a.trim() || a.length > answerLimit(q))
       return false;
@@ -137,6 +143,7 @@ export function points(
         : [key, ...(q.accept ?? [])].some((text) => readAs(a) === readAs(text));
   } else if (
     Array.isArray(a) &&
+    !isWords(a) &&
     Array.isArray(key) &&
     a.length === key.length
   ) {

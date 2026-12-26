@@ -1,9 +1,9 @@
-import type { Answer, Question } from "../src/types.ts";
+import type { Key, Question } from "../src/types.ts";
 
 export function item(
   count = 4,
   type: Question["type"] = "single",
-  correct: Answer = [0],
+  correct: Key = [0],
 ): Question {
   return {
     type,
