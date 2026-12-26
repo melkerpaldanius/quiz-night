@@ -632,7 +632,7 @@ impl Game {
             p.vote = None;
             p.movement = None;
         }
-        let pictures = self.item().photo.is_some() || self.item().kind == Kind::Picture;
+        let pictures = self.item().photo().is_some() || self.item().kind == Kind::Picture;
         // guide.md: "The card stays up until you go on, also in a game that
         // moves on by itself."
         if self.item().card {
