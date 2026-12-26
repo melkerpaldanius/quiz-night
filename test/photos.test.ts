@@ -44,7 +44,7 @@ const dataUrl = (type: string, bytes: Buffer) =>
   `data:image/${type};base64,` + bytes.toString("base64");
 
 test("small GIFs keep moving, cut-outs stay see-through and the rest becomes a JPEG", async (t) => {
-  const { api, open } = await evening(t, browser, draft());
+  const { saved: all, open } = await evening(t, browser, draft());
   const page = await open();
   await page.locator(".pack").filter({ hasText: "Draft" }).click();
   await click(page, "Edit quiz");
@@ -72,8 +72,7 @@ test("small GIFs keep moving, cut-outs stay see-through and the rest becomes a J
   assert.equal(await page.getByText(/Stands still/).count(), 0);
   await click(page, "Save quiz");
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
-  const saved = async (): Promise<Quiz> =>
-    (await api("library")).quizzes.find((q: Quiz) => q.id === "a");
+  const saved = async () => (await all()).find((q) => q.id === "a")!;
   const { questions } = await saved();
   const [{ image, options }] = questions;
   assert.equal(questions[0].stepPhoto, true);
@@ -92,8 +91,7 @@ test("small GIFs keep moving, cut-outs stay see-through and the rest becomes a J
     alphas: [255, 255],
   });
   await reimport(page);
-  const { quizzes } = await api("library");
-  const copies = quizzes.filter((q: Quiz) => q.title === "Draft");
+  const copies = (await all()).filter((q) => q.title === "Draft");
   assert.equal(copies.length, 2);
   assert.deepEqual(copies[0].questions, copies[1].questions);
 });
@@ -115,7 +113,7 @@ async function reimport(page: Page) {
 }
 
 test("a large GIF stands still, and the editor says so until the photo is replaced", async (t) => {
-  const { api, open } = await evening(t, browser, draft());
+  const { saved: all, open } = await evening(t, browser, draft());
   const page = await open();
   await page.locator(".pack").filter({ hasText: "Draft" }).click();
   await click(page, "Edit quiz");
@@ -144,9 +142,8 @@ test("a large GIF stands still, and the editor says so until the photo is replac
   await notice.waitFor();
   await click(page, "Save quiz");
   await page.getByRole("heading", { name: "My quizzes" }).waitFor();
-  const { quizzes } = await api("library");
-  const { image } = quizzes.find((q: Quiz) => q.id === "a").questions[0];
-  assert.match(image, /^data:image\/jpeg;/);
+  const { image } = (await all()).find((q) => q.id === "a")!.questions[0];
+  assert.match(image!, /^data:image\/jpeg;/);
 });
 
 test("a large cut-out is made to fit a quiz, and a file that is no photo is refused", async (t) => {

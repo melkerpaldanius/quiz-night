@@ -44,6 +44,13 @@ export type Quiz = {
   secret?: boolean;
   questions: Question[];
 };
+// A quiz as the library lists it, without its photos.
+export type QuizSummary = Pick<Quiz, "id" | "title" | "theme"> & {
+  // How many there are.
+  questions: number;
+  // Changes when the saved quiz does.
+  stamp: string;
+};
 export type Rank = {
   name: string;
   score: number;
