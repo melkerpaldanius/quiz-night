@@ -195,6 +195,8 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. **Download answers (CSV)** has a row for each answer instead. Use **Compare reports** to combine standings across quiz nights and download the totals.
 
+![Combined standings with a column for each game, games played and total points](docs/screens/combined-standings.png)
+
 ![Reports page with places, buttons to download standings and answers, and an expanded round](docs/screens/reports.png)
 
 </details>
