@@ -9,7 +9,7 @@ import {
   validate,
   hasChoiceKey,
 } from "./quiz.ts";
-import { maxSpellings } from "./answers.ts";
+import { maxAnswers, maxSpellings } from "./answers.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
@@ -484,7 +484,7 @@ function PastePanel({
   return (
     <div className="qe-panel">
       <p>
-        One question per block. Add 2–4 answers, mark correct ones with * and
+        One question per block. Add 2–6 answers, mark correct ones with * and
         leave a blank line between questions. You can also paste rows from a
         spreadsheet, with the question in the first column, or an entire Quiz
         Night JSON export.
@@ -691,19 +691,21 @@ function Answers({ state }: { state: AnswerFields }) {
       {options.map((_, i) => (
         <Choice key={i} state={state} index={i} />
       ))}
-      {options.length > 0 && options.length < 4 && type !== "boolean" && (
-        <button
-          className="secondary"
-          onClick={() =>
-            update({
-              options: [...options, { text: "" }],
-              correct: type === "order" ? [...key, options.length] : key,
-            })
-          }
-        >
-          Add answer
-        </button>
-      )}
+      {options.length > 0 &&
+        options.length < maxAnswers &&
+        type !== "boolean" && (
+          <button
+            className="secondary"
+            onClick={() =>
+              update({
+                options: [...options, { text: "" }],
+                correct: type === "order" ? [...key, options.length] : key,
+              })
+            }
+          >
+            Add answer
+          </button>
+        )}
       {typeof q.correct === "string" && <TypedKey state={state} />}
     </>
   );

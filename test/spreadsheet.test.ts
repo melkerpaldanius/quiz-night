@@ -12,16 +12,18 @@ const short = (source: string) =>
     correct,
   ]);
 
-test("rows from a spreadsheet become questions with two to four answers", () => {
+test("rows from a spreadsheet become questions with two to six answers", () => {
   const source = rows(
     ["Capital of France?", "* Paris", "London", "", ""],
     ["Which are even?", "*2", "3", "* 4", "5"],
     ["Is water wet?", "No", "*Yes"],
+    ["Last letter?", "A", "B", "C", "D", "E", "*F"],
   );
   const expected = [
     ["single", "Capital of France?", ["Paris", "London"], [0]],
     ["multi", "Which are even?", ["2", "3", "4", "5"], [0, 2]],
     ["single", "Is water wet?", ["No", "Yes"], [1]],
+    ["single", "Last letter?", ["A", "B", "C", "D", "E", "F"], [5]],
   ];
   assert.deepEqual(short(source), expected);
   assert.deepEqual(short(source.replaceAll("\r\n", "\n") + "\n"), expected);
@@ -54,9 +56,9 @@ test("empty rows are skipped and still count, so the number matches the spreadsh
 test("a faulty row says its number and what is wrong", () => {
   const good = ["Capital of France?", "*Paris", "London"];
   for (const [row, problem] of [
-    [["Why?", "*A"], /two to four answers/],
-    [["Why?"], /two to four answers/],
-    [["Why?", "*A", "B", "C", "D", "E"], /two to four answers/],
+    [["Why?", "*A"], /two to six answers/],
+    [["Why?"], /two to six answers/],
+    [["Why?", "*A", "B", "C", "D", "E", "F", "G"], /two to six answers/],
     [["Why?", "A", "B"], /\* before each correct answer/],
     [["", "*A", "B"], /question in the first cell/],
     [["", "A", "*B"], /question in the first cell/],
@@ -111,6 +113,11 @@ test("the text format is unchanged, also with tabs or quotes inside a line", () 
     ]);
   assert.deepEqual(short('"Fish" is what?\n* Food\n"A\tband"'), [
     ["single", '"Fish" is what?', ["Food", '"A\tband"'], [0]],
+  ]);
+  // Empty quotes at the start of a line are text. A spreadsheet leaves an empty
+  // cell without any.
+  assert.deepEqual(short('Which\tone?\n* This\n""\tThat'), [
+    ["single", "Which\tone?", ["This", '""\tThat'], [0]],
   ]);
   assert.throws(() => parsePaste("Why?\nA\nB"), /^Error: Question 1 needs/);
 });
