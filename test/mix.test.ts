@@ -53,8 +53,9 @@ test("a key that the host set to another order is respected too", () => {
   assert.deepEqual(q, ordering(3, [2, 0, 1]), "the saved question stays");
 });
 
-test("only ordering questions are mixed without being asked", () => {
-  for (const type of kinds.filter((kind) => kind !== "order"))
+test("only orderings and favorites are mixed without being asked", () => {
+  const mixed = ["order", "favorites"];
+  for (const type of kinds.filter((kind) => !mixed.includes(kind)))
     for (const random of extremes)
       assert.deepEqual(mixOrdering(item(4, type), random), item(4, type), type);
 });

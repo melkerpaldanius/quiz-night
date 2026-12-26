@@ -11,7 +11,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Play tonight.** Start with seven ready-made quizzes and 110 questions.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
-- **Keep them guessing.** There are 12 question types, from photos and ordering to votes where the room decides who wins.
+- **Keep them guessing.** There are 13 question types, from photos and ordering to votes where the room decides who wins.
 - **Keep it yours.** Quizzes, photos and results stay on your computer.
 
 ## Features
@@ -104,6 +104,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Number** | Type the exact number, or let the closest guess win | 500–1,000 |
 | **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
+| **Favorites in order** | Put all the answers in order, favorite first, and see what the room likes best | None |
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |

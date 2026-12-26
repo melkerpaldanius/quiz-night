@@ -113,6 +113,7 @@ test("open questions do not require a key, while scored questions point to the k
     "poll",
     "anonymous",
     "popular",
+    "favorites",
     "cloud",
     "rating",
     "text",
@@ -181,7 +182,13 @@ test("multiple or missing selections require a decision when switching to one an
 
 test("ordering positions and ungraded poll choices never become an answer key", () => {
   const source = draft().questions[0];
-  for (const kind of ["order", "poll", "anonymous", "popular"] as const) {
+  for (const kind of [
+    "order",
+    "poll",
+    "anonymous",
+    "popular",
+    "favorites",
+  ] as const) {
     const converted = changeQuestionType(source, kind);
     assert.deepEqual(converted.correct, kind === "order" ? [0, 1, 2] : []);
     for (const next of ["multi", "single", "picture"] as const)

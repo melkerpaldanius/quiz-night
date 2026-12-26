@@ -4,7 +4,19 @@ import type { Question, Answer, Result, Rank } from "./types.ts";
 
 // The host knows the answer. Opinions have none.
 export function hasKey(q: Question) {
-  return !["poll", "anonymous", "popular", "cloud", "rating"].includes(q.type);
+  return ![
+    "poll",
+    "anonymous",
+    "popular",
+    "favorites",
+    "cloud",
+    "rating",
+  ].includes(q.type);
+}
+
+// An answer that gives every option a place.
+export function isRanked(q: Question) {
+  return q.type === "order" || q.type === "favorites";
 }
 
 // Decided by comparing everyone's answers, once voting has closed.
@@ -103,7 +115,7 @@ export function valid(q: Question, a: unknown): a is Answer {
     a.some((i) => i < 0 || i >= q.options.length)
   )
     return false;
-  if (q.type === "order") return a.length === q.options.length;
+  if (isRanked(q)) return a.length === q.options.length;
   return q.type === "multi" || a.length === 1;
 }
 

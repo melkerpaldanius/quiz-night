@@ -217,7 +217,7 @@ test("multi-select accepts exactly the same set, ordering accepts exactly the sa
 test("repeated or out-of-range choices never count as a vote", () => {
   for (const size of [2, 3, 4]) {
     const choices = Array.from({ length: size }, (_, i) => i);
-    for (const type of ["multi", "order"] as const) {
+    for (const type of ["multi", "order", "favorites"] as const) {
       const q = item(size, type, choices);
       for (const answer of selections(choices)) {
         for (const extra of [...answer, -1, size]) {

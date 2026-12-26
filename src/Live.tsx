@@ -73,6 +73,7 @@ const instructions = {
   multi: "Choose all that apply.",
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
+  favorites: "Tap your favorite first, then the next. Tap again to remove.",
   poll: "Poll",
   cloud: "Add to the word cloud",
   text: "Type your answer",
