@@ -36,6 +36,11 @@ test("an ordering question never shows the right order, whatever the chance", ()
     // Every wrong order can come up: 1, 5 or 23 of them.
     assert.equal(seen.size, [1, 5, 23][count - 2]);
   }
+  for (const random of [...extremes, ...sources()]) {
+    const mixed = mixOrdering(ordering(6), random);
+    assert.notDeepEqual(mixed.correct, [0, 1, 2, 3, 4, 5]);
+    assert.equal(points(mixed, mixed.correct, 1), 1000);
+  }
 });
 
 test("a key that the host set to another order is respected too", () => {

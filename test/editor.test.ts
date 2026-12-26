@@ -1,4 +1,4 @@
-import { kinds } from "../src/types.ts";
+import { kinds, type Kind } from "../src/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePaste, validate, blank } from "../src/quiz.ts";
@@ -23,7 +23,12 @@ test("paste detects the number of correct answers and rejects incomplete questio
   assert.throws(() => parsePaste("Prompt?\n* yes\n" + "n".repeat(121)));
   assert.throws(() => parsePaste("x".repeat(301) + "\n* yes\nno"));
 
-  assert.throws(() => parsePaste("Too many?\n* A\nB\nC\nD\nE"));
+  const six = parsePaste("Which day?\n* A\nB\nC\nD\nE\n* F");
+  assert.deepEqual(six[0].correct, [0, 5]);
+  assert.throws(
+    () => parsePaste("Too many?\n* A\nB\nC\nD\nE\nF\nG"),
+    /2–6 choices/,
+  );
 });
 
 test("validate scoring keys, count and images", () => {
@@ -161,7 +166,7 @@ test("photo validation checks signatures for GIF and WebP files", () => {
   }
 });
 
-test("a popular vote needs two to four answers and never stores a correct one", () => {
+test("a popular vote needs two to six answers and never stores a correct one", () => {
   const quiz = (count: number, correct: number[] = []) => ({
     id: "p",
     title: "Votes",
@@ -176,9 +181,9 @@ test("a popular vote needs two to four answers and never stores a correct one", 
       },
     ],
   });
-  for (const count of [2, 3, 4])
+  for (const count of [2, 3, 4, 5, 6])
     assert.deepEqual(validate(quiz(count)), quiz(count));
-  for (const count of [0, 1, 5]) assert.throws(() => validate(quiz(count)));
+  for (const count of [0, 1, 7]) assert.throws(() => validate(quiz(count)));
   assert.throws(() => validate(quiz(3, [1])), /correct answers/);
 });
 
@@ -268,4 +273,46 @@ test("the settings of a quiz survive an export, and an old quiz has none", () =>
   const off = { ...old, samePoints: false, secret: false };
   assert.deepEqual(validate(off), old);
   assert.throws(() => validate({ ...old, samePoints: "yes" }));
+});
+
+test("every type with choices takes up to six answers, and the key can name each", () => {
+  const quiz = (type: Kind, count: number, correct: number[]) => ({
+    id: "six",
+    title: "Six",
+    music: false,
+    theme: "#141748",
+    questions: [
+      {
+        ...blank(type),
+        prompt: "Which day suits you?",
+        options: Array.from({ length: count }, (_, i) => ({
+          text: "Day " + i,
+          ...(type === "picture" && { image }),
+        })),
+        correct,
+      },
+    ],
+  });
+  const places = (count: number) => [...Array(count).keys()];
+  const keys: Partial<Record<Kind, (count: number) => number[]>> = {
+    single: (count) => [count - 1],
+    picture: (count) => [count - 1],
+    multi: places,
+    order: (count) => places(count).reverse(),
+    poll: () => [],
+    anonymous: () => [],
+    popular: () => [],
+  };
+  for (const [type, key] of Object.entries(keys) as [
+    Kind,
+    (count: number) => number[],
+  ][]) {
+    for (const count of [5, 6]) {
+      const whole = quiz(type, count, key(count));
+      assert.deepEqual(validate(whole), whole, type + count);
+    }
+    assert.throws(() => validate(quiz(type, 7, key(7))), /options|answers/);
+  }
+  assert.throws(() => validate(quiz("single", 6, [6])));
+  assert.throws(() => validate(quiz("boolean", 6, [0])), /True and False/);
 });

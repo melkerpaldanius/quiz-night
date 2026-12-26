@@ -1646,6 +1646,42 @@ fn no_message_can_stop_the_game(quiz: Vec<Item>, messages: Vec<(&'static str, Ve
     assert_eq!(screen["index"], 0);
 }
 
+/// A skip keeps one report entry for its question without awarding points.
+#[ephyra::test(gen = gens::vec(ephyra::any::<bool>()).len(1..=8), tests = 500)]
+fn skipped_rounds_keep_their_places_in_the_report(skips: Vec<bool>) {
+    let quiz: Vec<Item> = (0..skips.len())
+        .map(|index| Item { prompt: index, ..Item::of(Kind::Single) })
+        .collect();
+    let mut steps = vec![
+        json!({"do": "start", "dev": 0, "id": "a"}),
+        json!({"do": "join", "dev": 2, "name": "Al"}),
+        json!({"do": "next", "dev": 0, "index": 0, "phase": "lobby"}),
+    ];
+    for (index, skip) in skips.iter().enumerate() {
+        steps.push(json!({"do": "vote", "dev": 2, "index": index, "answer": [0]}));
+        let action = if *skip { "skip" } else { "next" };
+        steps.push(json!({"do": action, "dev": 0, "index": index, "phase": "question"}));
+        if !*skip {
+            steps.push(json!({"do": "wait", "ms": LOCKED_MS + SPOTLIGHT_MS}));
+            steps.push(json!({"do": "next", "dev": 0, "index": index, "phase": "results"}));
+        }
+    }
+    let quiz = quiz_json("a", "Friday", &quiz);
+    let out = ask(&json!({"do": "session", "quizzes": [&quiz], "steps": steps}));
+    let reports = out["reports"].as_array().unwrap();
+    assert_eq!(reports.len(), 1);
+    let saved = reports[0]["rounds"].as_array().unwrap();
+    assert_eq!(saved.len(), skips.len());
+    for (index, (round, skip)) in saved.iter().zip(&skips).enumerate() {
+        assert_eq!(round["question"]["prompt"], quiz["questions"][index]["prompt"]);
+        assert_eq!(round["skipped"].as_bool().unwrap_or(false), *skip);
+        assert_eq!(round["results"].as_array().unwrap().len(), usize::from(!*skip));
+    }
+    let played = skips.iter().filter(|skip| !**skip).count();
+    assert_eq!(reports[0]["ranks"][0]["score"], json!(played * 1000));
+    assert_eq!(reports[0]["ranks"][0]["streak"].as_u64().unwrap_or(0), played as u64);
+}
+
 /// Choices whose order says something: most neighbors differ.
 fn telling_choices() -> impl Gen<Value = Vec<usize>> {
     gens::vec(gens::int(0usize..=3))

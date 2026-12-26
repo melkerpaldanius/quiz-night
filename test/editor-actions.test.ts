@@ -76,18 +76,20 @@ test("an ordering gets a position for every new answer, and two of them can swap
     }),
   );
   await open("Draft");
-  for (const [i, text] of ["Three", "Four"].entries()) {
+  for (const [i, text] of ["Three", "Four", "Five", "Six"].entries()) {
     await press("Add answer");
     await page.getByLabel(`Answer ${i + 3}`, { exact: true }).fill(text);
   }
   const position = (n: number) =>
     page.getByLabel("Position of answer " + n, { exact: true });
-  assert.equal(await position(4).inputValue(), "3");
-  await position(1).selectOption({ label: "4" });
+  assert.equal(await position(6).inputValue(), "5");
+  const add = page.getByRole("button", { name: "Add answer" });
+  assert.equal(await add.count(), 0, "six answers are the most");
+  await position(1).selectOption({ label: "6" });
   const [{ options: kept, correct }] = (await save()).questions;
   assert.deepEqual(
     (correct as number[]).map((i) => kept[i].text),
-    ["Four", "Two", "Three", "One"],
+    ["Six", "Two", "Three", "Four", "Five", "One"],
   );
 });
 

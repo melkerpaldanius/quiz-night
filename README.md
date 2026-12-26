@@ -96,7 +96,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 
 | Type | What players do | Points |
 | --- | --- | --- |
-| **Single choice** | Pick the correct answer out of two to four | 500–1,000 |
+| **Single choice** | Pick the correct answer out of two to six | 500–1,000 |
 | **Multiple select** | Pick every correct answer and nothing else | 500–1,000 |
 | **True or false** | Decide whether a statement is true | 500–1,000 |
 | **Picture choice** | Pick the correct photo | 500–1,000 |
@@ -194,6 +194,8 @@ There is more to see. Expand a section to look around. QR codes are examples and
 ![Answer counts and leaderboard on the shared screen alongside a player's score and rank change](docs/screens/results.png)
 
 Open **Reports**, expand a game and choose **Download standings (CSV)** to save places, names and points for a spreadsheet. **Download answers (CSV)** has a row for each answer instead. Use **Compare reports** to combine standings across quiz nights and download the totals.
+
+![Combined standings with a column for each game, games played and total points](docs/screens/combined-standings.png)
 
 ![Reports page with places, buttons to download standings and answers, and an expanded round](docs/screens/reports.png)
 

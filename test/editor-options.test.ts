@@ -145,7 +145,7 @@ test("a host pastes rows from a spreadsheet and is told which row to fix", async
   const rows = "Capital of France?\t* Paris\tLondon\nEven?\t*2\t3\t";
   await field.fill(rows + "\nWhy?\t*A");
   await click(page, "Insert questions");
-  await page.getByText(/^Row 3 needs two to four answers/).waitFor();
+  await page.getByText(/^Row 3 needs two to six answers/).waitFor();
   await field.fill(rows + "*4");
   await click(page, "Insert questions");
   const { questions } = await save("Draft");

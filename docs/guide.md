@@ -141,11 +141,12 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Choose **Faster answers earn more** or **Same points for everyone** beside the theme and the music. The second suits a room where children and grandparents play together. Choose **Standings secret until the podium** to keep everyone in the game to the end.
 - Select **Edit quiz** in the library to change any quiz, including the ready-made ones. The bin deletes the selected quiz for good after you confirm. A deleted ready-made quiz does not come back, so choose **Export** first if you may want it again.
 - Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
+- Choice questions, polls, popular votes and orderings have two to six answers. Version 1.1.0 and earlier cannot open a quiz with more than four, so keep to four if you share it with someone who has an older copy.
 - Switching between single choice, multiple select and picture choice keeps a compatible answer. If several correct answers become one, select the intended answer before saving. Poll choices and ordering positions never become a correct answer automatically. If you pass a type that cannot hold the choices, such as **Text** or true/false, they come back when you choose one that can, until you leave the question.
 - Select **Golden question** beside the timer to make a question worth twice as much. It is there for every question that gives points.
 - For a **Number** question, choose **Exact number** or **Closest wins**. With **Closest wins**, exponents above 100 are refused, such as `1e999`.
 - For an **Ordering** question, type the answers in the right order. Players get them mixed.
-- For a **Popular vote**, choose that question type and enter two to four answers. There is no answer to mark, because the room decides.
+- For a **Popular vote**, choose that question type and enter two to six answers. There is no answer to mark, because the room decides.
 - For a **Text** question, write other spellings that are just as right under **Also accept**, one per line and up to ten. Each earns the same points as the main answer in live games, practice and assignments. The reveal, reports and flashcards show the main answer, and reports show what each player typed.
 - Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
 - Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
@@ -182,7 +183,7 @@ Which numbers are even?
 * 4
 ```
 
-You can also collect questions in a spreadsheet, select the rows and paste them. Put the question in the first column and two to four answers in the next ones, and mark each correct answer with a star. No heading row is needed.
+You can also collect questions in a spreadsheet, select the rows and paste them. Put the question in the first column and two to six answers in the next ones, and mark each correct answer with a star. No heading row is needed.
 
 | A | B | C | D | E |
 | --- | --- | --- | --- | --- |

@@ -19,7 +19,7 @@ fn score(question: Value, answer: Value, left: f64) -> i64 {
 #[ephyra::test(tests = 20_000)]
 fn only_the_exact_answer_earns_points(
     item: Item,
-    #[ephyra(gen = gens::vec(gens::int(0usize..=4)).len(0..=5))] picks: Vec<usize>,
+    #[ephyra(gen = gens::vec(gens::int(0usize..=6)).len(0..=7))] picks: Vec<usize>,
     #[ephyra(gen = gens::int(0u32..=1000))] left: u32,
 ) {
     let left = f64::from(left) / 1000.0;
@@ -439,7 +439,7 @@ type Block = (String, Vec<(bool, String)>);
 
 /// Blocks with at least one starred answer each.
 fn blocks() -> impl Gen<Value = Vec<Block>> {
-    let answers = gens::vec((gens::bool(), line())).len(2..=4);
+    let answers = gens::vec((gens::bool(), line())).len(2..=6);
     let block = (
         line(),
         answers.filter("no star", |o: &Vec<(bool, String)>| {
