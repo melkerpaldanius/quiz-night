@@ -3,6 +3,7 @@ import { isCard, nameAt } from "./cards.ts";
 import { clipFormats, fitsClip, isClip } from "./clip.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
+import { maxEnd } from "./ends.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { tuneNames, type Tune } from "./music.ts";
 import {
@@ -12,7 +13,7 @@ import {
   validKey,
 } from "./scoring.ts";
 import { full } from "./spot.ts";
-import { blank, checkSize } from "./quizDraft.ts";
+import { blank, checkSize, fewestAnswers } from "./quizDraft.ts";
 import { maxWords, wordLimit } from "./words.ts";
 import * as z from "zod";
 import {
@@ -54,6 +55,7 @@ const image = z
   }, "Unsupported photo data")
   .transform(usualEncoding)
   .optional();
+const end = z.string().trim().max(maxEnd);
 const clip = z
   .string()
   .refine(fitsClip, "Use a sound clip of up to 1 MB.")
@@ -94,6 +96,7 @@ const schema = z.object({
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
         closest: z.boolean().optional(),
+        ends: z.tuple([end, end]).optional(),
         named: z.boolean().optional(),
         golden: z.boolean().optional(),
         words: z.number().int().min(1).max(maxWords).optional(),
@@ -118,6 +121,7 @@ function dropUnused(q: Question) {
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
   if (!isClosest(q)) delete q.closest;
+  if (q.type !== "ends") delete q.ends;
   if (wordLimit(q) === 1) delete q.words;
   if (!q.named || q.type !== "open") delete q.named;
   if (!q.golden || !awardsPoints(q)) delete q.golden;
@@ -149,12 +153,15 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     dropUnused(q);
     if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
     if (type === "spot" && !q.image) fail("Add a photo to point at.");
+    if (type === "ends" && !(q.ends?.[0] && q.ends[1])) fail("Name both ends.");
     if (q.accept && q.accept.length > maxSpellings)
       fail(`Accept up to ${maxSpellings} other spellings.`);
     const n = options.length;
     if (blank(type).options.length) {
-      if (n < 2 || options.some((o) => !o.text && !o.image))
-        fail("Enter 2–6 answers. Each needs text or a photo.");
+      const least = fewestAnswers(type);
+      const what = type === "ends" ? "things" : "answers";
+      if (n < least || options.some((o) => !o.text && !o.image))
+        fail(`Enter ${least}–6 ${what}. Each needs text or a photo.`);
       if (
         type === "boolean" &&
         (n !== 2 || options[0].text !== "True" || options[1].text !== "False")

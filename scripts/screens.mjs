@@ -355,6 +355,66 @@ async function captureSound(host) {
   await endGame(host);
 }
 
+// The long weekend splits the room, although its average is in the middle.
+const stands = {
+  Ari: [1, 8, 4],
+  Bo: [9, 7, 5],
+  Cleo: [0, 9, 3],
+  Dani: [10, 9, 6],
+  Eli: [1, 6, 4],
+  Fia: [9, 8, 4],
+};
+async function captureEnds() {
+  const question = {
+    type: "ends",
+    prompt: "Where would you rather be?",
+    ends: ["Beach", "Mountains"],
+    options: options(
+      "A long weekend",
+      "New Year’s Eve",
+      "A week with the kids",
+    ),
+    correct: [],
+    seconds: 60,
+  };
+  const quiz = {
+    ...party,
+    id: "ends",
+    title: "Holidays",
+    questions: [question],
+  };
+  await post("save", { quiz });
+  const host = await open("/", 1280, 720);
+  await host.locator(".pack").filter({ hasText: quiz.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const phones = [];
+  for (const name of Object.keys(stands)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await phone.getByRole("radio", { name: "Hedgehog" }).check();
+    await click(phone, "Join game");
+    phones.push(phone);
+  }
+  await host.getByText(phones.length + " joined").waitFor();
+  await click(host, "Start quiz");
+  for (const [i, steps] of Object.values(stands).entries()) {
+    const sliders = phones[i].getByRole("slider");
+    await sliders.first().waitFor();
+    for (const [j, step] of steps.entries()) {
+      // A step that the mark stands on already would not count as a touch.
+      await sliders.nth(j).fill("2");
+      await sliders.nth(j).fill(String(step));
+    }
+    await click(phones[i], "Submit");
+    await phones[i].locator(".receipt").waitFor();
+  }
+  await reveal(host, phones[0]);
+  await settle(host);
+  await pair("ends", host, phones[0]);
+  await endGame(host);
+}
+
 async function captureFavorites() {
   await post("save", { quiz: outing });
   const host = await open("/", 1280, 720);
@@ -624,6 +684,7 @@ try {
   await captureGame(host);
   await captureReports(host);
   await captureFavorites();
+  await captureEnds();
   await captureConnect(host);
   await captureSpot(host);
   await captureTeams(host);

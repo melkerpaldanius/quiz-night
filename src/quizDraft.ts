@@ -12,6 +12,7 @@ export const kindNames: Record<Kind, string> = {
   anonymous: "Anonymous poll",
   popular: "Popular vote",
   favorites: "Favorites in order",
+  ends: "Between two ends",
   text: "Text",
   number: "Number",
   order: "Ordering",
@@ -27,6 +28,10 @@ export function hasChoiceKey(type: Kind) {
   return ["single", "multi", "picture", "boolean"].includes(type);
 }
 
+// How many answers a question with answers needs. One thing can stand alone
+// between two ends.
+export const fewestAnswers = (type: Kind) => (type === "ends" ? 1 : 2);
+
 export function blank(type: Kind = "single"): Question {
   const values =
     type === "boolean"
@@ -35,10 +40,11 @@ export function blank(type: Kind = "single"): Question {
             type,
           )
         ? []
-        : ["", ""];
+        : Array<string>(fewestAnswers(type)).fill("");
   return {
     type,
     prompt: "",
+    ...(type === "ends" && { ends: ["", ""] }),
     options: values.map((text) => ({ text })),
     seconds: 20,
     correct:

@@ -1,7 +1,7 @@
 import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
 import { isCard, nameAt } from "./cards.ts";
-import { blank, checkSize, hasChoiceKey } from "./quizDraft.ts";
+import { blank, checkSize, fewestAnswers, hasChoiceKey } from "./quizDraft.ts";
 import { isEmptyMeme } from "./meme.ts";
 import { awardsPoints, hasKey, valid, validKey } from "./scoring.ts";
 
@@ -13,6 +13,15 @@ export function duplicateQuiz(source: Quiz): Quiz {
   return { ...structuredClone(source), id: "", title };
 }
 
+// One thing can stand between two ends, and empty answers stay behind. Every
+// other type gets back what it needs.
+function fitAnswers(options: Question["options"], next: Kind) {
+  const kept =
+    next === "ends" ? options.filter((o) => o.text || o.image) : options;
+  const missing = Math.max(0, fewestAnswers(next) - kept.length);
+  return [...kept, ...Array.from({ length: missing }, () => ({ text: "" }))];
+}
+
 export function changeQuestionType(q: Question, next: Kind): Question {
   const init = blank(next);
   if (
@@ -21,9 +30,9 @@ export function changeQuestionType(q: Question, next: Kind): Question {
     q.options.length &&
     q.type !== "boolean"
   ) {
-    init.options = q.options;
+    init.options = fitAnswers(q.options, next);
     if (next === "order") {
-      init.correct = q.options.map((_, i) => i);
+      init.correct = init.options.map((_, i) => i);
     } else if (hasChoiceKey(next)) {
       // Only a selection can transfer. An ordering also stores indices,
       // but those describe positions, even when the new type allows many.
@@ -31,8 +40,8 @@ export function changeQuestionType(q: Question, next: Kind): Question {
         hasChoiceKey(q.type) && valid(init, q.correct) ? q.correct : [];
     }
   }
-  // These only make sense for the typed answer that they were chosen for.
-  const { accept: _, closest: __, words: ___, golden, ...kept } = q;
+  // These only make sense for the type that they were chosen for.
+  const { accept: _, closest: __, words: ___, ends: ____, golden, ...kept } = q;
   // A title card does not show its time, so nobody could correct it there.
   const hidden = next === "title" && !validTimer(q.seconds);
   const seconds = hidden ? init.seconds : q.seconds;
@@ -45,7 +54,8 @@ const hasChoices = ({ type, options }: Question) =>
 
 // Someone who goes through the types one by one, as with the arrow keys, passes
 // some that cannot hold the choices. Take them back from an earlier version of
-// the question, newest first. So does a circle, as long as the photo is the same.
+// the question, newest first. So do the names of two ends, and a circle as long as
+// the photo is the same.
 // Other settings belong to their own type only.
 export function changeTypeAgain(
   q: Question,
@@ -53,6 +63,8 @@ export function changeTypeAgain(
   earlier: Question[],
 ): Question {
   const changed = changeQuestionType(q, next);
+  const ends = earlier.find((e) => e.type === next)?.ends;
+  if (ends) changed.ends = ends;
   if (next === "spot") {
     const old = earlier.find((e) => e.type === next && e.image === q.image);
     return old ? { ...changed, correct: old.correct } : changed;
@@ -99,6 +111,7 @@ export function isUntouched([q, ...more]: Question[]) {
     !q.prompt &&
     !q.text &&
     !q.image &&
+    !q.ends?.some(Boolean) &&
     !q.clip &&
     !(typeof q.correct === "string" && q.correct) &&
     (!q.meme || isEmptyMeme(q.meme)) &&
@@ -135,6 +148,13 @@ const missingKeys: Partial<Record<Kind, string>> = {
   spot: "Place the circle on the photo.",
 };
 
+function missingEnd({ ends = ["", ""] }: Question) {
+  const index = ends.findIndex((name) => !name.trim());
+  if (index < 0) return;
+  const side = index ? "right" : "left";
+  return { field: "end-" + index, message: `Name the ${side} end.` };
+}
+
 export type DraftIssue = { index?: number; field: string; message: string };
 
 // Only locate editable fields after validation rejects a draft. Import, storage
@@ -157,11 +177,14 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
     if (isCard(q)) continue;
     if (!validTimer(q.seconds))
       return issue("seconds", "Enter a whole number from 5 to 300 seconds.");
+    const unnamed = q.type === "ends" ? missingEnd(q) : undefined;
+    if (unnamed) return issue(unnamed.field, unnamed.message);
+    const what = q.type === "ends" ? "thing" : "answer";
     for (const [i, option] of q.options.entries()) {
       if (q.type === "picture" && !option.image)
         return issue("photo-" + i, `Add a photo to answer ${i + 1}.`);
       if (!option.text.trim() && !option.image)
-        return issue("option-" + i, `Add text or a photo to answer ${i + 1}.`);
+        return issue("option-" + i, `Add text or a photo to ${what} ${i + 1}.`);
     }
     if (q.type === "spot" && !q.image)
       return issue("photo", "Add a photo to point at.");

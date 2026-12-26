@@ -2089,6 +2089,25 @@ test("read aloud reads a photo question and stops there, because it has no choic
   ]);
 });
 
+test("read aloud names both ends before the things between them", async (t) => {
+  const page = await setup(t);
+  await simulateSpeech(page);
+  await page.evaluate(`voices.push({voiceURI:"en",lang:"en-US",name:"Anna",localService:true});
+    speechSynthesis.dispatchEvent(new Event("voiceschanged"))`);
+  await page.getByLabel("Read aloud").selectOption("en");
+  await page.evaluate(`tv('question',{question:{type:"ends",prompt:"Where?",
+    ends:["Beach","Mountains"],options:[{text:"Swimming"},{text:"Hiking"}],
+    correct:[]}})`);
+  await page.evaluate("for(let i=0;i<5;i++)line.onend()");
+  assert.deepEqual(await page.evaluate("spoken.map(([text])=>text)"), [
+    "Where?",
+    "Beach",
+    "Mountains",
+    "Swimming",
+    "Hiking",
+  ]);
+});
+
 test("timed photos follow the room clock on a slow phone, including on reconnect", async (t) => {
   const tv = await setup(t);
   await tv.setViewportSize({ width: 1280, height: 720 });

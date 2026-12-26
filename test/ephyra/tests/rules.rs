@@ -462,6 +462,12 @@ enum Edit {
     Closest(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
     Named(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
     Golden(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
+    /// What stands at the left, or at the right.
+    End(
+        #[ephyra(gen = gens::int(0usize..=5))] usize,
+        bool,
+        #[ephyra(gen = typed())] String,
+    ),
     Card(#[ephyra(gen = gens::int(0usize..=5))] usize),
     Text(
         #[ephyra(gen = gens::int(0usize..=5))] usize,
@@ -498,6 +504,14 @@ fn a_refused_draft_always_shows_what_to_fix(items: Vec<Item>, edits: Vec<Edit>) 
             Edit::Closest(at, on) => json!({"do": "patch", "at": at, "patch": {"closest": on}}),
             Edit::Named(at, on) => json!({"do": "patch", "at": at, "patch": {"named": on}}),
             Edit::Golden(at, on) => json!({"do": "patch", "at": at, "patch": {"golden": on}}),
+            Edit::End(at, left, text) => {
+                let ends = if *left {
+                    [text, "Right"]
+                } else {
+                    ["Left", text]
+                };
+                json!({"do": "patch", "at": at, "patch": {"ends": ends}})
+            }
             Edit::Card(at) => json!({"do": "kind", "at": at, "kind": "title"}),
             Edit::Text(at, text) => json!({"do": "patch", "at": at, "patch": {"text": text}}),
         })

@@ -1,4 +1,5 @@
 import { withoutMeme } from "./meme.ts";
+import { describeStep } from "./ends.ts";
 import { describeRatings } from "./ratings.ts";
 import { describeSpot } from "./spot.ts";
 import { isRanked } from "./scoring.ts";
@@ -10,7 +11,7 @@ export const maxAnswers = 6;
 // What screens and reports call an answer without words.
 export const letterOf = (index: number) => "ABCDEF"[index];
 
-const optionName = (q: Question, index: number) =>
+export const optionName = (q: Question, index: number) =>
   q.options[index]?.text || "Picture " + letterOf(index);
 export const optionNames = (q: Question) =>
   q.options.map((_, i) => optionName(q, i));
@@ -22,6 +23,10 @@ export function answerText(q: Question, answer: Answer): string {
   if (isWords(answer)) return answer.join(" + ");
   if (q.type === "spot") return describeSpot(answer);
   if (q.type === "ratings") return describeRatings(answer, optionNames(q));
+  if (q.type === "ends")
+    return answer
+      .map((step, i) => optionName(q, i) + ": " + describeStep(step, q.ends))
+      .join(" · ");
   return answer
     .map((i) => (q.type === "rating" ? String(i) : optionName(q, i)))
     .join(isRanked(q) ? " → " : " + ");

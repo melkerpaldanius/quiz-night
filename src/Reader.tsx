@@ -6,7 +6,7 @@ function read(q: Question, voice: SpeechSynthesisVoice, done: () => void) {
     q.type === "rating"
       ? ["1", "2", "3", "4", "5"]
       : q.options.map((o, i) => o.text || String.fromCharCode(65 + i));
-  const lines = [q.prompt, ...choices];
+  const lines = [q.prompt, ...(q.ends ?? []), ...choices];
   let active = true;
   function finish() {
     if (!active) return;

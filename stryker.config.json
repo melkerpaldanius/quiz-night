@@ -15,6 +15,7 @@
     "src/clip.ts",
     "src/closest.ts",
     "src/draft.ts",
+    "src/ends.ts",
     "src/favorites.ts",
     "src/meme.ts",
     "src/mix.ts",

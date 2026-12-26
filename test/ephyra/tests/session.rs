@@ -919,6 +919,10 @@ impl Model {
                     (Pick::Wrong, Some(i)) => i.wrong(),
                     // Two zeros are a corner of the photo.
                     (Pick::Garbage(5), Some(i)) if i.kind == Kind::Spot => json!([0, 0, 0]),
+                    // Two zeros are a step for each of two things.
+                    (Pick::Garbage(5), Some(i)) if i.kind == Kind::Ends => {
+                        json!(vec![11; i.options])
+                    }
                     (Pick::Garbage(n), _) => [
                         json!([]),
                         json!([9]),
@@ -1334,6 +1338,7 @@ fn words(q: &Value) -> Value {
         q["prompt"],
         q["seconds"],
         q["words"],
+        q["ends"],
         q["options"]
             .as_array()
             .map(|o| o.iter().map(|o| o["text"].clone()).collect::<Vec<_>>())

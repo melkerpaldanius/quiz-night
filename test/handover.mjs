@@ -174,6 +174,9 @@ async function vote(page, q, step) {
     await photo.tap({
       position: { x: (x / 10_000) * width, y: (y / 10_000) * height },
     });
+  } else if (q.type === "ends") {
+    for (const [i, mark] of picks(q, step).entries())
+      await page.getByRole("slider").nth(i).fill(String(mark));
   } else if (!q.options.length && q.type !== "rating") {
     await page.getByLabel("Your answer").fill(step);
   } else {
@@ -190,7 +193,7 @@ async function vote(page, q, step) {
     for (const place of places) await tiles.nth(place).tap();
   }
   if (
-    ["multi", "order", "cloud", "open", "text", "number", "spot", "favorites", "ratings"].includes(
+    ["multi", "order", "cloud", "open", "text", "number", "spot", "favorites", "ratings", "ends"].includes(
       q.type,
     )
   )
@@ -227,6 +230,11 @@ async function checkNotes(host, steps) {
   const written = steps.filter((step) => step !== "-");
   const notes = await everyPage(host, ".note", "answers");
   assert.deepEqual(notes.sort(), written.sort());
+}
+// Everyone has a mark on both lines, which take the place of the leaderboard.
+async function checkMarks(host, steps) {
+  const marks = steps.filter((step) => step !== "-").length;
+  assert.equal(await host.locator(".end-line .end-mark").count(), 2 * marks);
 }
 const received = (q) =>
   q.type === "popular" ? "Vote received" : "Answer received";
@@ -702,6 +710,7 @@ try {
       assert.equal(feedback.filter((n) => n > 0).length, right);
     if (j === 2) await shot(host, "top-scores");
     if (q.type === "open") await checkNotes(host, steps);
+    else if (q.type === "ends") await checkMarks(host, steps);
     else await checkLeaderboard(host, scores);
     assert.ok(
       await host.evaluate(() => document.body.scrollHeight <= innerHeight + 1),

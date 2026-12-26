@@ -66,6 +66,7 @@ import {
   TypedAnswers,
 } from "./HostTools.tsx";
 import { ClipControls, ClipNotice, loadingText, useClip } from "./Clip.tsx";
+import { EndsBoard, EndsTask } from "./Ends.tsx";
 import { Favorites } from "./Favorites.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import { Notes } from "./Notes.tsx";
@@ -107,6 +108,7 @@ const instructions = {
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
   favorites: "Tap your favorite first, then the next. Tap again to remove.",
+  ends: "Place each one between the two ends.",
   poll: "Poll",
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
@@ -287,6 +289,8 @@ export function Vote({
       <p>{instructionFor(q)}</p>
       {q.type === "ratings" && onVote ? (
         <RateEach q={q} onVote={onVote} />
+      ) : q.type === "ends" ? (
+        <EndsTask q={q} onVote={onVote} />
       ) : options.length ? (
         <ChoiceGrid
           options={options}
@@ -480,6 +484,21 @@ function OpenAnswers({ session, s }: StageProps) {
       <Summary s={s} q={s.question!} />
       <ShowAll session={session} s={s} />
     </Notes>
+  );
+}
+
+// No points either, so the lines get the width of the leaderboard.
+function EndsResults({ s, q }: { s: State; q: Question }) {
+  const results = s.results ?? [];
+  return (
+    <>
+      <Summary s={s} q={q} />
+      <EndsBoard
+        q={q}
+        results={results}
+        mine={s.me && results.find(({ name }) => name === s.me?.name)}
+      />
+    </>
   );
 }
 
@@ -1484,6 +1503,8 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         <Asking session={session} s={s} q={q} />
       ) : q.type === "open" ? (
         <OpenAnswers session={session} s={s} />
+      ) : q.type === "ends" ? (
+        <EndsResults s={s} q={q} />
       ) : (
         <Results session={session} s={s} q={q} />
       )}

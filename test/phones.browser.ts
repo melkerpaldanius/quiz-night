@@ -27,7 +27,10 @@ const sample = new PNG({ width: 40, height: 30 });
 sample.data.fill(200);
 const image =
   "data:image/png;base64," + PNG.sync.write(sample).toString("base64");
-const soundQuestion = { prompt: "Which song?", clip: soundUrl("wav", wav(0.5)) };
+const soundQuestion = {
+  prompt: "Which song?",
+  clip: soundUrl("wav", wav(0.5)),
+};
 const texts = (...all: string[]) => all.map((text) => ({ text }));
 const pictures = [
   { text: "", image },
@@ -83,6 +86,38 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     { type: "favorites", options: texts("Tea", "Coffee"), correct: [] },
     async (p) => {
       for (const i of [1, 0]) await tile(p, i).tap();
+      await click(p, "Submit");
+    },
+    /1 response/,
+  ],
+  [
+    {
+      type: "ends",
+      ends: ["Beach", "Mountains"],
+      options: texts("Summer", "Winter", "Rain"),
+      correct: [],
+    },
+    async (p) => {
+      // At the left end, on the grip that waits in the middle and at the right.
+      for (const [name, across] of [
+        ["Summer", 0.05],
+        ["Winter", 0.5],
+        ["Rain", 0.95],
+      ] as const) {
+        const slider = p.getByRole("slider", { name });
+        const { width, height } = (await slider.boundingBox())!;
+        await slider.tap({
+          position: { x: across * width, y: height / 2 },
+        });
+      }
+      const said = await p
+        .getByRole("slider")
+        .evaluateAll((all) => all.map((el) => el.ariaValueText));
+      assert.deepEqual(said, [
+        "0 of 10, towards Beach",
+        "5 of 10, in the middle",
+        "10 of 10, towards Mountains",
+      ]);
       await click(p, "Submit");
     },
     /1 response/,

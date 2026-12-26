@@ -131,6 +131,16 @@ export const rounds = [
     "3,5,5 3,4,x 4,5,x 2,4,5 3,5,4 4,4,x 3,5,5 -",
     null,
   ],
+  // Each cell has a step for every thing. Nobody puts the summer in the middle,
+  // but its average is there.
+  [
+    "ends",
+    "Beach or mountains?",
+    ["Summer", "Winter"],
+    [],
+    "2,8 1,9 3,10 8,7 9,0 10,8 2,7 -",
+    null,
+  ],
   [
     "open",
     "What would you bring to a desert island?",
@@ -145,6 +155,7 @@ export const rounds = [
     prompt,
     correct,
     seconds: i === 11 ? 5 : 45,
+    ...(type === "ends" ? { ends: ["Beach", "Mountains"] } : {}),
     ...(type === "picture" || type === "spot" ? { image: portraits[1] } : {}),
     ...(i === 2
       ? { meme: { image: portraits[1], text: memeQuote, motion: "glide" } }
@@ -163,9 +174,10 @@ const places = { beak: [5000, 6500], ear: [1600, 1200] };
 // The places of the buttons that a cell of the worksheet stands for. Letters
 // name a button by its place. Every game mixes the answers of an ordering and
 // of favorites, so their cells name the answers instead. Ratings are numbers
-// already, and 0 stands for something that was left out.
+// already, and 0 stands for something that was left out. Two ends have steps.
 export function picks({ type, options }, step) {
   if (type === "spot") return places[step];
+  if (type === "ends") return step.split(",").map(Number);
   if (type === "ratings")
     return step.split(",").map((mark) => (mark === "x" ? 0 : Number(mark)));
   if (type !== "order" && type !== "favorites")

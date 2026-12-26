@@ -43,9 +43,9 @@ GitHub, follow “Run from source” in README.md first.
    share a rank.
 
    Multiple selection requires the exact set. The bars count selections
-   per option. Polls, word clouds, ratings and favorites in order do not
-   award points. When you rate several things, leave out what you did
-   not try.
+   per option. Polls, word clouds, ratings, favorites in order and two
+   ends do not award points. When you rate several things, leave out
+   what you did not try.
    In a popular vote, everyone who picked the answer with the most votes
    gets 1,000 points. A question can also have a meme, a picture with a
    quote that crosses the TV after the results. Replay meme shows it again.
