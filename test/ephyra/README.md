@@ -23,6 +23,7 @@ This takes about four minutes on two cores. Settings are environment variables:
 | Collect several failures per property | `EPHYRA_FAILURES=10 npm run test:properties` |
 | Run the properties for known bugs | `cargo test -- --ignored --skip __ephyra` in this folder, after `npm run build` |
 | Use another Node | `NODE=/path/to/node npm run test:properties` |
+| Share the compiled tests between worktrees | Set `CARGO_TARGET_DIR` for all of them, and `QUIZ_WORKER` to the `worker.ts` of the one to test. Without it, the code of another worktree may run |
 
 The **Weekly property tests** workflow runs every Monday with a new seed and more time.
 

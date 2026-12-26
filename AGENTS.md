@@ -7,8 +7,17 @@ Quiz Night runs on a host computer. Players join over the local network using th
 - Prioritize high user value for low implementation effort. Finish and verify one feature at a time in each branch. When working in parallel, choose issues with independent changes and start each in its own worktree from the current remote `main`.
 - For documentation changes, check the instructions, links and screenshots against the app.
 - When starting work on a GitHub issue, check for an active pull request or an `in progress` label. Add the label for your work, link the pull request to the issue and clear the label when you finish or hand it back. Record completed items on an issue that stays open.
+- Look for an open pull request again before you fix something that you came across. Someone may have found it too.
 - Preserve unrelated work. Keep changes ready for review and leave committing and pushing to the user's instructions.
 - Delete a branch once its pull request is merged. First check that `main` holds all of its changes. Keep a branch that has an open pull request or unmerged work, and say so.
+
+### Before a pull request
+
+1. Merge the latest `main` into the branch.
+2. Run `npm run test:unit`, `npm run test:integration` and the browser tests for each changed screen.
+3. Run every check under [Dependencies](#dependencies), and `npm run quality` for a larger change.
+4. Update the changelog, the README, the guide and the affected pictures.
+5. In the description, say which tests failed before the change. For a test that was written or extended afterwards, say how you broke the code to see it fail.
 
 ## Test-driven development
 
@@ -199,7 +208,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 
 Include new unit test files in the `test:unit` script. Use `*.test.ts` names so the full suite also discovers them.
 
-When Ephyra reports a failure, triage it as [test/ephyra/README.md](test/ephyra/README.md) describes, then add a [regression test](#regression-tests) with the smallest failing input before fixing the code. When you add a rule, a question type, a message or a saved field, extend the matching property and model, and run that property once.
+When Ephyra reports a failure, triage it as [test/ephyra/README.md](test/ephyra/README.md) describes, then add a [regression test](#regression-tests) with the smallest failing input before fixing the code. Try that input on an unchanged `main` first, to tell an old bug from one that your change caused. When you add a rule, a question type, a message or a saved field, extend the matching property and model, and run that property once.
 
 Run units after each change and integration checks for pull requests. Review the weekly mutation report for missing behavior checks. Treat 85% as a goal. Run the browser and multiplayer rehearsal before releases.
 
@@ -207,7 +216,7 @@ For UI changes, check phone and desktop layouts. For edits to saved data, verify
 
 ## Documentation and releases
 
-`README.md` is there to highlight every feature. Keep the list complete and the tone inviting, and only promise what the app does. Limits and details belong in `docs/guide.md`. Describe Quiz Night on its own terms in documentation, issues and pull requests, without naming other quiz products or comparing it with them. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture them from the built app with `npm run screens`, which uses sample data. Extend `scripts/screens.mjs` for a new picture. The pictures of **Connect**, practice, flashcards and assignments are not in it yet. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
+`README.md` is there to highlight every feature. Keep the list complete and the tone inviting, and only promise what the app does. Limits and details belong in `docs/guide.md`. Describe Quiz Night on its own terms in documentation, issues and pull requests, without naming other quiz products or comparing it with them. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture them from the built app with `npm run screens`, which uses sample data. Extend `scripts/screens.mjs` for a new picture. It captures every picture again, so commit only those that your change affects. The pictures of **Connect**, practice, flashcards and assignments are not in it yet. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
 
 ### Versions and releases
 

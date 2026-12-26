@@ -28,6 +28,37 @@ async function screen(t: TestContext) {
   return { p, show, last, tile };
 }
 
+test("leaving a picture round cancels its pending readiness retry", async (t) => {
+  const { p, show } = await screen(t);
+  await p.route("http://localhost/picture.gif", (route) =>
+    route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from(image.split(",")[1], "base64"),
+    }),
+  );
+  const ready = () =>
+    p.evaluate(() =>
+      (window as any).calls.filter(
+        (call: { event: string }) => call.event === "picturesReady",
+      ),
+    );
+  await show("loading", { pictures: ["/picture.gif"] });
+  await p.waitForFunction(() => Boolean((window as any).acknowledge));
+  assert.deepEqual(await ready(), [
+    { event: "picturesReady", params: { pin: "123456", index: 0 } },
+  ]);
+  await show("question", ask("single"));
+  await p.evaluate(async () => {
+    (window as any).acknowledge(new Error("timeout"));
+    await Promise.resolve();
+  });
+  assert.equal(
+    (await ready()).length,
+    1,
+    "the cancelled round must not send another ready signal",
+  );
+});
+
 test("an ordering shows each tapped place, can be changed and is sent when it is whole", async (t) => {
   const { p, show, last, tile } = await screen(t);
   await show("question", ask("order"));
