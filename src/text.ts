@@ -1,3 +1,5 @@
+import { caseFold } from "unicode-case-folding";
+
 // A name as it looks on the leaderboard: without characters that nobody can see
 // and with one space where the browser shows one. Empty when nothing is left.
 export function seenAs(name: string) {
@@ -29,12 +31,9 @@ export function nameParts(name: string): [string, string] {
 // spaces, the style of quotes and dashes, and the Unicode spelling of a letter
 // do not count. Phones change all of these while someone types. Accents do
 // count, because "far" and "får" are different words.
-export function readAs(text: string) {
+function normalizeText(text: string) {
   return (
     text
-      .trim()
-      .toLowerCase()
-      // After the lower case, which can leave a letter and its accent apart.
       .normalize("NFC")
       .replace(/[‘’‚‛ʼ´`′]/g, "'")
       .replace(/[“”„‟«»″]/g, '"')
@@ -42,3 +41,10 @@ export function readAs(text: string) {
       .replace(/[-‐‑‒–—―−]+/g, "-")
   );
 }
+export const readAs = (text: string) =>
+  normalizeText(text.trim().toLowerCase());
+
+// Full case folding handles capitals such as SS for ß. Keep the decomposition
+// canonical so that accents continue to count.
+export const readAnswer = (text: string) =>
+  normalizeText(caseFold(text.trim().normalize("NFD")));

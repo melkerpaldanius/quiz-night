@@ -1,5 +1,4 @@
-import { wordCounts } from "./scoring.ts";
-import { readAs } from "./text.ts";
+import { readAnswer, readAs } from "./text.ts";
 import type { Question, Result } from "./types.ts";
 
 // Where a player stood before a round.
@@ -50,16 +49,20 @@ export function typedAnswers(
   results: Result[],
   approved: string[] = [],
 ): TypedAnswer[] {
-  const right = new Set(
-    results.filter((r) => r.points > 0).map((r) => readAs(String(r.answer))),
-  );
-  return wordCounts(results).map(([word, count]) => ({
-    word,
-    count,
-    verdict: approved.includes(word)
-      ? "approved"
-      : right.has(word)
-        ? "right"
-        : "wrong",
-  }));
+  const accepted = new Set(approved.map(readAnswer));
+  const groups = new Map<string, TypedAnswer>();
+  for (const { answer, points } of results) {
+    if (typeof answer !== "string") continue;
+    const key = readAnswer(answer);
+    const group = groups.get(key) ?? {
+      word: readAs(answer),
+      count: 0,
+      verdict: "wrong",
+    };
+    group.count++;
+    if (accepted.has(key)) group.verdict = "approved";
+    else if (points > 0) group.verdict = "right";
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count);
 }

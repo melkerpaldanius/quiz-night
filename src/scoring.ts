@@ -2,7 +2,7 @@ import { isClosest, isComparable } from "./closest.ts";
 import { isPlacing } from "./ends.ts";
 import { isRatings } from "./ratings.ts";
 import { isArea, isInside, isSpot } from "./spot.ts";
-import { readAs } from "./text.ts";
+import { readAnswer, readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
 import { isWords, wordLimit, wordsOf } from "./words.ts";
 
@@ -163,10 +163,14 @@ export function points(
   let correct = false;
   if (q.type === "spot") correct = isInside(key, a);
   else if (typeof a === "string" && typeof key === "string") {
-    correct =
-      q.type === "number"
-        ? validNumber(key) && decimal(a) === decimal(key)
-        : [key, ...(q.accept ?? [])].some((text) => readAs(a) === readAs(text));
+    if (q.type === "number")
+      correct = validNumber(key) && decimal(a) === decimal(key);
+    else {
+      const typed = readAnswer(a);
+      correct = [key, ...(q.accept ?? [])].some(
+        (text) => readAnswer(text) === typed,
+      );
+    }
   } else if (
     Array.isArray(a) &&
     !isWords(a) &&

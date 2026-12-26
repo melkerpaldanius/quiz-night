@@ -78,7 +78,7 @@ fn a_mark_is_right_inside_a_round_circle_only(
 
 /// Letters that Nordic hosts and phones actually produce.
 fn word() -> impl Gen<Value = String> {
-    let letters = "abzABZ019 -'.åäöÅÄÖéÉüñøæÆçšžßŁł🎲".chars().collect();
+    let letters = "abzABZ019 -'.åäöÅÄÖéÉüñøæÆçšžßẞŁł🎲".chars().collect();
     gens::string_len(gens::pick_from(letters), 1..=12)
         .filter("blank", |w: &String| !w.trim().is_empty())
 }
@@ -95,17 +95,7 @@ fn typed_answers_ignore_capitals_and_outer_spaces(
 ) {
     let pad = if padding { "  " } else { "" };
     let lower = format!("{pad}{}{pad}", key.to_lowercase());
-    // ß has no single capital on a keyboard, so leave it as it is.
-    let upper: String = key
-        .chars()
-        .map(|c| {
-            if c == 'ß' {
-                "ß".into()
-            } else {
-                c.to_uppercase().to_string()
-            }
-        })
-        .collect();
+    let upper = key.to_uppercase();
     assert_eq!(
         score(text_question(&key), json!(lower), 1.0),
         1000,
@@ -152,7 +142,7 @@ fn typed_answers_accept_what_a_phone_makes_of_them(#[ephyra(gen = word())] key: 
 /// the number of hyphens in a row do not count. `word()` has no other dashes.
 fn same_word(a: &str, b: &str) -> bool {
     let fold = |s: &str| {
-        let mut out = s.nfc().collect::<String>().trim().to_lowercase();
+        let mut out = s.nfc().collect::<String>().trim().to_lowercase().replace('ß', "ss");
         while out.contains("--") {
             out = out.replace("--", "-");
         }
@@ -226,11 +216,7 @@ fn every_accepted_spelling_counts_and_no_other(
     for spelling in &accept {
         assert_eq!(
             score(question.clone(), json!(spelling.to_uppercase()), left),
-            if same_word(&spelling.to_uppercase(), spelling) {
-                main
-            } else {
-                0
-            },
+            main,
             "{spelling:?}"
         );
         assert_eq!(score(question.clone(), json!(spelling), left), main);

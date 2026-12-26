@@ -190,7 +190,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/music.ts` decides what the shared screen plays at each step, and `src/playMusic.ts` plays it.
 - `src/notes.ts` divides open answers into pages and columns for the shared screen. `src/Notes.tsx` shows them, and `src/notes.css` follows its numbers. `src/Pages.tsx` has the arrows of every list with pages.
 - `src/animals.ts` lists the animals that players can be, and `src/Critter.tsx` draws them beside a name.
-- `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
+- `src/text.ts` handles written text. Use `readAnswer` for grading and grouping typed answers. Nicknames and word clouds use `readAs` or `seenAs`.
 - `src/words.ts` holds the rules of word clouds where a player sends several words, and `src/Words.tsx` the phone's fields and the editor's choice. Several words are one answer, a list of texts. One word alone stays a plain text. Pass a result through `shownResult` before it goes to a screen, so that hidden words stay on the host computer.
 - `src/choices.ts` holds the rules for answers to choose from: the marks of the host, the taps of a player and the votes on a screen.
 - `src/draft.ts` contains editor rules. `src/quizDraft.ts` builds questions and reads pasted text. `src/quiz.ts` validates quizzes and handles JSON export, and the browser loads it only for host actions that need it. Keep saved quizzes and exports compatible with existing files.

@@ -3,7 +3,7 @@ import { describeStep } from "./ends.ts";
 import { describeRatings } from "./ratings.ts";
 import { describeSpot } from "./spot.ts";
 import { isRanked } from "./scoring.ts";
-import { readAs } from "./text.ts";
+import { readAnswer } from "./text.ts";
 import type { Answer, Question, Result } from "./types.ts";
 import { isHidden, isWords } from "./words.ts";
 
@@ -54,12 +54,13 @@ export const maxSpellings = 10;
 // The host's list without blank lines and without spellings that already count
 // as the main answer or as each other.
 export function otherSpellings({ correct, accept = [] }: Question) {
-  const known = new Set([readAs(String(correct)), ""]);
+  const known = new Set([readAnswer(String(correct)), ""]);
   return accept
     .map((spelling) => spelling.trim())
     .filter((spelling) => {
-      const same = known.has(readAs(spelling));
-      known.add(readAs(spelling));
+      const key = readAnswer(spelling);
+      const same = known.has(key);
+      known.add(key);
       return !same;
     });
 }
