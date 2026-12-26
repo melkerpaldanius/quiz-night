@@ -1,5 +1,6 @@
 import { letterOf } from "./answers.ts";
-import { averageTexts, combineOrders } from "./favorites.ts";
+import { averageTexts } from "./averages.ts";
+import { combineOrders } from "./favorites.ts";
 import { Picture } from "./Picture.tsx";
 import type { Question, Result } from "./types.ts";
 import "./favorites.css";

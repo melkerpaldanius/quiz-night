@@ -81,6 +81,7 @@ import { loadPhoto, loadSound } from "./pictureLoad.ts";
 import { scoreFor } from "./music.ts";
 import { playMusic } from "./playMusic.ts";
 import { QuestionBox } from "./QuestionBox.tsx";
+import { RateEach, Ratings } from "./Ratings.tsx";
 import { answerText, letterOf } from "./answers.ts";
 import { isLastStep, questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
@@ -112,6 +113,7 @@ const instructions = {
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
   rating: "Rate from 1 to 5",
+  ratings: "Give 1 to 5. Leave out what you did not try. Tap again to undo.",
   picture: "Pick one picture",
   boolean: "True or false?",
   single: "Choose one answer",
@@ -285,7 +287,9 @@ export function Vote({
       }
     >
       <p>{instructionFor(q)}</p>
-      {q.type === "ends" ? (
+      {q.type === "ratings" && onVote ? (
+        <RateEach q={q} onVote={onVote} />
+      ) : q.type === "ends" ? (
         <EndsTask q={q} onVote={onVote} />
       ) : options.length ? (
         <ChoiceGrid
@@ -500,6 +504,7 @@ function EndsResults({ s, q }: { s: State; q: Question }) {
 
 function Results({ session, s, q }: StageProps & { q: Question }) {
   const responses = s.results ?? [];
+  const mine = s.me && responses.find((r) => r.name === s.me?.name);
   const { correct } = q;
   const options = inRightOrder(q, tiles(q));
   const wordy = options.some((o) => o.text.length > 75);
@@ -517,11 +522,9 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
           )}
           {q.type === "spot" && <SpotResult s={s} q={q} />}
           {q.type === "favorites" ? (
-            <Favorites
-              q={q}
-              results={responses}
-              mine={s.me && responses.find((r) => r.name === s.me?.name)}
-            />
+            <Favorites q={q} results={responses} mine={mine} />
+          ) : q.type === "ratings" ? (
+            <Ratings q={q} results={responses} mine={mine} />
           ) : (
             options.map((option) => (
               <Bar

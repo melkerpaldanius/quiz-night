@@ -79,6 +79,22 @@ const tunes = {
   ],
 };
 
+const dinner = {
+  ...tunes,
+  id: "dinner",
+  title: "After dinner",
+  theme: "#8a3b12",
+  questions: [
+    {
+      type: "ratings",
+      prompt: "How was the dinner?",
+      options: options("Toast", "Salmon", "Cheese", "Apple pie"),
+      correct: [],
+      seconds: 60,
+    },
+  ],
+};
+
 // Played apart from the party, so that its pictures stay as they are.
 const outing = {
   ...party,
@@ -226,10 +242,13 @@ async function reveal(host, phone, name) {
   await Promise.all([inPhase(host, "results"), inPhase(phone, "results")]);
 }
 
-// The next game cannot start before this one is over.
+// Only one game can run at a time. Before the first results, the browser asks
+// instead of the app.
 async function endGame(host) {
+  host.once("dialog", (dialog) => dialog.accept());
   await click(host, "End game");
-  await click(host, "Close without saving");
+  const close = host.getByRole("button", { name: "Close without saving" });
+  if (await close.isVisible()) await close.click();
   await host.getByRole("heading", { name: "My quizzes" }).waitFor();
 }
 
@@ -333,6 +352,7 @@ async function captureSound(host) {
   await host.getByRole("button", { name: "Stop sound" }).waitFor();
   await settle(host);
   await pair("sound", host, phone);
+  await endGame(host);
 }
 
 // The long weekend splits the room, although its average is in the middle.
@@ -611,6 +631,41 @@ async function captureSpot(host) {
   await endGame(host);
 }
 
+async function captureRatings(host) {
+  await post("save", { quiz: dinner });
+  await click(host, "Library");
+  await host.locator(".pack").filter({ hasText: dinner.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  // Not everyone eats cheese.
+  const ratings = {
+    Ari: { Toast: 3, Salmon: 5, "Apple pie": 5 },
+    Bo: { Toast: 4, Salmon: 4, Cheese: 4, "Apple pie": 5 },
+    Cleo: { Toast: 3, Salmon: 4, "Apple pie": 4 },
+    Dani: { Toast: 2, Salmon: 4, Cheese: 5, "Apple pie": 5 },
+    Eli: { Toast: 4, Salmon: 5, Cheese: 3, "Apple pie": 4 },
+  };
+  const phones = [];
+  for (const [name, given] of Object.entries(ratings)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await click(phone, "Join game");
+    phones.push([phone, given]);
+  }
+  await host.getByText(phones.length + " joined").waitFor();
+  await click(host, "Start quiz");
+  for (const [phone, given] of phones) {
+    for (const [course, mark] of Object.entries(given))
+      await click(phone, course + ": " + mark);
+    await click(phone, "Submit");
+    await phone.locator(".receipt").waitFor();
+  }
+  const [[ari]] = phones;
+  await reveal(host, ari);
+  await pair("ratings", host, ari);
+  await endGame(host);
+}
+
 async function captureWorksheet() {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 720 },
@@ -634,6 +689,7 @@ try {
   await captureSpot(host);
   await captureTeams(host);
   await captureSound(await open("/", 1280, 720));
+  await captureRatings(await open("/", 1280, 720));
   await captureWorksheet();
 } finally {
   await browser.close();

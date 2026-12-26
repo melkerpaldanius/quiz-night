@@ -114,10 +114,11 @@ pub enum Kind {
     Favorites,
     Open,
     Spot,
+    Ratings,
     Ends,
 }
 
-pub const KINDS: [Kind; 16] = [
+pub const KINDS: [Kind; 17] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
@@ -131,6 +132,7 @@ pub const KINDS: [Kind; 16] = [
     Kind::Number,
     Kind::Order,
     Kind::Rating,
+    Kind::Ratings,
     Kind::Cloud,
     Kind::Open,
     Kind::Spot,
@@ -151,6 +153,7 @@ impl Kind {
             Kind::Number => "number",
             Kind::Order => "order",
             Kind::Rating => "rating",
+            Kind::Ratings => "ratings",
             Kind::Cloud => "cloud",
             Kind::Open => "open",
             Kind::Spot => "spot",
@@ -158,9 +161,9 @@ impl Kind {
         }
     }
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
-    /// polls, favorites in order, two ends, ratings, word clouds and open
-    /// answers. They award no points and preserve streaks." A popular vote has no
-    /// key either. The room decides.
+    /// polls, favorites in order, two ends, ratings of one or several things, word
+    /// clouds and open answers. They award no points and preserve streaks." A
+    /// popular vote has no key either. The room decides.
     pub fn has_key(self) -> bool {
         !matches!(
             self,
@@ -169,6 +172,7 @@ impl Kind {
                 | Kind::Popular
                 | Kind::Favorites
                 | Kind::Rating
+                | Kind::Ratings
                 | Kind::Cloud
                 | Kind::Open
                 | Kind::Ends
@@ -296,6 +300,13 @@ fn subset(len: usize, n: usize) -> Vec<usize> {
 /// left end to 10 at the right one."
 fn steps(things: usize, n: usize) -> Vec<usize> {
     (0..things).map(|thing| (n + 3 * thing) % 11).collect()
+}
+
+/// guide.md: "Players can leave out what they did not try, but they rate at
+/// least one thing". 0 stands for one that is left out. Never all of them,
+/// because two numbers in a row differ.
+fn marks(len: usize, n: usize) -> Vec<usize> {
+    (n..n + len).map(|mark| mark % 6).collect()
 }
 
 impl Item {
@@ -428,6 +439,7 @@ impl Item {
             Kind::Text => json!(WORDS[self.key % WORDS.len()]),
             Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
             Kind::Rating => json!([1 + self.key % 5]),
+            Kind::Ratings => json!(marks(n, self.key)),
             Kind::Cloud if self.words > 1 => json!(["cloudy", "windy", "mild"][..self.words]),
             Kind::Cloud => json!("cloudy"),
             Kind::Open => json!("a knife"),
@@ -446,6 +458,7 @@ impl Item {
             Kind::Text => json!("something else"),
             Kind::Number => json!("8"),
             Kind::Rating => json!([1 + (self.key + 1) % 5]),
+            Kind::Ratings => json!(marks(n, self.key + 1)),
             Kind::Cloud if self.words > 1 => json!(["Sunny", "sunny"]),
             Kind::Cloud => json!("sunny"),
             Kind::Open => json!("🏝️".repeat(60)),
@@ -552,8 +565,7 @@ pub fn quiz_json(id: &str, title: &str, items: &[Item]) -> Value {
 
 /// Field order matches src/quiz.ts, which decides a saved quiz's version.
 pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
-    let mut quiz =
-        json!({"id": id, "title": title, "theme": "#005050", "music": rules.tune > 0});
+    let mut quiz = json!({"id": id, "title": title, "theme": "#005050", "music": rules.tune > 0});
     if rules.tune > 1 {
         quiz["tune"] = json!(["moon", "firefly"][rules.tune as usize - 2]);
     }

@@ -35,16 +35,6 @@ export function combineOrders(
     .sort((a, b) => a.place - b.place);
 }
 
-// One decimal is easiest to read. Use two when one would make options with
-// different places look the same.
-export function averageTexts(combined: Favorite[]) {
-  const places = new Set(combined.map(({ place }) => place)).size;
-  const short = combined.map(({ average }) => average.toFixed(1));
-  return new Set(short).size === places
-    ? short
-    : combined.map(({ average }) => average.toFixed(2));
-}
-
 // The options that lead, by their places in the question.
 export const roomFavorites = (q: Question, votes: Pick<Result, "answer">[]) =>
   combineOrders(q.options.length, votes)

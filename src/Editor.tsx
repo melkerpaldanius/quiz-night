@@ -65,6 +65,8 @@ const hint: Partial<Record<Kind, string>> = {
   order:
     "Pick a different position for each answer. Players must get the whole sequence right.",
   rating: "Players rate from 1 to 5. No points.",
+  ratings:
+    "Players give each of these 1 to 5 and can leave some out. The shared screen shows the averages, best first. No points.",
   cloud: "Players submit a word or short phrase. No points.",
   open: "Players write up to 180 characters, and the shared screen shows every answer. No points.",
   spot: "Click the photo below to place a circle on the right spot. Drag it to move it. Players point at the photo, and everyone inside the circle is right.",

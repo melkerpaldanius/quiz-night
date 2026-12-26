@@ -16,6 +16,7 @@ export const kinds = [
   "number",
   "order",
   "rating",
+  "ratings",
   "cloud",
   "open",
   "spot",

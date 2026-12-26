@@ -183,14 +183,17 @@ async function vote(page, q, step) {
     const tiles = page.locator(".vote-tile");
     const texts = await tiles.locator("> span").allInnerTexts();
     const options = texts.map((text) => ({ text }));
+    const marks = picks({ type: q.type, options }, step);
     const places =
       q.type === "rating"
         ? [Number(step) - 1]
-        : picks({ type: q.type, options }, step);
+        : q.type === "ratings"
+          ? marks.flatMap((mark, i) => (mark ? 5 * i + mark - 1 : []))
+          : marks;
     for (const place of places) await tiles.nth(place).tap();
   }
   if (
-    ["multi", "order", "cloud", "open", "text", "number", "spot", "favorites", "ends"].includes(
+    ["multi", "order", "cloud", "open", "text", "number", "spot", "favorites", "ratings", "ends"].includes(
       q.type,
     )
   )

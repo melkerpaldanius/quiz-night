@@ -63,7 +63,7 @@ test("validate scoring keys, count and images", () => {
     );
 });
 
-test("all sixteen question types round-trip with appropriate answer keys", () => {
+test("all seventeen question types round-trip with appropriate answer keys", () => {
   const questions = kinds.map((type) => {
     const q = blank(type);
     q.prompt = type;
@@ -84,7 +84,7 @@ test("all sixteen question types round-trip with appropriate answer keys", () =>
     theme: "#141748",
     questions,
   };
-  assert.equal(questions.length, 16);
+  assert.equal(questions.length, 17);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(quiz))), quiz);
 });
 

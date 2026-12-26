@@ -121,6 +121,16 @@ export const rounds = [
     "Cake,Nuts,Fruit Cake,Nuts,Fruit Cake,Fruit,Nuts Nuts,Cake,Fruit Cake,Nuts,Fruit Fruit,Cake,Nuts Nuts,Fruit,Cake -",
     null,
   ],
+  // Each cell has a number for every thing in the order shown, or x to leave it
+  // out. The dessert leads with four votes.
+  [
+    "ratings",
+    "How do you rate the dinner?",
+    ["Starter", "Main course", "Dessert"],
+    [],
+    "3,5,5 3,4,x 4,5,x 2,4,5 3,5,4 4,4,x 3,5,5 -",
+    null,
+  ],
   // Each cell has a step for every thing. Nobody puts the summer in the middle,
   // but its average is there.
   [
@@ -163,10 +173,13 @@ const places = { beak: [5000, 6500], ear: [1600, 1200] };
 
 // The places of the buttons that a cell of the worksheet stands for. Letters
 // name a button by its place. Every game mixes the answers of an ordering and
-// of favorites, so their cells name the answers instead. Two ends have steps.
+// of favorites, so their cells name the answers instead. Ratings are numbers
+// already, and 0 stands for something that was left out. Two ends have steps.
 export function picks({ type, options }, step) {
   if (type === "spot") return places[step];
   if (type === "ends") return step.split(",").map(Number);
+  if (type === "ratings")
+    return step.split(",").map((mark) => (mark === "x" ? 0 : Number(mark)));
   if (type !== "order" && type !== "favorites")
     return Array.from(step, (c) => "ABCD".indexOf(c));
   const shown = options.map(({ text }) => text);

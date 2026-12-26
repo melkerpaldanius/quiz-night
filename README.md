@@ -11,7 +11,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Play tonight.** Start with seven ready-made quizzes and 110 questions.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
-- **Keep them guessing.** There are 16 question types, from photos and ordering to votes where the room decides who wins.
+- **Keep them guessing.** There are 17 question types, from photos and ordering to votes where the room decides who wins.
 - **Keep it yours.** Quizzes, photos, sounds and results stay on your computer.
 
 ## Features
@@ -71,6 +71,10 @@ In a **Popular vote** there is no right answer. Guess what most people will pick
 Pizza or popcorn? With **Favorites in order**, everyone ranks the options on their phone. The shared screen shows what the whole room likes best, and how close it was.
 
 ![The shared screen shows the combined order of four holiday ideas while a phone shows its player's own order beside it](docs/screens/favorites.png)
+
+How were the starter, the main course and the dessert? With **Rate several things**, everyone gives each of them 1 to 5 in one go. The best one ends up on top.
+
+![The shared screen shows the average of four courses, best first, while a phone shows its player's own ratings beside them](docs/screens/ratings.png)
 
 Beach or mountains? Early bird or night owl? Name the two ends in **Between two ends**, and everyone slides up to six things to where they stand. The shared screen shows the average and a mark for every answer, so you also see when the room is split in two.
 
@@ -150,6 +154,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
+| **Rate several things** | Give each of two to six things 1 to 5, and leave out what you did not try | None |
 | **Word cloud** | Send a word or short phrase, or up to three if you allow it. Hosts can hide words | None |
 | **Open answers** | Write up to 180 characters. Every answer goes on the shared screen, with names only if you say so. Without names in live games only | None |
 
@@ -266,7 +271,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 A quiz night should not stop halfway. Every change is tested automatically, from single scoring rules to full games.
 
-- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 18 rounds with 20 simulated phones.
+- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 19 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.

@@ -954,6 +954,41 @@ test("an assignment takes a whole order of favorites, without points or a verdic
   assert.equal(order, undefined);
 });
 
+test("an assignment takes ratings for a part of the things, without points or a verdict", async (t) => {
+  const { data, post } = await fixture(t);
+  const courses = ["Starter", "Main course", "Dessert"];
+  const question = {
+    type: "ratings",
+    prompt: "How was the dinner?",
+    options: courses.map((text) => ({ text })),
+    correct: [],
+    seconds: 20,
+  };
+  const [scored] = photoQuiz.questions;
+  const quiz = { ...photoQuiz, id: "dinner", questions: [question, scored] };
+  await data("save", { quiz });
+  const saved = (await data("quiz", { id: quiz.id })).quiz;
+  assert.deepEqual(saved.questions[0], question);
+  const { id } = await data("assign", { id: quiz.id });
+  assert.deepEqual((await data("task", { id })).questions[0], question);
+  const submit = (name: string, ratings: number[]) =>
+    post("submit", { id, name, answers: [ratings, scored.correct] });
+  for (const bad of [[], [0, 0, 0], [5, 5], [1, 2, 6]])
+    assert.equal((await submit("Ari", bad)).status, 400);
+  const sent = await submit("Ari", [5, 5, 0]);
+  assert.deepEqual(await sent.json(), { score: 1000 });
+  const { reports } = await data("library");
+  assert.equal(reports.length, 1);
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.deepEqual(describeRound(rounds[0]), {
+    summary: "1 vote · 0 skipped",
+    label: "The room’s averages",
+    // Those of one person are listed already.
+    answer: undefined,
+    responses: [{ text: "Ari · Starter: 5, Main course: 5", fastest: false }],
+  });
+});
+
 test("an assignment counts a golden question twice", async (t) => {
   const { data } = await fixture(t);
   const [question] = photoQuiz.questions;
