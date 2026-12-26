@@ -20,6 +20,7 @@
     "src/secrecy.ts",
     "src/soundTags.ts",
     "src/spreadsheet.ts",
+    "src/teams.ts",
     "src/text.ts",
     "src/verdicts.ts"
   ],

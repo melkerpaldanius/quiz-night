@@ -59,6 +59,15 @@ export type Rank = {
   movement?: number;
   streak?: number;
 };
+// Players who share a score, beside their own.
+export type Team = {
+  name: string;
+  // What the members earned on average, not rounded.
+  score: number;
+  movement?: number;
+  // The names of the players.
+  members: string[];
+};
 export type Result = {
   hidden?: boolean;
   answer: Answer;
@@ -70,6 +79,8 @@ export type Report = {
   title: string;
   date: string;
   ranks: Rank[];
+  // Only from games with teams, the best one first.
+  teams?: Team[];
   rounds: {
     question: Question;
     results: Result[];
@@ -106,6 +117,8 @@ export type State = {
   listen?: boolean;
   waiting?: number;
   ranks: Rank[];
+  // Only when the host has turned teams on.
+  teams?: Team[];
   count: number;
   // The host lets nobody new in.
   closed?: boolean;
