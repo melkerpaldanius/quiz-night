@@ -41,8 +41,8 @@ const save = async (page: Page) => {
 test("a host adds a sound, and a file that does not work leaves it as it was", async (t) => {
   const { api, open } = await evening(t, browser, draft());
   const page = await open();
-  const saved = async () =>
-    (await api("library")).quizzes.find((q: Quiz) => q.id === "a");
+  const saved = async (): Promise<Quiz> =>
+    (await api("quiz", { id: "a" })).quiz;
   const choose = (name: string, buffer: Buffer, mimeType = "") =>
     page
       .getByLabel("Sound clip", { exact: true })
@@ -70,8 +70,9 @@ test("a host adds a sound, and a file that does not work leaves it as it was", a
   }
   await save(page);
   const { questions } = await saved();
-  assert.equal(questions[0].clip.length, soundUrl("wav", tune).length);
-  const kept = Buffer.from(questions[0].clip.split(",")[1], "base64");
+  const sound = questions[0].clip!;
+  assert.equal(sound.length, soundUrl("wav", tune).length);
+  const kept = Buffer.from(sound.split(",")[1], "base64");
   assert.ok(!kept.includes(secret), "the title is gone");
   assert.ok(!JSON.stringify(questions).includes("Waterloo"), "and the name");
   await edit(page);
@@ -114,7 +115,8 @@ test("a sound can be dropped, copied with its question and taken along in a file
   const { quizzes } = await api("library");
   const copies = quizzes.filter((q: Quiz) => q.title === "Draft");
   assert.equal(copies.length, 2);
-  for (const { questions } of copies) {
+  for (const { id } of copies) {
+    const { questions } = (await api("quiz", { id })).quiz as Quiz;
     assert.equal(questions.length, 2);
     for (const q of questions)
       assert.equal(q.clip, soundUrl("mpeg", mp3(20)), "byte for byte");

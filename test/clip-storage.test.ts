@@ -114,6 +114,7 @@ test("a missing clip is explained like a missing photo, and other quizzes open",
   assert.ok(ids.includes("plain") && !ids.includes("tunes"));
   assert.match(warnings[0], /Quiz tunes is unavailable.*sound/);
   for (const [action, body] of [
+    ["quiz", { id: "tunes" }],
     ["task", { id }],
     ["report", { id: reports[0].id }],
   ] as const) {
@@ -149,11 +150,7 @@ test("a refused clip leaves the saved quiz as it was", async (t) => {
     assert.equal(status, 400);
     assert.match(body.error, reason);
   }
-  const { quizzes } = await data("library");
-  assert.deepEqual(
-    quizzes.find((q: Quiz) => q.id === "tunes"),
-    before,
-  );
+  assert.deepEqual((await data("quiz", { id: "tunes" })).quiz, before);
 });
 
 test("a live game serves a clip from a random address, and says nothing where there is none", () => {

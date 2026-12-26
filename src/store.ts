@@ -1,6 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import {
+  accessSync,
+  constants,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -11,7 +13,7 @@ import {
 import { join } from "node:path";
 import { normalizeNumberKey } from "./scoring.ts";
 import { validate } from "./quiz.ts";
-import type { Quiz, Report } from "./types.ts";
+import type { Quiz, QuizSummary, Report } from "./types.ts";
 
 export class UnreadableSnapshot extends Error {
   constructor() {
@@ -39,6 +41,9 @@ function writePhoto(path: string, bytes: Buffer) {
   }
 }
 
+const checksum = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
 export class Store {
   private db: DatabaseSync;
   private images: string;
@@ -56,7 +61,7 @@ export class Store {
     return JSON.stringify(snapshot, (key, value) => {
       if (!isFile(key) || !value) return value;
       const [prefix, data] = value.split(",");
-      const hash = createHash("sha256").update(value).digest("hex");
+      const hash = checksum(value);
       const path = join(this.images, hash);
       writePhoto(path, Buffer.from(data, "base64"));
       return prefix + "," + hash;
@@ -95,13 +100,33 @@ export class Store {
     const row = this.db.prepare("SELECT body FROM quizzes WHERE id=?").get(id);
     return row ? this.decode<Quiz>(String(row.body)) : undefined;
   }
+  // Reads the names of photos and sounds and leaves the files alone, because all
+  // of a library together can be too much for one answer and for a running game.
+  private summarize(body: string): QuizSummary {
+    try {
+      const { id, title, theme, questions } = JSON.parse(body, (key, value) => {
+        if (isFile(key))
+          accessSync(join(this.images, value.split(",")[1]), constants.R_OK);
+        return value;
+      }) as Quiz;
+      const stamp = checksum(body);
+      return { id, title, theme, questions: questions.length, stamp };
+    } catch {
+      throw new UnreadableSnapshot();
+    }
+  }
+  // Tells whether a saved quiz has changed, without reading its photos.
+  stamp(id: string) {
+    const row = this.db.prepare("SELECT body FROM quizzes WHERE id=?").get(id);
+    return row && checksum(String(row.body));
+  }
   list(warnings: string[] = []) {
-    const quizzes: Quiz[] = [];
+    const quizzes: QuizSummary[] = [];
     for (const row of this.db
       .prepare("SELECT id,body FROM quizzes ORDER BY rowid DESC")
       .iterate()) {
       try {
-        quizzes.push(this.decode<Quiz>(String(row.body)));
+        quizzes.push(this.summarize(String(row.body)));
       } catch (e) {
         if (!(e instanceof UnreadableSnapshot)) throw e;
         warnings.push("Quiz " + row.id + " is unavailable. " + e.message);
