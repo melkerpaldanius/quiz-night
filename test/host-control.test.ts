@@ -8,6 +8,92 @@ import { party, room, until } from "./room.ts";
 const right = [0];
 const wrong = [1];
 
+test("skipping first, middle and last questions discards votes and keeps streaks", async () => {
+  const games = Array.from({ length: 5 }, (_, i) => ({
+    ...item(),
+    prompt: "Question " + i,
+  }));
+  const game = party(room(games, { quiz: { samePoints: true } }), "Ari", "Bo");
+  game.next();
+  assert.equal(game.control("skip").error, undefined);
+  assert.equal(game.state().index, 1);
+  game.phones[0].send("vote", { answer: right, index: 1 });
+  game.next();
+  await until(() => game.state().phase === "results");
+  game.next();
+  const before = structuredClone(game.state().ranks);
+  game.phones[0].send("vote", { answer: right, index: 2 });
+  assert.equal(game.control("skip").error, undefined);
+  assert.equal(game.state().index, 3);
+  assert.deepEqual(game.state().ranks, before);
+  assert.equal(
+    game.control("skip", { index: 2 }).error,
+    "The game has already moved on.",
+  );
+  game.phones[0].send("vote", { answer: right, index: 3 });
+  game.next();
+  await until(() => game.state().phase === "results");
+  game.next();
+  game.phones[0].send("vote", { answer: right, index: 4 });
+  assert.equal(game.control("skip").error, undefined);
+  assert.equal(game.state().phase, "finished");
+  const [report] = game.reports;
+  assert.deepEqual(
+    report.rounds.map((r) => [r.question.prompt, r.skipped, r.results.length]),
+    [
+      ["Question 0", true, 0],
+      ["Question 1", undefined, 1],
+      ["Question 2", true, 0],
+      ["Question 3", undefined, 1],
+      ["Question 4", true, 0],
+    ],
+  );
+  assert.equal(report.ranks[0].score, 2000);
+  assert.equal(report.ranks[0].streak, 2);
+});
+
+test("a skipped final question stays skipped if saving fails", () => {
+  let diskFull = true;
+  const game = party(
+    room([item()], {
+      save: () => {
+        if (diskFull) throw Error("full");
+      },
+    }),
+    "Ari",
+  );
+  game.next();
+  game.phones[0].send("vote", { answer: right, index: 0 });
+  assert.match(game.control("skip").error ?? "", /Could not save report/);
+  assert.equal(game.state().phase, "results");
+  assert.equal(game.state().question, undefined);
+  assert.equal(game.state().count, 0);
+  diskFull = false;
+  game.next();
+  assert.equal(game.reports[0].rounds[0].skipped, true);
+  assert.equal(game.reports[0].ranks[0].score, 0);
+});
+
+test("a stale skip cannot undo an untimed question that locked first", async () => {
+  const game = party(
+    room([item()], {
+      start: { untimed: true },
+      timings: { allInMs: 0, lockedMs: 0, spotlightMs: 0 },
+    }),
+    "Ari",
+  );
+  game.next();
+  game.phones[0].send("vote", { answer: right, index: 0 });
+  await until(() => game.state().phase === "results");
+  assert.equal(
+    game.control("skip", { phase: "question" }).error,
+    "The game has already moved on.",
+  );
+  game.next();
+  assert.equal(game.reports[0].rounds[0].skipped, undefined);
+  assert.equal(game.reports[0].ranks[0].score, 1000);
+});
+
 test("ending after round 1 of 3 shows the podium and saves what was played", async () => {
   const game = party(room([item(), item(), item()]), "Ari", "Bo");
   await game.play(right, wrong);
@@ -243,90 +329,4 @@ test("a host who has confirmed the end gets it, also when the game has moved on"
     undefined,
   );
   assert.equal(game.phones[0].screen.events.at(-1)![0], "closed");
-});
-
-test("skipping first, middle and last questions discards votes and keeps streaks", async () => {
-  const games = Array.from({ length: 5 }, (_, i) => ({
-    ...item(),
-    prompt: "Question " + i,
-  }));
-  const game = party(room(games, { quiz: { samePoints: true } }), "Ari", "Bo");
-  game.next();
-  assert.equal(game.control("skip").error, undefined);
-  assert.equal(game.state().index, 1);
-  game.phones[0].send("vote", { answer: right, index: 1 });
-  game.next();
-  await until(() => game.state().phase === "results");
-  game.next();
-  const before = structuredClone(game.state().ranks);
-  game.phones[0].send("vote", { answer: right, index: 2 });
-  assert.equal(game.control("skip").error, undefined);
-  assert.equal(game.state().index, 3);
-  assert.deepEqual(game.state().ranks, before);
-  assert.equal(
-    game.control("skip", { index: 2 }).error,
-    "The game has already moved on.",
-  );
-  game.phones[0].send("vote", { answer: right, index: 3 });
-  game.next();
-  await until(() => game.state().phase === "results");
-  game.next();
-  game.phones[0].send("vote", { answer: right, index: 4 });
-  assert.equal(game.control("skip").error, undefined);
-  assert.equal(game.state().phase, "finished");
-  const [report] = game.reports;
-  assert.deepEqual(
-    report.rounds.map((r) => [r.question.prompt, r.skipped, r.results.length]),
-    [
-      ["Question 0", true, 0],
-      ["Question 1", undefined, 1],
-      ["Question 2", true, 0],
-      ["Question 3", undefined, 1],
-      ["Question 4", true, 0],
-    ],
-  );
-  assert.equal(report.ranks[0].score, 2000);
-  assert.equal(report.ranks[0].streak, 2);
-});
-
-test("a skipped final question stays skipped if saving fails", () => {
-  let diskFull = true;
-  const game = party(
-    room([item()], {
-      save: () => {
-        if (diskFull) throw Error("full");
-      },
-    }),
-    "Ari",
-  );
-  game.next();
-  game.phones[0].send("vote", { answer: right, index: 0 });
-  assert.match(game.control("skip").error ?? "", /Could not save report/);
-  assert.equal(game.state().phase, "results");
-  assert.equal(game.state().question, undefined);
-  assert.equal(game.state().count, 0);
-  diskFull = false;
-  game.next();
-  assert.equal(game.reports[0].rounds[0].skipped, true);
-  assert.equal(game.reports[0].ranks[0].score, 0);
-});
-
-test("a stale skip cannot undo an untimed question that locked first", async () => {
-  const game = party(
-    room([item()], {
-      start: { untimed: true },
-      timings: { allInMs: 0, lockedMs: 0, spotlightMs: 0 },
-    }),
-    "Ari",
-  );
-  game.next();
-  game.phones[0].send("vote", { answer: right, index: 0 });
-  await until(() => game.state().phase === "results");
-  assert.equal(
-    game.control("skip", { phase: "question" }).error,
-    "The game has already moved on.",
-  );
-  game.next();
-  assert.equal(game.reports[0].rounds[0].skipped, undefined);
-  assert.equal(game.reports[0].ranks[0].score, 1000);
 });
