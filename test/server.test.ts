@@ -41,8 +41,8 @@ test("host pairing, assignment isolation, conflict protection and restart", asyn
   assert.ok(token);
   assert.equal((await api("redeem", { key })).status, 403);
   const quiz = { ...starters[0], title: "Changed" };
-  const { versions } = await (await api("library", {}, token)).json();
-  const payload = { quiz, version: versions[quiz.id] };
+  const { version } = await (await api("quiz", { id: quiz.id }, token)).json();
+  const payload = { quiz, version };
   assert.equal((await api("save", payload, token)).status, 200);
   // The reply can get lost on the Wi-Fi, so the same save again is no conflict.
   const saved = await (await api("save", payload, token)).json();
@@ -119,8 +119,8 @@ test("history and assignments share photo files, load only requested reports, an
   const { dir, data, post } = await fixture(t);
   await data("save", { quiz: photoQuiz });
   const { id } = await data("assign", { id: photoQuiz.id });
-  const { versions } = await data("library");
-  await data("delete", { id: photoQuiz.id, version: versions[photoQuiz.id] });
+  const [{ stamp }] = (await data("library")).quizzes;
+  await data("delete", { id: photoQuiz.id, stamp });
   assert.equal((await data("task", { id })).questions[0].image, photo);
   for (const name of ["First", "Second"])
     await data("submit", {
@@ -570,7 +570,7 @@ test("save confirmation includes its persisted version and single assignments ha
     quiz: { ...photoQuiz, id: "" },
   });
   assert.equal(typeof version, "string");
-  assert.equal((await data("library")).versions[id], version);
+  assert.equal((await data("quiz", { id })).version, version);
   const task = await data("assign", { id });
   await data("submit", {
     id: task.id,
@@ -595,17 +595,18 @@ test("deleting a quiz again after a lost reply is no conflict", async (t) => {
       },
       body: JSON.stringify(body),
     });
-  const { quizzes, versions } = await (await post("library")).json();
-  const [{ id }] = quizzes;
-  const gone = { id, version: versions[id] };
+  const { quizzes } = await (await post("library")).json();
+  const [{ id, stamp }] = quizzes;
+  const { quiz, version } = await (await post("quiz", { id })).json();
+  const gone = { id, stamp };
   for (let i = 0; i < 2; i++)
     assert.equal((await post("delete", gone)).status, 200);
   const left = (await (await post("library")).json()).quizzes;
   assert.equal(left.length, quizzes.length - 1);
   // Someone who still edits it has to hear that it is gone.
   const edit = {
-    quiz: { ...quizzes[0], title: "Late" },
-    version: gone.version,
+    quiz: { ...quiz, title: "Late" },
+    version,
   };
   assert.equal((await post("save", edit)).status, 409);
 });
@@ -769,9 +770,7 @@ test("a meme is saved with the quiz but left out of assignments and their report
   await data("save", {
     quiz: { ...photoQuiz, questions: [{ ...question, meme }] },
   });
-  const saved = (await data("library")).quizzes.find(
-    (q: { id: string }) => q.id === photoQuiz.id,
-  );
+  const { quiz: saved } = await data("quiz", { id: photoQuiz.id });
   assert.deepEqual(saved.questions[0].meme, meme);
   const { id } = await data("assign", { id: photoQuiz.id });
   const task = await data("task", { id });
@@ -796,9 +795,7 @@ test("an open assignment holds no accepted spelling, and any of them earns full 
   };
   const quiz = { ...photoQuiz, id: "spellings", questions: [question] };
   await data("save", { quiz });
-  const saved = (await data("library")).quizzes.find(
-    (q: { id: string }) => q.id === quiz.id,
-  );
+  const { quiz: saved } = await data("quiz", { id: quiz.id });
   assert.deepEqual(saved.questions, [question]);
   const { id } = await data("assign", { id: quiz.id });
   const task = await data("task", { id });
@@ -840,11 +837,9 @@ test("an assignment mixes an ordering question once, and the right order scores"
     assert.equal((await submit("Ari", right)).score, 1000);
     assert.equal((await submit("Bo", [0, 1, 2, 3])).score, 0);
   }
-  const { quizzes, reports } = await data("library");
-  assert.deepEqual(
-    quizzes.find((q: { id: string }) => q.id === quiz.id).questions[0],
-    question,
-  );
+  const { reports } = await data("library");
+  const { quiz: kept } = await data("quiz", { id: quiz.id });
+  assert.deepEqual(kept.questions[0], question);
   const [round] = (await data("report", { id: reports.at(-1).id })).rounds;
   const key = round.question.correct.map(
     (i: number) => round.question.options[i].text,

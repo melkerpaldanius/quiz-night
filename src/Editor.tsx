@@ -1,7 +1,13 @@
 import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import "./editor.css";
 import { Generator, type Generate } from "./Generator.tsx";
-import { kinds, type Kind, type Quiz, type Question } from "./types.ts";
+import {
+  kinds,
+  type Kind,
+  type Quiz,
+  type QuizSummary,
+  type Question,
+} from "./types.ts";
 import {
   kindNames,
   blank,
@@ -52,8 +58,9 @@ function hintFor(q: Question) {
 type Props = {
   initialPaste?: boolean;
   quiz: Quiz;
-  // The saved quizzes, to pick questions from.
-  library?: Quiz[];
+  // The saved quizzes, to pick questions from, and how to get one with photos.
+  library?: QuizSummary[];
+  load: (id: string) => Promise<Quiz>;
   onSave: (q: Quiz) => Promise<void>;
   onCancel: () => void;
   generate: Generate;
@@ -141,6 +148,7 @@ export function Editor({
   onCancel,
   initialPaste,
   library = [],
+  load,
   generate,
 }: Props) {
   const state = useDraft(quiz, initialPaste);
@@ -154,7 +162,12 @@ export function Editor({
           onSave={onSave}
           onCancel={onCancel}
         />
-        <QuizTools state={state} library={library} generate={generate} />
+        <QuizTools
+          state={state}
+          library={library}
+          load={load}
+          generate={generate}
+        />
         {error && (
           <p id="draft-issue" role="alert">
             {typeof error === "string" ? error : error.message}
@@ -242,11 +255,11 @@ async function readQuiz(source: Blob) {
 function QuizTools({
   state,
   library,
+  load,
   generate,
-}: {
+}: Pick<Props, "load" | "generate"> & {
   state: Draft;
-  library: Quiz[];
-  generate: Props["generate"];
+  library: QuizSummary[];
 }) {
   const { panel, setPanel, draft, edit, questions, q, setIndex, run } = state;
   const [paste, setPaste] = useState("");
@@ -270,7 +283,9 @@ function QuizTools({
         importQuiz={importQuiz}
         canPick={otherQuizzes(library, draft).length > 0}
       />
-      {panel === "pick" && <QuestionPicker library={library} state={state} />}
+      {panel === "pick" && (
+        <QuestionPicker library={library} load={load} state={state} />
+      )}
       {panel === "copy" && <CopyPanel draft={draft} />}
       {panel === "paste" && (
         <PastePanel

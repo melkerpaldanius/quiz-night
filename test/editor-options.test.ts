@@ -12,7 +12,7 @@ before(async () => {
 after(async () => browser?.close());
 
 async function editor(t: TestContext, ...quizzes: Quiz[]) {
-  const { api, open: visit } = await evening(t, browser, ...quizzes);
+  const { saved, open: visit } = await evening(t, browser, ...quizzes);
   const page = await visit();
   async function open(title: string) {
     await page.locator(".pack").filter({ hasText: title }).click();
@@ -23,10 +23,9 @@ async function editor(t: TestContext, ...quizzes: Quiz[]) {
     assert.equal(await page.evaluate(() => document.body.scrollWidth), 375);
     await click(page, "Save quiz");
     await page.getByRole("heading", { name: "My quizzes" }).waitFor();
-    const { quizzes } = await api("library");
-    return quizzes.find((quiz: Quiz) => quiz.title === title);
+    return (await saved()).find((quiz) => quiz.title === title)!;
   }
-  return { page, open, save, api };
+  return { page, open, save, saved };
 }
 
 test("a host adds other spellings, sees them again and is told when there are too many", async (t) => {
@@ -199,7 +198,7 @@ test("a host adds two questions with photos from another quiz and keeps unsaved 
   const quiz = draft({
     questions: [question({ prompt: "One" }), question({ prompt: "Two" })],
   });
-  const { page, open, save, api } = await editor(t, source, quiz);
+  const { page, open, save, saved } = await editor(t, source, quiz);
   await open("Draft");
   await page.getByLabel("Question", { exact: true }).fill("One, edited");
   await click(page, "Add from another quiz");
@@ -232,9 +231,8 @@ test("a host adds two questions with photos from another quiz and keeps unsaved 
   await open("Draft");
   await page.getByRole("button", { name: "2. First" }).click();
   await page.getByRole("img", { name: "Question photo" }).waitFor();
-  const { quizzes } = await api("library");
   assert.deepEqual(
-    quizzes.find(({ id }: Quiz) => id === "b"),
+    (await saved()).find(({ id }) => id === "b"),
     source,
   );
 });

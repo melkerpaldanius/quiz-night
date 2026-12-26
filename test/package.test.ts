@@ -135,14 +135,15 @@ async function checkSavedLibrary(url: string, firstStart: boolean) {
     ).json();
   const { token } = await post("bootstrap");
   const { quizzes } = await post("library", {}, token);
+  const { quiz } = await post("quiz", { id: quizzes[0].id }, token);
   assert.equal(quizzes.length, firstStart ? 7 : 8);
   if (firstStart)
     await post(
       "save",
-      { quiz: { ...quizzes[0], title: "Persists", id: "saved" } },
+      { quiz: { ...quiz, title: "Persists", id: "saved" } },
       token,
     );
-  else assert.equal(quizzes[0].title, "Persists");
+  else assert.equal(quiz.title, "Persists");
   return token;
 }
 

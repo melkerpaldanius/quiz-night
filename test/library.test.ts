@@ -3,6 +3,7 @@ import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Browser, type Page } from "playwright";
 import { starters } from "../src/starter.ts";
+import type { Quiz } from "../src/types.ts";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { build } from "esbuild";
@@ -39,6 +40,23 @@ const library = {
   port: 3000,
   warnings: ["Picture missing"],
 };
+// Tests give whole quizzes. The page gets a list, and one of them on request.
+type Shown = { quizzes: Quiz[]; versions?: Record<string, string> };
+const listed = ({ versions = {}, ...rest }: Shown) => ({
+  ...rest,
+  quizzes: rest.quizzes.map(({ id, title, theme, questions }) => ({
+    id,
+    title,
+    theme,
+    questions: questions.length,
+    stamp: "stamp-" + versions[id],
+  })),
+});
+function whole({ quizzes, versions }: Shown, id: string) {
+  const quiz = quizzes.find((quiz) => quiz.id === id);
+  return { quiz, version: versions?.[id] };
+}
+
 async function fixture(
   t: TestContext,
   handler: (action: string, body: any) => unknown,
@@ -47,6 +65,10 @@ async function fixture(
   t.after(() => page.close());
   page.setDefaultTimeout(3500);
   await page.routeWebSocket("**/*", (ws) => ws.close());
+  // What the newest request for the library got, also when an older one is slow.
+  let shown: Shown = library;
+  let asked = 0;
+  let newest = 0;
   await page.route("**/*", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const asset = assets.get(pathname.slice(1));
@@ -60,10 +82,19 @@ async function fixture(
       return route.fulfill({ json: { token: "host" } });
     if (!pathname.startsWith("/api/")) return route.abort();
     const action = pathname.slice(5);
-    const json = await handler(action, route.request().postDataJSON());
+    const body = route.request().postDataJSON();
+    const turn = ++asked;
+    let json = (await handler(action, body)) ?? library;
     if (json instanceof Error)
       return route.fulfill({ status: 409, json: { error: json.message } });
-    await route.fulfill({ json: json ?? library });
+    if (action === "library") {
+      const answer = json as Shown;
+      if (turn > newest) [newest, shown] = [turn, answer];
+      json = listed(answer);
+    }
+    if (action === "quiz" && "quizzes" in (json as object))
+      json = whole(shown, body.id);
+    await route.fulfill({ json });
   });
   await page.goto("http://localhost:7777/");
   const click = (name: string) =>
@@ -100,6 +131,95 @@ test("an editor retains the version of its original snapshot when a delayed libr
   await page.getByText(/Conflict/).waitFor();
   assert.equal((save as any).version, "v1");
   assert.equal((save as any).quiz.title, "Local edit");
+});
+
+const two = {
+  ...library,
+  quizzes: [quiz, { ...quiz, id: "other", title: "Other" }],
+  versions: { saved: "v1", other: "v7" },
+  warnings: [],
+};
+
+test("a slow quiz says that it loads, and another choice keeps it from opening", async (t) => {
+  const slow = Promise.withResolvers<void>();
+  const asked: string[] = [];
+  const { page, click } = await fixture(t, async (action, body) => {
+    if (action === "library") return two;
+    if (action !== "quiz") return;
+    asked.push(body.id);
+    if (body.id === "saved") await slow.promise;
+    return two;
+  });
+  assert.deepEqual(asked, [], "a list needs no photos");
+  const loading = page.getByRole("status").getByText("Loading the quiz…");
+  await click("Edit quiz");
+  await loading.waitFor();
+  await page.locator(".pack").filter({ hasText: "Other" }).click();
+  await loading.waitFor({ state: "detached" });
+  const complete = page.waitForResponse("**/api/quiz");
+  slow.resolve();
+  await (await complete).finished();
+  assert.equal(await page.locator(".cover h2").innerText(), "Other");
+  await click("Edit quiz");
+  assert.equal(await page.getByLabel("Quiz title").inputValue(), "Other");
+  assert.deepEqual(asked, ["saved", "other"]);
+});
+
+test("a quiz that cannot be loaded says why, and works again after another try", async (t) => {
+  for (const [button, opened] of [
+    ["Practice", (p: Page) => p.locator(".vote-tile").first()],
+    ["Flashcards", (p: Page) => p.getByText("Show answer")],
+    ["Duplicate quiz", (p: Page) => p.getByLabel("Quiz title")],
+    ["Edit quiz", (p: Page) => p.getByLabel("Quiz title")],
+  ] as const) {
+    let broken = true;
+    const { page, click } = await fixture(t, (action) => {
+      if (action === "library") return two;
+      if (action === "quiz") return broken ? Error("Restore the photo") : two;
+    });
+    await click(button);
+    await page.getByRole("alert").getByText("Restore the photo").waitFor();
+    assert.equal(await page.getByText("Loading the quiz…").count(), 0);
+    assert.equal(await opened(page).count(), 0);
+    broken = false;
+    await click(button);
+    await opened(page).waitFor();
+  }
+});
+
+test("adding from another quiz waits for its questions, and can try again", async (t) => {
+  let answer = Promise.withResolvers<unknown>();
+  const { page, click } = await fixture(t, async (action, body) => {
+    if (action === "library") return two;
+    if (action === "quiz") return body.id === "other" ? answer.promise : two;
+  });
+  await click("Edit quiz");
+  await click("Add from another quiz");
+  const add = page.getByRole("button", { name: "Add question to quiz" });
+  await page.getByRole("status").getByText("Loading the quiz…").waitFor();
+  assert.ok(await add.isDisabled());
+  const broken = answer;
+  answer = Promise.withResolvers();
+  broken.resolve(Error("Restore the photo"));
+  await page.getByRole("alert").getByText("Restore the photo").waitFor();
+  answer.resolve(two);
+  await click("Retry");
+  await page.locator(".qe-picks input").check();
+  await add.click();
+  await page.getByRole("button", { name: /^2\. / }).waitFor();
+});
+
+test("the bin names the version that the list shows", async (t) => {
+  let sent: object | undefined;
+  const { page } = await fixture(t, (action, body) => {
+    if (action === "library") return two;
+    if (action === "delete") sent = body;
+  });
+  page.on("dialog", (dialog) => dialog.accept());
+  const reload = page.waitForRequest("**/api/library");
+  await page.getByRole("button", { name: "Delete quiz" }).click();
+  await reload;
+  assert.deepEqual(sent, { id: "saved", stamp: "stamp-v1" });
 });
 
 test("a slow older library response cannot replace a newer one", async (t) => {
@@ -217,7 +337,10 @@ test("reports fetch rounds on expansion, show participation counts and recover f
   );
   await page.getByText(/0 votes · 3 skipped/).waitFor();
   assert.deepEqual(reads, ["First"]);
-  await page.locator("summary").filter({ hasText: /Second ·/ }).click();
+  await page
+    .locator("summary")
+    .filter({ hasText: /Second ·/ })
+    .click();
   await page.getByText(/Missing image/).waitFor();
   await click("Retry");
   // The error disappears before the new request is sent, so wait for its rounds.
