@@ -19,6 +19,7 @@ import {
   validTeamCount,
 } from "./teams.ts";
 import { readAs, seenAs } from "./text.ts";
+import { questionBox } from "./questionBox.ts";
 
 type Player = {
   cheerAfter?: number;
@@ -37,6 +38,8 @@ type Player = {
   since: number;
 };
 type Session = {
+  questionBox: ReturnType<typeof questionBox<Player>>;
+  questionBoxUpdate?: NodeJS.Timeout;
   cheersOff?: boolean;
   cheers?: { counts: number[]; timer: NodeJS.Timeout };
   quiz: Quiz;
@@ -208,10 +211,12 @@ function publish(g: Session, only?: Socket) {
             ),
             question,
             ...voteStatus(g, player),
+            questionBox: g.questionBox.view(player),
           }
         : {
             ...state,
             problem: g.problem,
+            questionBox: g.questionBox.view(),
             hasHiddenWords:
               (state.phase === "results" &&
                 latest(g).results.some((result) => result.hidden)) ||
@@ -614,6 +619,7 @@ function close(room: Room) {
   if (!g) return;
   clearTimeout(g.timer);
   clearTimeout(g.update);
+  clearTimeout(g.questionBoxUpdate);
   clearCheers(g);
   for (const socket of g.viewers.keys()) socket.emit("closed");
   room.photos?.clear();
@@ -654,6 +660,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     openedAt: 0,
     phase: "lobby",
     deadline: 0,
+    questionBox: questionBox<Player>(),
     players: new Map(),
     viewers: new Map([[socket, null]]),
     // The start request can finish after its tab navigated away. Confirm
@@ -980,12 +987,41 @@ export type HostEvent =
   | "podium"
   | "remove"
   | "allowCheers"
+  | "questionBox"
   | "door"
   | "teams"
   | "pace"
   | "pause"
   | "approve"
   | "moderate";
+
+// Update the box independently of quiz phases and coalesce bursts of support.
+function questionBoxChanged(g: Session, error?: string): Reply {
+  if (error) return { error };
+  g.questionBoxUpdate ??= setTimeout(() => {
+    g.questionBoxUpdate = undefined;
+    for (const [socket, player] of g.viewers)
+      socket.emit("progress", {
+        questionBox: g.questionBox.view(player ?? undefined) ?? null,
+      });
+  }, 50).unref();
+  return {};
+}
+
+function guestQuestions(room: Room, socket: Socket) {
+  function receive(action: "submit" | "support", { pin, id, text }: Message) {
+    const g = room.current;
+    const player = g?.viewers.get(socket);
+    if (!g || !player || pin !== g.pin)
+      return { error: "Join the game first." };
+    return questionBoxChanged(
+      g,
+      g.questionBox[action](player, action === "submit" ? text : id),
+    );
+  }
+  listen(socket, "askHost", (body) => receive("submit", body));
+  listen(socket, "supportHostQuestion", (body) => receive("support", body));
+}
 
 function hostControls(room: Room, socket: Socket) {
   function control(
@@ -1005,6 +1041,12 @@ function hostControls(room: Room, socket: Socket) {
     });
   }
   control("allowCheers", allowCheers);
+  control(
+    "questionBox",
+    (g, { action, id }) =>
+      questionBoxChanged(g, g.questionBox.moderate(action, id)),
+    true,
+  );
   control("remove", remove);
   control("pace", setPace);
   control("teams", setTeams);
@@ -1061,6 +1103,7 @@ function connect(room: Room, socket: Socket) {
   listen(socket, "team", (body) => chooseTeam(room.current, socket, body));
 
   hostControls(room, socket);
+  guestQuestions(room, socket);
 }
 
 export function games(
