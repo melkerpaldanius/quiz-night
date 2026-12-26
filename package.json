@@ -10,6 +10,7 @@
     "test:mutation": "stryker run stryker.config.json",
     "screens": "node scripts/screens.mjs",
     "quality": "node scripts/quality.ts",
+    "lint": "oxlint --type-aware --max-warnings=16 src",
     "test:properties": "npm run build && cargo test --manifest-path test/ephyra/Cargo.toml --no-fail-fast",
     "test": "npm run build && node --test test/*.test.ts && node test/editor.browser.mjs",
     "build": "tsc && node scripts/build.mjs",
@@ -45,6 +46,8 @@
     "@stryker-mutator/core": "10.2.0",
     "@types/pngjs": "^6.0.5",
     "jsqr": "^1.4.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "playwright": "^1.66.1",
     "pngjs": "^7.0.0"
   }

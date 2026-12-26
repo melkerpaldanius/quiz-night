@@ -41,7 +41,7 @@ Identify coverage gaps before adding tests. Check which failures could still pas
 
 | When | Run |
 | --- | --- |
-| Every change | The new and affected tests, then `npm run test:unit` |
+| Every change | The new and affected tests, `npm run lint`, then `npm run test:unit` |
 | Before a pull request | `npm run test:integration`, and the browser tests for a changed screen |
 | Before a release | `npm test` and the release rehearsal |
 | Every week, automatically | Mutation testing and the Ephyra property tests |
@@ -146,6 +146,10 @@ The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpret
   | Browser | Every `.tsx` file, and the files under `browser`, such as `download.ts` | Browser and rules. From the server only types |
 
 - A new `.ts` file belongs to the rules. Name it under `server` or `browser` only when that is where it runs, never to silence the check. The check follows imports, so it does not notice a rule that uses `document` or `fetch`.
+- `npm run lint` MUST pass. [oxlint](https://oxc.rs) checks `src/` with the few rules in `.oxlintrc.json`, above all for errors that disappear in an empty `catch` and for promises that nobody waits for. It takes a second, so run it for every change in `src/`.
+- Write `void` before a promise only when it handles its own errors. An empty `catch` MUST say in a comment why the error does not matter.
+- The 16 findings from before the check are warnings, and `--max-warnings` in `package.json` stops a new one. Lower that number when you fix some. See #160.
+- Keep the rules of oxlint few. Add one only after a mistake that it would have found.
 - You SHOULD run `npm run quality` for larger changes, such as a new module, a refactoring or a feature that touches several files. You MAY skip it for small ones.
 - Branch pushes and pull requests run these checks. Fix failures before merging.
 - You MUST NOT raise the score by excluding files, suppressing findings or splitting code that belongs together. A standalone script that nothing imports SHOULD be listed under `entry` in `.fallowrc.json`.
@@ -158,7 +162,7 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 
 | Where | How to check and update |
 | --- | --- |
-| `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages |
+| `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages. `oxlint-tsgolint` follows the version of TypeScript, so raise them together |
 | `.github/workflows/` | Compare the major version of each `uses:` line with `git ls-remote --tags https://github.com/<owner>/<action>` |
 | `scripts/quality.ts` | `npm view fallow version` |
 | `test/ephyra/` and `ephyra-cli` in `properties.yml` | `cargo update --manifest-path test/ephyra/Cargo.toml`, and `cargo search` for the pinned versions |
@@ -218,6 +222,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Check | Command |
 | --- | --- |
 | Type checking and build | `npm run build` |
+| Hidden errors and forgotten promises in `src/` | `npm run lint` |
 | Fast unit tests without a browser, database or server | `npm run test:unit` |
 | Build, game, server and storage integration | `npm run test:integration` |
 | Weekly mutation analysis of pure modules, not for every change | `npm run test:mutation` |

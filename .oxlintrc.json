@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "oxc"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "eslint/no-empty": "warn",
+    "eslint/no-unused-vars": [
+      "warn",
+      {
+        "args": "none",
+        "ignoreRestSiblings": true,
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "typescript/no-floating-promises": "warn",
+    "eslint/no-self-compare": "error",
+    "eslint/no-dupe-else-if": "error",
+    "eslint/no-unreachable": "error",
+    "eslint/no-constant-binary-expression": "error",
+    "eslint/use-isnan": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "react/jsx-key": "error"
+  }
+}
