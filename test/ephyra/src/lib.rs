@@ -111,9 +111,10 @@ pub enum Kind {
     Order,
     Rating,
     Cloud,
+    Favorites,
 }
 
-pub const KINDS: [Kind; 12] = [
+pub const KINDS: [Kind; 13] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
@@ -121,6 +122,7 @@ pub const KINDS: [Kind; 12] = [
     Kind::Poll,
     Kind::Anonymous,
     Kind::Popular,
+    Kind::Favorites,
     Kind::Text,
     Kind::Number,
     Kind::Order,
@@ -138,6 +140,7 @@ impl Kind {
             Kind::Poll => "poll",
             Kind::Anonymous => "anonymous",
             Kind::Popular => "popular",
+            Kind::Favorites => "favorites",
             Kind::Text => "text",
             Kind::Number => "number",
             Kind::Order => "order",
@@ -146,12 +149,18 @@ impl Kind {
         }
     }
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
-    /// polls, ratings and word clouds. They award no points and preserve
-    /// streaks." A popular vote has no key either. The room decides.
+    /// polls, favorites in order, ratings and word clouds. They award no points
+    /// and preserve streaks." A popular vote has no key either. The room
+    /// decides.
     pub fn has_key(self) -> bool {
         !matches!(
             self,
-            Kind::Poll | Kind::Anonymous | Kind::Popular | Kind::Rating | Kind::Cloud
+            Kind::Poll
+                | Kind::Anonymous
+                | Kind::Popular
+                | Kind::Favorites
+                | Kind::Rating
+                | Kind::Cloud
         )
     }
 }
@@ -301,7 +310,7 @@ impl Item {
         let n = self.choices();
         match self.kind {
             Kind::Multi => json!(subset(n, self.key)),
-            Kind::Order => json!(permutation(n, self.key)),
+            Kind::Order | Kind::Favorites => json!(permutation(n, self.key)),
             Kind::Text => json!(WORDS[self.key % WORDS.len()]),
             Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
             Kind::Rating => json!([1 + self.key % 5]),
@@ -314,7 +323,7 @@ impl Item {
         let n = self.choices();
         match self.kind {
             Kind::Multi => json!(subset(n, self.key + 1)),
-            Kind::Order => json!(permutation(n, self.key + 1)),
+            Kind::Order | Kind::Favorites => json!(permutation(n, self.key + 1)),
             Kind::Text => json!("something else"),
             Kind::Number => json!("8"),
             Kind::Rating => json!([1 + (self.key + 1) % 5]),
@@ -404,10 +413,11 @@ pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
 }
 
 /// guide.md: "The answers of an ordering question are mixed for each game,
-/// assignment and practice." Generated answers are called "Option 0" and so on
-/// in the order of the saved quiz. Returns the saved place of each shown one.
+/// assignment and practice." Favorites in order are mixed as well. Generated
+/// answers are called "Option 0" and so on in the order of the saved quiz.
+/// Returns the saved place of each shown one.
 pub fn shown_order(question: &Value) -> Option<Vec<usize>> {
-    if question["type"] != "order" {
+    if question["type"] != "order" && question["type"] != "favorites" {
         return None;
     }
     let options = question["options"].as_array()?;
