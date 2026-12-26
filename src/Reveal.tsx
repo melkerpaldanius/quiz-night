@@ -144,19 +144,18 @@ function RoomKudos({ s }: { s: State }) {
   );
 }
 
+const voteNames: Partial<Record<Question["type"], string>> = {
+  anonymous: "Anonymous poll",
+  rating: "Room average",
+  cloud: "Word cloud",
+  open: "Open answers",
+};
+
 function OpenVote({ s, q }: { s: State; q: Question }) {
   const votes = s.results ?? [];
   return (
     <>
-      <p className="show-kicker">
-        {q.type === "anonymous"
-          ? "Anonymous poll"
-          : q.type === "rating"
-            ? "Room average"
-            : q.type === "cloud"
-              ? "Word cloud"
-              : "Room vote"}
-      </p>
+      <p className="show-kicker">{voteNames[q.type] ?? "Room vote"}</p>
       <h1>{openHeadline(q, votes)}</h1>
       <p>
         {votes.length} {votes.length === 1 ? "response" : "responses"}

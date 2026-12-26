@@ -10,7 +10,14 @@ import { memeTime, withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
-import { awardsPoints, isScored, points, valid, worth } from "./scoring.ts";
+import {
+  isNameless,
+  awardsPoints,
+  isScored,
+  points,
+  valid,
+  worth,
+} from "./scoring.ts";
 import { forPlayer, namesOnly } from "./secrecy.ts";
 import {
   smallestTeam,
@@ -309,15 +316,16 @@ function approve(room: Room, g: Session, message: Message): Reply {
   return {};
 }
 
-// Only the saved round keeps hidden answers. A null word restores the cloud.
+// Only the saved round keeps hidden answers. A null word restores all.
 function moderate(g: Session, { word }: Message): Reply {
-  if (g.phase !== "results" || g.quiz.questions[g.index].type !== "cloud")
-    return { error: "Wait for a word cloud." };
+  const { type } = g.quiz.questions[g.index];
+  if (g.phase !== "results" || (type !== "cloud" && type !== "open"))
+    return { error: "Wait for a word cloud or open answers." };
   const { results } = latest(g);
   if (word === null) {
     for (const result of results) delete result.hidden;
   } else {
-    if (typeof word !== "string" || word.length > 160)
+    if (typeof word !== "string" || word.length > 720)
       return { error: "Invalid message" };
     const matches = results.filter(
       (result) => readAs(String(result.answer)) === word,
@@ -355,7 +363,7 @@ function recordRound(g: Session, players: Player[]) {
   let question = g.quiz.questions[g.index];
   const results: Result[] = [];
   for (const player of players) if (player.vote) results.push(player.vote);
-  if (question.type === "anonymous") {
+  if (isNameless(question)) {
     // Registration order could link an anonymous choice back to its author.
     for (let i = results.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);
@@ -854,7 +862,7 @@ function castVote(
   const { samePoints } = g.quiz;
   const left = samePoints ? 1 : (g.deadline - now) / timeFor(g);
   const vote: Result = { answer, points: points(q, answer, left) };
-  if (q.type !== "anonymous") vote.name = player.rank.name;
+  if (!isNameless(q)) vote.name = player.rank.name;
   // Without a time there is nothing to compare, on screen or in the report.
   if (isScored(q) && !samePoints)
     vote.elapsedMs = Math.max(0, now - (g.deadline - timeFor(g)));
