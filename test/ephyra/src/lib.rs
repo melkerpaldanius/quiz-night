@@ -111,9 +111,10 @@ pub enum Kind {
     Order,
     Rating,
     Cloud,
+    Spot,
 }
 
-pub const KINDS: [Kind; 12] = [
+pub const KINDS: [Kind; 13] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
@@ -126,6 +127,7 @@ pub const KINDS: [Kind; 12] = [
     Kind::Order,
     Kind::Rating,
     Kind::Cloud,
+    Kind::Spot,
 ];
 
 impl Kind {
@@ -143,6 +145,7 @@ impl Kind {
             Kind::Order => "order",
             Kind::Rating => "rating",
             Kind::Cloud => "cloud",
+            Kind::Spot => "spot",
         }
     }
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
@@ -292,9 +295,42 @@ impl Item {
     pub fn choices(&self) -> usize {
         match self.kind {
             Kind::Boolean => 2,
-            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud => 0,
+            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud | Kind::Spot => 0,
             _ => self.options,
         }
+    }
+    /// The smallest circle, on a photo that is up to five times as wide as it
+    /// is high, or the other way around. It never reaches the top left corner.
+    fn circle(&self) -> [usize; 5] {
+        let shorter = 10_000 / (self.options - 1);
+        let (width, height) = if self.key % 2 == 0 {
+            (10_000, shorter)
+        } else {
+            (shorter, 10_000)
+        };
+        let place = |n: usize| 1000 * (1 + n % 9);
+        [place(self.key), place(self.key / 9), 500, width, height]
+    }
+    /// A mark so many shares of the longer side away from the middle.
+    fn mark(&self, away: usize) -> Value {
+        let [x, y, _, width, _] = self.circle();
+        if width == 10_000 {
+            json!([x + away, y])
+        } else {
+            json!([x, y + away])
+        }
+    }
+    /// The answer key as the editor saves it.
+    fn answer_key(&self) -> Value {
+        match self.kind {
+            Kind::Spot => json!(self.circle()),
+            _ if self.kind.has_key() => self.right(),
+            _ => json!([]),
+        }
+    }
+    /// guide.md: "Find the spot" needs a photo to point at.
+    pub fn photo(&self) -> Option<u8> {
+        self.image.or((self.kind == Kind::Spot).then_some(0))
     }
     /// The correct answer, or an ordinary response to an open question.
     pub fn right(&self) -> Value {
@@ -306,6 +342,8 @@ impl Item {
             Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
             Kind::Rating => json!([1 + self.key % 5]),
             Kind::Cloud => json!("cloudy"),
+            // guide.md: "A mark on the edge counts."
+            Kind::Spot => self.mark(500),
             _ => json!([self.key % n]),
         }
     }
@@ -319,6 +357,7 @@ impl Item {
             Kind::Number => json!("8"),
             Kind::Rating => json!([1 + (self.key + 1) % 5]),
             Kind::Cloud => json!("sunny"),
+            Kind::Spot => self.mark(501),
             _ => json!([(self.key + 1) % n]),
         }
     }
@@ -350,7 +389,7 @@ impl Item {
     /// guide.md: "Practice, assignments and reports leave it out."
     pub fn plain(&self) -> Value {
         let mut q = json!({"type": self.kind.name(), "prompt": format!("Question about {}?", WORDS[self.prompt])});
-        if let Some(i) = self.image {
+        if let Some(i) = self.photo() {
             q["image"] = json!(PICTURES[i as usize]);
         }
         q["options"] = (0..self.choices())
@@ -360,11 +399,7 @@ impl Item {
                 _ => json!({"text": format!("Option {i}")}),
             })
             .collect();
-        q["correct"] = if self.kind.has_key() {
-            self.right()
-        } else {
-            json!([])
-        };
+        q["correct"] = self.answer_key();
         if self.accept && self.kind == Kind::Text {
             q["accept"] = json!(SPELLINGS);
         }
@@ -459,7 +494,7 @@ fn quiz_metrics(items: &Vec<Item>, _size: usize) -> Vec<(&'static str, f64)> {
             "with pictures",
             items
                 .iter()
-                .filter(|i| i.image.is_some() || i.kind == Kind::Picture)
+                .filter(|i| i.photo().is_some() || i.kind == Kind::Picture)
                 .count() as f64,
         ),
     ]
