@@ -81,6 +81,17 @@ export function copyQuestion(questions: Question[], index: number) {
   return list;
 }
 
+export function moveQuestion(
+  questions: Question[],
+  index: number,
+  delta: number,
+) {
+  const list = [...questions];
+  const [moved] = list.splice(index, 1);
+  list.splice(index + delta, 0, moved);
+  return list;
+}
+
 // A new draft starts with one empty question. Nobody misses it.
 export function isUntouched([q, ...more]: Question[]) {
   return (
@@ -94,10 +105,14 @@ export function isUntouched([q, ...more]: Question[]) {
   );
 }
 
+// Where the added questions begin. They take the place of an untouched draft.
+export const firstAdded = (questions: Question[], index: number) =>
+  isUntouched(questions) ? 0 : index + 1;
+
 // Adds all of the questions after the current one, or none if they do not fit.
 export function insertQuestions(quiz: Quiz, index: number, added: Question[]) {
   const { questions } = quiz;
-  const at = isUntouched(questions) ? 0 : index + 1;
+  const at = firstAdded(questions, index);
   const list = [
     ...questions.slice(0, at),
     ...structuredClone(added),
