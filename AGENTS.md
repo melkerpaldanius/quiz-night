@@ -112,7 +112,7 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 
 ### Which fixture to use
 
-- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`.
+- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`. Wait for a step with `untilPhase` or `untilPhaseEnds`, never with a loop of your own. They give up in time and tell which phase they saw last.
 - `test/access.test.ts` asks the real server what a phone may do. Add every new API action and host message to its lists.
 - `test/stage.ts` shows the real screens with states that the test makes up. Use it for layout, wording and what a button sends. A made-up state can be one that the server never sends, so never test a rule with it.
 - `test/evening.ts` gives a real server and a page per person. Use it for a flow, and add a step to an existing one before starting another.
@@ -180,6 +180,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
 - `src/practice.ts` scores practice and counts streaks.
 - `src/music.ts` decides what the shared screen plays at each step, and `src/playMusic.ts` plays it.
+- `src/notes.ts` divides open answers into pages and columns for the shared screen. `src/Notes.tsx` shows them, and `src/notes.css` follows its numbers. `src/Pages.tsx` has the arrows of every list with pages.
 - `src/animals.ts` lists the animals that players can be, and `src/Critter.tsx` draws them beside a name.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.

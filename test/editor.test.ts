@@ -63,7 +63,7 @@ test("validate scoring keys, count and images", () => {
     );
 });
 
-test("all twelve question types round-trip with appropriate answer keys", () => {
+test("all thirteen question types round-trip with appropriate answer keys", () => {
   const questions = kinds.map((type) => {
     const q = blank(type);
     q.prompt = type;
@@ -81,7 +81,7 @@ test("all twelve question types round-trip with appropriate answer keys", () => 
     theme: "#141748",
     questions,
   };
-  assert.equal(questions.length, 12);
+  assert.equal(questions.length, 13);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(quiz))), quiz);
 });
 
@@ -349,4 +349,20 @@ test("a quiz can have a cover, which counts towards its size", () => {
     () => validate({ ...plain, questions, image: large }),
     /too large/,
   );
+});
+
+test("only an open question keeps the choice to show names", () => {
+  const read = (type: Kind, more: object) =>
+    validate({
+      ...starters[0],
+      questions: [{ ...blank(type), prompt: "What would you bring?", ...more }],
+    }).questions[0];
+  assert.deepEqual(blank("open").options, []);
+  assert.equal(read("open", { named: true }).named, true);
+  assert.ok(!("named" in read("open", { named: false })));
+  assert.ok(!("named" in read("open", {})));
+  assert.ok(!("named" in read("cloud", { named: true })));
+  assert.throws(() => read("open", { named: "yes" }));
+  assert.throws(() => read("open", { correct: "A knife" }), /correct answers/);
+  assert.throws(() => read("open", { options: [{ text: "A" }] }), /Unexpected/);
 });

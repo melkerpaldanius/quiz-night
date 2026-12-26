@@ -192,7 +192,7 @@ function assign(db: DatabaseSync, store: Store, id: string) {
   if (!quiz) return fail("Quiz missing");
   if (quiz.questions.some(isLiveOnly))
     return fail(
-      "Anonymous polls, popular votes and Closest wins are live only. Remove them before assigning.",
+      "Anonymous polls, open answers without names, popular votes and Closest wins are live only. Remove them before assigning.",
     );
   // Title cards are for a room that plays together.
   const questions = asked(quiz.questions).map(withoutMeme);
