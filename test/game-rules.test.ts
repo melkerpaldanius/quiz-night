@@ -635,7 +635,7 @@ test("ending during the announcement stops the game for good", async () => {
   // The timer of a later game runs out after that of the first one.
   const later = party(same, "Bo");
   later.next();
-  await until(() => later.state().phase === "question");
+  await untilPhase(later.state, "question");
   assert.equal(game.host.screen.events.length, length);
 });
 
@@ -885,10 +885,10 @@ test("an animal follows its player through the game, a reconnect and the report"
     { name: "Bo", score: 0, animal: "bat" },
   );
   game.next();
-  await until(() => game.state().phase === "question");
+  await untilPhase(game.state, "question");
   back.send("vote", { index: 1, answer: [1] });
   game.next();
-  await until(() => game.state().phase === "results");
+  await untilPhase(game.state, "results");
   // An animal beside an anonymous vote would give its player away.
   assert.doesNotMatch(JSON.stringify(game.state().results), /bat|Bo/);
   game.next();
@@ -916,7 +916,7 @@ test("the cover is on the shared screen in the lobby, and nowhere else", async (
   assert.equal(game.state().cover, "/photos/cover");
   assert.equal(ari.screen.state!.cover, undefined, "phones save their data");
   game.next();
-  await until(() => game.state().phase === "question");
+  await untilPhase(game.state, "question");
   assert.equal(game.state().cover, undefined);
   assert.deepEqual(published, [image], "one address for the whole lobby");
   assert.doesNotMatch(JSON.stringify(game.state()), /base64/);
