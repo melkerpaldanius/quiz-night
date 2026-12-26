@@ -841,3 +841,52 @@ test("100 phones cheer in bounded batches only for hosts between questions", (t)
   tick(250);
   assert.deepEqual(batches().at(-1), [0, 0, 1]);
 });
+
+test("an animal follows its player through the game, a reconnect and the report", async () => {
+  const set = room([item(2, "single", [0]), item(2, "anonymous", [])], {
+    quiz: { secret: true },
+  });
+  const game = party(set, "Ari");
+  const [ari] = game.phones;
+  const shown = () =>
+    game.state().ranks.map(({ name, animal }) => [name, animal]);
+  const bo = set.device();
+  const { token } = bo.send("join", {
+    pin: game.pin,
+    name: "Bo",
+    animal: "bat",
+  });
+  // Pages from before animals send none, and nobody can make up one.
+  for (const animal of ["unicorn", "constructor", 7, { fox: 1 }, null]) {
+    const name = "Guest " + JSON.stringify(animal);
+    const reply = set.device().send("join", { pin: game.pin, name, animal });
+    assert.equal(reply.error, undefined);
+  }
+  await until(() => game.state().ranks.length === 7);
+  assert.deepEqual(shown().slice(0, 2), [
+    ["Ari", undefined],
+    ["Bo", "bat"],
+  ]);
+  assert.ok(shown().every(([name, animal]) => name === "Bo" || !animal));
+  bo.drop();
+  const back = set.device();
+  back.send("join", { pin: game.pin, token, animal: "fox" });
+  assert.equal(back.screen.state!.me!.animal, "bat", "the first choice stays");
+  await game.play([0]);
+  assert.equal(back.screen.state!.me!.animal, "bat");
+  assert.deepEqual(
+    ari.screen.state!.ranks.find(({ name }) => name === "Bo"),
+    { name: "Bo", score: 0, animal: "bat" },
+  );
+  game.next();
+  await until(() => game.state().phase === "question");
+  back.send("vote", { index: 1, answer: [1] });
+  game.next();
+  await until(() => game.state().phase === "results");
+  // An animal beside an anonymous vote would give its player away.
+  assert.doesNotMatch(JSON.stringify(game.state().results), /bat|Bo/);
+  game.next();
+  const [{ ranks }] = game.reports;
+  assert.equal(ranks.find(({ name }) => name === "Bo")!.animal, "bat");
+  assert.ok(!("animal" in ranks.find(({ name }) => name === "Ari")!));
+});

@@ -180,6 +180,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
 - `src/practice.ts` scores practice and counts streaks.
 - `src/music.ts` decides what the shared screen plays at each step, and `src/playMusic.ts` plays it.
+- `src/animals.ts` lists the animals that players can be, and `src/Critter.tsx` draws them beside a name.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/Cheers.tsx` draws cheers on phones and the shared screen. `src/Reader.tsx` reads questions aloud on the host computer. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.

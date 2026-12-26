@@ -522,6 +522,30 @@ test("game startup blocks competing navigation and restores controls on timeout"
   await page.getByRole("button", { name: "Start game", exact: true }).waitFor();
 });
 
+test("a report shows the animals of its players, and an older one does without", async (t) => {
+  const report = (id: string, animal?: string) => ({
+    id,
+    title: "Night " + id,
+    date: "2026-12-26T20:00:00.000Z",
+    ranks: [{ name: "Ari", score: 900, ...(animal && { animal }) }],
+  });
+  const reports = [report("2", "fox"), report("1"), report("0", "unicorn")];
+  const { page, click } = await fixture(t, (action) =>
+    action === "report"
+      ? { ...reports[0], rounds: [] }
+      : { ...library, reports },
+  );
+  await click("Reports");
+  for (const [i, count] of [1, 0, 0].entries()) {
+    // The first sheet compares reports.
+    const sheet = page.locator("details.sheet").nth(i + 1);
+    if (i) await sheet.locator("summary").first().click();
+    const place = sheet.getByRole("listitem");
+    assert.equal(await place.innerText(), "Ari · 900 pts");
+    assert.equal(await place.locator(".critter").count(), count);
+  }
+});
+
 test("reports distinguish multiple answers from an ordered sequence", async (t) => {
   const summary = {
     title: "Answers",

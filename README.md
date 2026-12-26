@@ -87,6 +87,7 @@ Say which question is worth twice as much, and let the owl do the rest.
 - **Skip a mistaken question.** Move on during voting and keep everyone’s points and streaks.
 - **Home before midnight.** End early after any question or during a break, and still get the podium and the report.
 - **Fair for everyone.** Picture rounds wait until the screens have loaded, and the host can reveal the answer early when everybody is done.
+- **Find yourself at a glance.** Be a hedgehog, a fox or one of ten other night animals. It follows your name from the lobby to the podium, so even those who cannot read yet can cheer for themselves.
 - **No idea for a nickname?** Tap for a suggestion, such as Sleepy Badger.
 - **You decide who plays.** Remove a name from the lobby, or close the door when everyone is in.
 - **Two hosts.** Pair a second device as co-host with a private code that works once.
@@ -178,7 +179,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields and a button that suggests a name"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
