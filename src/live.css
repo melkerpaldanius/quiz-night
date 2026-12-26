@@ -1191,6 +1191,10 @@ button[data-waiting] {
 .live-roster .critter {
   opacity: 1;
 }
+/* Air instead of a space, which would become part of the name when copied. */
+:is(.sheet li, .live-roster, .live-phone header) .critter {
+  margin-right: 0.35em;
+}
 .live-podium .critter {
   width: 2.4em;
   height: 2.4em;

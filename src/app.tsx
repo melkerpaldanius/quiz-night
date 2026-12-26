@@ -464,7 +464,8 @@ function Reports({ reports }: { reports: Library["reports"] }) {
               <ol>
                 {r.ranks.map((p) => (
                   <li key={p.name} value={place(r.ranks, p.score)}>
-                    <Critter animal={p.animal} /> {p.name} · {p.score} pts
+                    <Critter animal={p.animal} />
+                    {p.name} · {p.score} pts
                   </li>
                 ))}
               </ol>

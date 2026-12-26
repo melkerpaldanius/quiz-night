@@ -540,7 +540,7 @@ test("a report shows the animals of its players, and an older one does without",
     const sheet = page.locator("details.sheet").nth(i + 1);
     if (i) await sheet.locator("summary").first().click();
     const place = sheet.getByRole("listitem");
-    assert.equal((await place.innerText()).trim(), "Ari · 900 pts");
+    assert.equal(await place.innerText(), "Ari · 900 pts");
     assert.equal(await place.locator(".critter").count(), count);
   }
 });

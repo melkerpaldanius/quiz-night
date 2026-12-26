@@ -1089,7 +1089,8 @@ function LiveHeader({ session, s }: StageProps) {
           </>
         ) : (
           <>
-            <Critter animal={s.me?.animal} /> {s.me?.name}
+            <Critter animal={s.me?.animal} />
+            {s.me?.name}
           </>
         )}
       </strong>
@@ -1208,7 +1209,8 @@ function Lobby({
           ) : (
             s.ranks.map(({ name, animal }) => (
               <span key={name}>
-                <Critter animal={animal} /> {name}
+                <Critter animal={animal} />
+                {name}
               </span>
             ))
           )}
