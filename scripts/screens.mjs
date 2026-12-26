@@ -3,6 +3,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright";
 import QRCode from "qrcode";
 import { launch } from "../src/server.ts";
@@ -49,7 +50,8 @@ const party = {
   ],
 };
 
-const server = await launch(mkdtempSync(join(tmpdir(), "quiz-screens-")), 0);
+const data = mkdtempSync(join(tmpdir(), "quiz-screens-"));
+const server = await launch(data, 0);
 const browser = await chromium.launch({ channel: "chrome" });
 const demoCode = await QRCode.toDataURL("https://example.com/quiz-night", {
   margin: 1,
@@ -162,15 +164,20 @@ async function answer(host, phones, places) {
     await phones[i].locator(".receipt").waitFor();
   }
 }
+async function capturePhase(host, phone, phase, name) {
+  await Promise.all([inPhase(host, phase), inPhase(phone, phase)]);
+  await pair(name, host, phone);
+}
+
 async function reveal(host, phone, name) {
+  // Register both phase captures before the timed sequence starts. Composing
+  // the suspense image can take longer than the wait for the reveal.
+  const captures = [];
+  if (name === "reveal")
+    captures.push(capturePhase(host, phone, "locked", "suspense"));
+  if (name) captures.push(capturePhase(host, phone, "spotlight", name));
   await click(host, "Reveal answers");
-  if (name === "reveal") {
-    await Promise.all([inPhase(host, "locked"), inPhase(phone, "locked")]);
-    await pair("suspense", host, phone);
-  }
-  await Promise.all([inPhase(host, "spotlight"), inPhase(phone, "spotlight")]);
-  await settle(host);
-  if (name) await pair(name, host, phone);
+  await Promise.all(captures);
   await Promise.all([inPhase(host, "results"), inPhase(phone, "results")]);
 }
 
@@ -249,11 +256,39 @@ async function captureGame(host) {
   await click(host, "Finish");
 }
 
+function addSampleReport() {
+  const db = new DatabaseSync(join(data, "sessions.sqlite"));
+  try {
+    db.prepare("INSERT INTO reports(body) VALUES (?)").run(
+      JSON.stringify({
+        title: "Warm-up trivia",
+        date: "2025-01-17T17:00:00Z",
+        ranks: [
+          { name: "Bo", score: 1720 },
+          { name: "Ari", score: 1690 },
+          { name: "Dani", score: 810 },
+        ],
+        rounds: [],
+      }),
+    );
+  } finally {
+    db.close();
+  }
+}
+
 async function captureReports(host) {
   await click(host, "Reports");
   await host.locator(".round-response, .sheet details").first().waitFor();
   await host.locator(".sheet details summary").first().click();
   writeFileSync(file("reports"), await shoot(host, { full: true }));
+  await host.getByText("Compare reports", { exact: true }).click();
+  for (const title of [party.title, "Warm-up trivia"])
+    await host.getByRole("checkbox", { name: new RegExp("^" + title) }).check();
+  await click(host, "Combine standings");
+  await host.getByRole("region", { name: "Combined standings" }).waitFor();
+  await host
+    .getByRole("region", { name: "Combined standings" })
+    .screenshot({ path: file("combined-standings") });
 }
 
 async function captureWorksheet() {
@@ -267,6 +302,7 @@ async function captureWorksheet() {
 }
 
 try {
+  addSampleReport();
   await fetch(server.url + "/api/save", {
     method: "POST",
     headers: {
