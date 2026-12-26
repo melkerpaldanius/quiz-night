@@ -1,0 +1,153 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chromium, type Browser, type Page } from "playwright";
+import { click, draft, evening, question } from "./evening.ts";
+
+// Settings that each have tests of their own, used together on real screens.
+let browser: Browser;
+before(async () => {
+  browser = await chromium.launch({ channel: "chrome" });
+});
+after(async () => browser?.close());
+
+const coldest = question({
+  type: "number",
+  prompt: "How cold can a night on Mars be, in °C?",
+  options: [],
+  correct: "-73",
+  closest: true,
+});
+
+async function guess(phone: Page, degrees: string) {
+  await phone.getByLabel("Your answer").fill(degrees);
+  await click(phone, "Change the sign");
+  await click(phone, "Submit");
+}
+
+test("a secret game that moves on by itself says what a golden and a closest answer gave, but no total", async (t) => {
+  const quiz = draft({
+    secret: true,
+    samePoints: true,
+    questions: [question({ golden: true }), coldest],
+  });
+  const { host, player } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const ari = await player(pin, "Ari");
+  const bo = await player(pin, "Bo");
+  const screens = [page, ari, bo];
+  await page.getByText("2 joined").waitFor();
+  await page
+    .getByLabel("Next question")
+    .selectOption("By itself after 5 seconds");
+  await page.locator(".pace select:enabled").waitFor();
+  await click(page, "Start quiz");
+  const results = async (summary: string, ...outcomes: string[]) => {
+    await ari.getByText(outcomes[0]).waitFor();
+    await bo.getByText(outcomes[1]).waitFor();
+    for (const screen of screens) {
+      const text = await screen.locator("main").innerText();
+      assert.match(text, /secret until the podium/);
+      assert.ok(text.includes(summary), text);
+      assert.doesNotMatch(text, /#\d|\d+ pts|Leaderboard|place|3,?000/);
+    }
+  };
+  await ari.locator("button.vote-tile").nth(0).click();
+  await bo.locator("button.vote-tile").nth(1).click();
+  await results(
+    "1 correct · 1 wrong · 0 skipped",
+    "Correct · +2000 points",
+    "Wrong · 0 points",
+  );
+  await guess(ari, "70");
+  await guess(bo, "10");
+  await results(
+    "2 responses · 0 skipped",
+    "Closest · +1000 points",
+    "Not closest · 0 points",
+  );
+  for (const screen of screens) {
+    await screen.getByText("Final scores").waitFor();
+    const podium = await screen.locator(".live-podium").innerText();
+    assert.match(podium, /Ari\s+3,000/);
+  }
+});
+
+test("the answers file of a mixed game without a clock has the approved, golden and closest points", async (t) => {
+  const composer = question({
+    type: "text",
+    prompt: "Who wrote the ninth symphony?",
+    options: [],
+    correct: "Beethoven",
+    golden: true,
+  });
+  const quiz = draft({ questions: [composer, coldest, question()] });
+  const { open, player } = await evening(t, browser, quiz);
+  const page = await open("/", 1280);
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await page.getByLabel("Mix the questions and answers").check();
+  await page.getByLabel("No time limit").check();
+  await click(page, "Start game");
+  const ticket = await page.locator(".live-ticket strong").innerText();
+  const ari = await player(ticket.replace(/\D/g, ""), "Ari");
+  const bo = await player(ticket.replace(/\D/g, ""), "Bo");
+  await page.getByText("2 joined").waitFor();
+  await click(page, "Start quiz");
+  // The order is new every time, so go by what the screen asks.
+  const rounds: Record<string, () => Promise<void>> = {
+    [composer.prompt]: async () => {
+      for (const [phone, name] of [
+        [ari, "Bethoven"],
+        [bo, "Mozart"],
+      ] as const) {
+        await phone.getByLabel("Your answer").fill(name);
+        await click(phone, "Submit");
+      }
+      await ari.getByText("Wrong · 0 points").waitFor();
+      await click(page, "bethoven ×1, count as right");
+      await ari.getByText("Correct · +2000 points").waitFor();
+      await bo.getByText("Wrong · 0 points").waitFor();
+    },
+    [coldest.prompt]: async () => {
+      await guess(ari, "10");
+      await guess(bo, "70,5");
+      await bo.getByText("Closest · +1000 points").waitFor();
+      await ari.getByText("Not closest · 0 points").waitFor();
+    },
+    [question().prompt]: async () => {
+      for (const [phone, name] of [
+        [ari, "This"],
+        [bo, "That"],
+      ] as const)
+        await phone.locator("button.vote-tile", { hasText: name }).click();
+      await ari.getByText("Correct · +1000 points").waitFor();
+    },
+  };
+  for (const button of ["Next question", "Next question", "Show podium"]) {
+    await page.getByText("0 / 2 answered").waitFor();
+    assert.equal(await page.locator(".live-clock").count(), 0);
+    await rounds[await page.locator(".live-prompt h1").innerText()]();
+    await click(page, button);
+  }
+  await page.getByText("Final scores").waitFor();
+  await click(page, "Finish");
+  await click(page, "Reports");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download answers (CSV)" }).click(),
+  ]);
+  const [, ...rows] = readFileSync(await file.path(), "utf8")
+    .trim()
+    .split("\r\n");
+  assert.deepEqual(
+    rows.sort(),
+    [
+      `"${composer.prompt}","Ari","Bethoven",2000,`,
+      `"${composer.prompt}","Bo","Mozart",0,`,
+      `"${coldest.prompt}","Ari","'-10",0,`,
+      `"${coldest.prompt}","Bo","'-70.5",1000,`,
+      `"Which one?","Ari","This",1000,`,
+      `"Which one?","Bo","That",0,`,
+    ].sort(),
+  );
+});
