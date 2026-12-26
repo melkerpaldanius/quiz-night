@@ -28,6 +28,7 @@ Free and open source, for macOS, Windows and Linux.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
+- **Couples, tables or the whole family in teams.** Everyone answers on their own phone, and the average of the team counts, so two can beat ten.
 - **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
 - **Hear everyone out.** Ask an open question and put every answer on the big screen as notes, with or without names.
 - **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
@@ -38,6 +39,16 @@ Free and open source, for macOS, Windows and Linux.
 - **Nothing but the quiz.** Go full screen with one button, from the lobby to the podium.
 - **Bright room?** Turn on high contrast for solid answer colors and thicker borders. Each phone follows its own contrast setting.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
+
+### Play in teams
+
+Choose two to six teams in the lobby, and let everyone tap the one they want. The Owls against the Foxes, or the bride's side against the groom's. The shared screen shows how the teams climb, and nobody has to be last alone. The players' own places are one press away.
+
+![Three teams with their players in the lobby on the shared screen, while a phone has chosen the Owls](docs/screens/teams.png)
+
+![The teams' places and points on the shared screen, and on a phone the place of its team under the player's own](docs/screens/team-results.png)
+
+Only one phone per table? Join with the name of the team instead. The guide explains [both ways to play in teams](docs/guide.md#playing-in-teams).
 
 ### Memes, starring your friends
 
@@ -187,7 +198,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for teams, new players and the pace, and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 

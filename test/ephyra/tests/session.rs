@@ -600,6 +600,10 @@ impl Game {
         let gave = |round: &Round| self.quiz[round.0].awards_points();
         let movement = |team: usize| {
             let (latest, earlier) = rounds.split_last()?;
+            // Gone once the next question or card opens, like that of a player.
+            if latest.0 != self.index {
+                return None;
+            }
             let first = *self.members(team).first()?;
             let had_place = earlier.iter().any(|r| gave(r) && first < r.2);
             (gave(latest) && had_place).then(|| place(team, earlier) - place(team, rounds))
@@ -1840,7 +1844,9 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         for (a, b) in got_rounds.iter().zip(want_rounds) {
             let mut a = a.clone();
             straighten(&mut a);
-            if a["question"]["type"] == "anonymous" {
+            let question = &a["question"];
+            let kind = &question["type"];
+            if kind == "anonymous" || kind == "open" && question["named"] != true {
                 a["results"]
                     .as_array_mut()
                     .unwrap()

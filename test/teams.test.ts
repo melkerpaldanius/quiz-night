@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { place } from "../src/scoring.ts";
 import {
+  crewOf,
   smallestTeam,
   teamNames,
+  teamPoints,
   teamRoster,
   teamStandings,
   type Member,
@@ -267,4 +269,37 @@ test("players who did not choose spread evenly in groups of every size", () => {
       assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
     }
   }
+});
+
+test("points are whole, unless that would make two teams look level", () => {
+  const written = (...scores: number[]) => {
+    const teams = scores.map((score, i) => ({
+      name: "Team " + i,
+      score,
+      members: [],
+    }));
+    return scores.map((score) => teamPoints(score, teams, false));
+  };
+  assert.deepEqual(written(2000 / 3, 500, 0), ["667", "500", "0"]);
+  assert.deepEqual(written(12345.5), ["12346"]);
+  // Level teams share a place, so they may look the same.
+  assert.deepEqual(written(2000 / 3, 2000 / 3, 1), ["667", "667", "1"]);
+  // Only the two that are close need more, and just enough of it.
+  assert.deepEqual(written(667, 2000 / 3, 100), ["667.0", "666.7", "100"]);
+  assert.deepEqual(written(700.04, 700.01), ["700.04", "700.01"]);
+  // The closest that teams of up to 100 players can be.
+  const [first, second] = written(700 + 1 / 50, 700 + 1 / 50 - 1 / 2450);
+  assert.notEqual(first, second);
+  assert.equal(teamPoints(12345.6, []), (12346).toLocaleString());
+});
+
+test("the players of a team are named, or counted when they are many", () => {
+  const names = ["Ari", "Bo", "Cleo", "Dani", "Ed"];
+  const crew = (count: number) => crewOf(names.slice(0, count));
+  assert.equal(crew(0), "");
+  assert.equal(crew(1), "Ari");
+  assert.equal(crew(2), "Ari and Bo");
+  assert.equal(crew(3), "Ari, Bo and Cleo");
+  assert.equal(crew(4), "Ari, Bo and 2 more");
+  assert.equal(crew(5), "Ari, Bo and 3 more");
 });
