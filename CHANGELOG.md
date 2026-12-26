@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Play a sound clip with a question on the shared screen, for a music round or a famous voice. Version 1.1.0 and earlier open such a quiz without its sounds, and saving it there leaves them out.
 - Combine standings from several reports and download per-game scores and totals as CSV.
 
 - Let a question photo come into focus on the shared screen and phones as time runs down.

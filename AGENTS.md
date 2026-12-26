@@ -167,6 +167,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/mix.ts` changes the order of questions and answers. A game, an assignment and a practice each use one mixed copy from start to end.
 - `src/secrecy.ts` holds what the screens get while the standings are secret. `withoutAnswer` in `src/answers.ts` strips a question before its answer is out. Add every new field that gives something away to the matching one.
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
+- `src/clip.ts` holds the rules of sound clips and `src/soundTags.ts` takes the title out of a file. `src/player.ts` plays one sound at a time, `src/Clip.tsx` has the buttons for the shared screen and for a device of one's own, and `src/ClipFields.tsx` with `src/clipFile.ts` adds a sound in the editor. In a live game, pass a question through `withoutClip` before it goes to a phone.
 - `src/practice.ts` scores practice and counts streaks.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.

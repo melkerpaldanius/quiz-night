@@ -544,10 +544,10 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   const exit = useRef(onExit);
   exit.current = onExit;
 
-  const clip = useClip(state, muted);
+  const sounds = useSounds({ host, state, audio, muted, expired, online });
   // Socket listeners keep only stable refs and setters between renders.
   const connection = {
-    playsIn: clip.playsIn,
+    playsIn: sounds.clip.playsIn,
     socket,
     host,
     initialPin,
@@ -564,10 +564,6 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     exit,
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
-  const silent = muted || expired || !online;
-  const reader = useReader(host, state, silent, clip.playing);
-  const quiet = muted || clip.playing || reader.reading;
-  useMusic({ state, audio, muted: quiet, expired, online });
   return {
     host,
     contrast: useContrast(host),
@@ -583,8 +579,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     busy,
     expired,
     setExpired,
-    reader,
-    clip,
+    ...sounds,
     muted,
     mute,
     audio,
@@ -595,6 +590,22 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
 }
 
 type Session = ReturnType<typeof useSession>;
+type Sounds = Pick<
+  Session,
+  "host" | "state" | "audio" | "muted" | "expired" | "online"
+>;
+
+// One thing is heard at a time. The sound of the question goes first, then the
+// voice that reads it, and the music fills the rest.
+function useSounds({ host, muted, ...rest }: Sounds) {
+  const { state, expired, online } = rest;
+  const clip = useClip(state, muted);
+  const silent = muted || expired || !online;
+  const reader = useReader(host, state, silent, clip.playing);
+  const quiet = muted || clip.playing || reader.reading;
+  useMusic({ ...rest, muted: quiet });
+  return { clip, reader };
+}
 
 function useMusic({
   state,
@@ -602,7 +613,7 @@ function useMusic({
   muted,
   expired,
   online,
-}: Pick<Session, "state" | "audio" | "muted" | "expired" | "online">) {
+}: Omit<Sounds, "host">) {
   useEffect(
     () => () => {
       void audio.current?.close();

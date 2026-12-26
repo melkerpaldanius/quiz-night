@@ -445,8 +445,8 @@ function CopyPanel({ draft }: { draft: Quiz }) {
   return (
     <div className="qe-panel">
       <p>
-        Press ⌘C or Ctrl+C to keep this quiz with its photos. Use Paste quiz to
-        import it into a new draft.
+        Press ⌘C or Ctrl+C to keep this quiz with its photos and sounds. Use
+        Paste quiz to import it into a new draft.
       </p>
       <textarea
         aria-label="Quiz JSON"

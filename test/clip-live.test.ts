@@ -29,6 +29,24 @@ const played = async (page: Page) => {
   await button(page, "Play sound").waitFor();
   assert.equal(await page.getByText("could not play").count(), 0);
 };
+// Lets a file go over a button, as someone does who drags it there.
+async function drop(
+  page: Page,
+  name: string,
+  { bytes = [], size }: { bytes?: number[]; size?: number },
+) {
+  const dataTransfer = await page.evaluateHandle(
+    ({ bytes, size }) => {
+      const content = new Uint8Array(size ?? bytes.length);
+      content.set(bytes);
+      const data = new DataTransfer();
+      data.items.add(new File([content], "Waterloo.mp3"));
+      return data;
+    },
+    { bytes, size },
+  );
+  await button(page, name).dispatchEvent("drop", { dataTransfer });
+}
 const edit = async (page: Page, title = "Draft") => {
   await page.locator(".pack").filter({ hasText: title }).click();
   await click(page, "Edit quiz");
@@ -60,14 +78,16 @@ test("a host adds a sound, and a file that does not work leaves it as it was", a
   const large = Buffer.concat([wav(0.4), Buffer.alloc(1024 * 1024)]);
   for (const [buffer, reason] of [
     [large, /1 MB.*This one is 1\.1 MB/],
-    [Buffer.alloc(16 * 1024 * 1024), /1 MB/],
     [Buffer.from("ID3\x04\0\0\0\0\0\0This is no song"), /cannot be played/],
     [Buffer.alloc(0), /MP3, M4A, AAC, WAV or FLAC/],
   ] as const) {
     await choose("Waterloo.mp3", buffer, "audio/mpeg");
     await complaint.filter({ hasText: reason }).waitFor();
-    await played(page);
   }
+  // Far too large to read at all.
+  await drop(page, "Replace sound clip", { size: 40 * 1024 * 1024 });
+  await complaint.filter({ hasText: "This one is 40.0 MB" }).waitFor();
+  await played(page);
   await save(page);
   const { questions } = await saved();
   const sound = questions[0].clip!;
@@ -86,17 +106,7 @@ test("a sound can be dropped, copied with its question and taken along in a file
   const { api, open } = await evening(t, browser, draft());
   const page = await open();
   await edit(page);
-  const dropped = await page.evaluateHandle(
-    (bytes) => {
-      const data = new DataTransfer();
-      data.items.add(new File([new Uint8Array(bytes)], "Waterloo.mp3"));
-      return data;
-    },
-    [...mp3(20)],
-  );
-  await button(page, "Add sound clip").dispatchEvent("drop", {
-    dataTransfer: dropped,
-  });
+  await drop(page, "Add sound clip", { bytes: [...mp3(20)] });
   await button(page, "Play sound").waitFor();
   await click(page, "Duplicate question");
   await button(page, "Play sound").waitFor();

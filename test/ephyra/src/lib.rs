@@ -163,6 +163,12 @@ pub const PICTURES: [&str; 3] = [
     "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//",
 ];
 
+/// The start of a WAV and of an MP3, which is all that a save looks at.
+pub const SOUNDS: [&str; 2] = [
+    "data:audio/wav;base64,UklGRgAAAABXQVZF",
+    "data:audio/mpeg;base64,SUQzBAAAAAAAAAAA",
+];
+
 pub const WORDS: [&str; 10] = [
     "Malmö",
     "blue",
@@ -189,6 +195,13 @@ fn picture() -> impl Gen<Value = Option<u8>> {
     gens::frequency(vec![
         (5, gens::constant(None).boxed()),
         (1, gens::int(0u8..=2).map(Some).boxed()),
+    ])
+}
+
+fn sound() -> impl Gen<Value = Option<u8>> {
+    gens::frequency(vec![
+        (5, gens::constant(None).boxed()),
+        (1, gens::int(0u8..=1).map(Some).boxed()),
     ])
 }
 
@@ -219,6 +232,8 @@ pub struct Item {
     pub seconds: u64,
     #[ephyra(gen = picture())]
     pub image: Option<u8>,
+    #[ephyra(gen = sound())]
+    pub clip: Option<u8>,
     #[ephyra(gen = meme_parts())]
     pub meme: Option<(u8, usize, u8)>,
     /// Asked for in the editor. Only some kinds can use each of these.
@@ -260,6 +275,7 @@ impl Item {
             key: 0,
             seconds: 20,
             image: None,
+            clip: None,
             meme: None,
             golden: false,
             closest: false,
@@ -352,6 +368,9 @@ impl Item {
         let mut q = json!({"type": self.kind.name(), "prompt": format!("Question about {}?", WORDS[self.prompt])});
         if let Some(i) = self.image {
             q["image"] = json!(PICTURES[i as usize]);
+        }
+        if let Some(i) = self.clip {
+            q["clip"] = json!(SOUNDS[i as usize]);
         }
         q["options"] = (0..self.choices())
             .map(|i| match self.kind {

@@ -38,7 +38,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 1. Connect the host computer and phones to the same trusted Wi-Fi or hotspot. Mirror the host screen to a TV if you like.
 2. Open **Connect** and scan the test QR code on one phone. Check for **Connected to Quiz Night**.
 3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. To play without a clock, select **No time limit**. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. They can also type the displayed network address and enter the six-digit PIN.
-4. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
+4. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. A sound clip is loaded by the shared screen only. Use **Start anyway** if a device gets stuck.
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
@@ -66,6 +66,15 @@ While voting is open, choose **Skip question** and confirm to discard its votes 
 **End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The full screen button shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
 In the lobby or during a question, use **Read aloud** on the shared screen to pick a voice that speaks the language of your quiz. The list only appears when the browser offers a voice installed on that computer. Reading starts with the question and follows the choices in screen order. A picture without a caption gets its letter. The clock keeps running, so allow enough time or play without a time limit. Music pauses while the voice reads. The speaker button mutes both. Select **Off** to stop reading for the rest of the game. Phones stay silent.
 
+**A question with a sound clip** plays it once on the shared screen when the question opens. The phones say **Listen to the shared screen** and stay silent. They are not sent the sound.
+
+- Use **Play sound again**, **Stop sound** and the volume slider at the bottom of the shared screen. The browser remembers the volume. The speaker button at the top mutes the sound as well.
+- One thing is heard at a time. The music is quiet while the sound plays, and **Read aloud** begins when it has ended. If you play it again in the middle of the reading, the voice starts over afterwards.
+- The sound stops when the voting closes. On the results you can play it once more. The clock runs while it plays, so give the question enough time.
+- Like the music, it comes from the screen where someone has pressed **Start quiz** or **Next question**. A second host screen is silent until someone does that there or selects **Play sound**. If two screens play at the same time, mute one of them.
+- After a reload, select **Resume game** and the sound starts from the beginning. If the browser holds it back, the shared screen says so and has a button that plays it.
+- If a sound cannot be loaded or played, the question opens without it and the shared screen offers **Try again**.
+
 
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls say **Anonymous** and are sorted by answer, so neither file tells who voted for what. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
 
@@ -78,9 +87,9 @@ One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the 
 - One live game runs at a time. Everyone needs a route to the host over a trusted network, such as Wi-Fi or a [private VPN](#play-with-friends-elsewhere).
 - A report is saved when you show the podium, after the last question or earlier with **End game**. Closing a game without the podium leaves no report.
 - The app is in English. Questions and answers can be in any language.
-- A quiz can hold up to 100 questions and 8 MB with its photos.
+- A quiz can hold up to 100 questions and 8 MB with its photos and sounds.
 - The connection is not encrypted, so keep the game on a network you trust and off the public internet.
-- Quizzes, photos and reports are kept on the host computer. See [network and saved data](#network-and-saved-data) for where, and how to back them up.
+- Quizzes, photos, sounds and reports are kept on the host computer. See [network and saved data](#network-and-saved-data) for where, and how to back them up.
 
 ### What players see
 
@@ -136,7 +145,7 @@ Quiz Night serves plain HTTP inside the VPN. Keep host and pairing links private
 
 ## Create a quiz
 
-Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
+Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images and sounds.
 
 - Choose **Faster answers earn more** or **Same points for everyone** beside the theme and the music. The second suits a room where children and grandparents play together. Choose **Standings secret until the podium** to keep everyone in the game to the end.
 - Select **Edit quiz** in the library to change any quiz, including the ready-made ones. The bin deletes the selected quiz for good after you confirm. A deleted ready-made quiz does not come back, so choose **Export** first if you may want it again.
@@ -148,8 +157,8 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - For an **Ordering** question, type the answers in the right order. Players get them mixed.
 - For a **Popular vote**, choose that question type and enter two to six answers. There is no answer to mark, because the room decides.
 - For a **Text** question, write other spellings that are just as right under **Also accept**, one per line and up to ten. Each earns the same points as the main answer in live games, practice and assignments. The reveal, reports and flashcards show the main answer, and reports show what each player typed.
-- Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
-- Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
+- Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, sound, answers and timer.
+- Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, sound, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
 - Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds. If the reply gets lost, save again. The browser asks before a reload would lose your changes.
 
@@ -159,6 +168,15 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - A moving GIF of up to 1 MB is kept as it is. A larger one stands still, and the editor says so under the photo.
 - A picture with a see-through background keeps it. On the dark shared screen, pictures in questions and answers get a white background so that a dark drawing stays visible. Memes do not.
 - On a device set to reduce motion, a GIF stands still.
+
+**Sound clips** can go on any question. Select **Add sound clip** or drop a file on the button, and use **Play sound** to listen. The sound can be up to 1 MB as MP3, M4A, AAC, WAV or FLAC. These play in Chrome, Safari and Firefox. If a file is too large, broken or of another kind, the editor says so and the question stays as it was.
+
+- 1 MB is about a minute of music as an MP3 at 128 kbit/s, but only six seconds as a WAV with the quality of a CD. Cut out the part you need in a sound editor first.
+- A sound takes a third more room inside a quiz, so five of the largest fit. For a round of ten songs, use MP3 files of up to 30 seconds.
+- The name of the file is not kept, and the title, artist and cover inside it are removed, so that they cannot give the answer away.
+- In practice, flashcards and assignments the sound plays on that device when someone selects **Play sound**, never by itself. Reports have the same button.
+- Export and import include the sound. Version 1.1.0 and earlier open the quiz without it.
+- Only use sounds that you have the right to play.
 
 **Memes** are optional. A picture with a speech bubble moves across the shared screen once the results of a question are up. Select **Add meme**, choose a photo and write a quote of up to 120 characters, or leave the quote empty to show only the picture. Choose **Glide past**, **Pop up** or **Bounce around**, and select **Play preview** to see it.
 
@@ -192,7 +210,7 @@ You can also collect questions in a spreadsheet, select the rows and paste them.
 
 Several stars make a multiple select question. Empty cells at the end of a row and empty rows are ignored, and a line break inside a cell becomes a space. If a row cannot be used, the editor gives its number and what is wrong, and adds nothing.
 
-**Copy quiz** in the editor shows the quiz with its photos as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
+**Copy quiz** in the editor shows the quiz with its photos and sounds as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures and sounds. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
 
 **Local AI** drafts questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one.
 
@@ -213,7 +231,7 @@ The app works without any settings. To change one, set the variable before you s
 | Variable | What it does | If it is not set |
 | --- | --- | --- |
 | `PORT` | Port of the host page and the join links | 3000, or a free port when 3000 is busy |
-| `QUIZ_DIR` | Folder for quizzes, photos and reports | The [default data directory](#network-and-saved-data) |
+| `QUIZ_DIR` | Folder for quizzes, photos, sounds and reports | The [default data directory](#network-and-saved-data) |
 | `QUIZ_MODEL` | Installed Ollama model for **Local AI** | The first local model that Ollama lists |
 | `QUIZ_NO_OPEN` | `1` keeps the launchers from opening the browser | The launchers open the host page |
 
@@ -233,7 +251,7 @@ For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Ch
 
 Use a trusted private network. The server listens on all IPv4 interfaces over plain HTTP. Keep host access and pairing codes private. Anyone with an assignment link can submit under a chosen name. Avoid exposing the server to the public internet.
 
-The terminal prints the data directory. To back up quizzes, photos and reports, stop the server and copy the whole directory. Deleting a quiz leaves shared photos, past reports and existing assignment snapshots in storage.
+The terminal prints the data directory. To back up quizzes, photos, sounds and reports, stop the server and copy the whole directory. Deleting a quiz leaves shared photos and sounds, past reports and existing assignment snapshots in storage.
 
 | System | Default data directory |
 | --- | --- |
