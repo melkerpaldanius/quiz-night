@@ -874,3 +874,45 @@ test("an assignment counts a golden question twice", async (t) => {
     [1000, 2000],
   );
 });
+
+test("an assignment takes several words for a cloud, each of them once", async (t) => {
+  const { data, post } = await fixture(t);
+  const cloud = {
+    type: "cloud",
+    prompt: "How was your year?",
+    options: [],
+    correct: [],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, questions: [{ ...cloud, words: 3 }, cloud] };
+  await data("save", { quiz });
+  const { id } = await data("assign", { id: quiz.id });
+  assert.equal((await data("task", { id })).questions[0].words, 3);
+  const submission = (first: unknown, second: unknown) => ({
+    id,
+    name: "Ari",
+    answers: [first, second],
+    attemptId: "a".repeat(32),
+  });
+  const three = ["Mint", "Tea", "Ice"];
+  for (const answers of [
+    [[...three, "Lime"], "Mint"],
+    [three, three],
+    [[], "Mint"],
+  ])
+    assert.equal(
+      (await post("submit", submission(answers[0], answers[1]))).status,
+      400,
+    );
+  const twice = submission(["Mint", "mint", "Tea"], "Ice");
+  // The same attempt again is a retry, not a second report.
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(await data("submit", twice), { score: 0 });
+  const { reports } = await data("library");
+  assert.equal(reports.length, 1);
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.deepEqual(
+    rounds.map((round: any) => round.results[0].answer),
+    [["Mint", "Tea"], "Ice"],
+  );
+});
