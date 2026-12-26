@@ -204,6 +204,30 @@ test("a full lobby shows every team and Start quiz without scrolling the page", 
   }
 });
 
+test("in a low window or on a phone, the lobby scrolls out of sight behind Start quiz", async (t) => {
+  const { page, show } = await stage(t, phone);
+  const bar = page.locator(".live-start");
+  const { ranks } = guests([], 60);
+  const rooms = { players: { ranks }, teams: guests([4, 4, 4], 12, long) };
+  for (const [width, height] of [[1000, 600], phone]) {
+    await page.setViewportSize({ width, height });
+    for (const [who, room] of Object.entries(rooms))
+      for (const cover of [undefined, image]) {
+        await show("lobby", { ...room, cover });
+        const at = [who, width, height, cover ? "with a cover" : ""].join(" ");
+        await allInView(
+          page.getByRole("button", { name: "Start quiz" }),
+          1,
+          at,
+        );
+        const [, alpha = "1"] = (
+          await bar.evaluate((el) => getComputedStyle(el).backgroundColor)
+        ).match(/(?:rgba\(.*, |\/ )([\d.]+)\)/) ?? [""];
+        assert.ok(Number(alpha) > 0.9, `${at}: ${alpha} covers too little`);
+      }
+  }
+});
+
 test("a phone chooses a team in the lobby, sees it and can change", async (t) => {
   const { page, show, sent } = await stage(t, phone);
   const room = guests([2, 1, 0], 4);
