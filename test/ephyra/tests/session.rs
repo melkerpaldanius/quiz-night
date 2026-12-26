@@ -2031,16 +2031,17 @@ fn the_order_of_anonymous_votes_gives_nobody_away(choices: Vec<usize>) {
     let out = ask(
         &json!({"do": "session", "quizzes": [quiz_json("a", "Friday", &vec![poll; rounds])], "steps": steps}),
     );
-    let votes: Vec<Value> = choices.iter().map(|c| json!([c])).collect();
-    let mut shuffled = false;
+    let mut orders = BTreeSet::new();
     for at in reveals {
         let results = out["log"][at]["views"][0][1]["results"]
             .as_array()
             .expect("the reveal");
-        assert_eq!(results.len(), votes.len());
-        shuffled |= results.iter().zip(&votes).any(|(r, v)| r["answer"] != *v);
+        assert_eq!(results.len(), choices.len());
+        let order: Vec<&Value> = results.iter().map(|r| &r["answer"]).collect();
+        orders.insert(json!(order).to_string());
     }
-    assert!(shuffled, "votes were shown in the order the players joined");
+    // Any fixed order gives them away, not only the one they joined in.
+    assert!(orders.len() > 1, "every round showed the votes as {orders:?}");
 }
 
 fn person() -> impl Gen<Value = String> {

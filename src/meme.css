@@ -180,3 +180,10 @@
     translate: 0 0;
   }
 }
+/* A phone has room for one more button beside the next question, not for a
+   line of its own. */
+@media (max-width: 740px) {
+  .replay-meme span {
+    display: none;
+  }
+}
