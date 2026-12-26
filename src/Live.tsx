@@ -52,6 +52,7 @@ import {
   PersonalBadges,
 } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
+import { QuestionBox } from "./QuestionBox.tsx";
 import { answerText, letterOf } from "./answers.ts";
 import { isLastStep, questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
@@ -1373,6 +1374,15 @@ export function Live(props: Props) {
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
+      <QuestionBox
+        key={s.pin}
+        box={s.questionBox}
+        host={Boolean(host)}
+        disabled={!online || session.busy}
+        send={(event, body, done) =>
+          session.request(event, { ...expected(s), ...body }, done)
+        }
+      />
       {!s.cheersOff &&
         (s.phase === "results" || s.phase === "finished") &&
         (host ? (
