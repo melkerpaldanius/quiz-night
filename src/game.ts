@@ -1023,6 +1023,10 @@ function guestQuestions(room: Room, socket: Socket) {
   listen(socket, "supportHostQuestion", (body) => receive("support", body));
 }
 
+function moderateQuestionBox(g: Session, { action, id }: Message) {
+  return questionBoxChanged(g, g.questionBox.moderate(action, id));
+}
+
 function hostControls(room: Room, socket: Socket) {
   function control(
     event: HostEvent,
@@ -1041,12 +1045,7 @@ function hostControls(room: Room, socket: Socket) {
     });
   }
   control("allowCheers", allowCheers);
-  control(
-    "questionBox",
-    (g, { action, id }) =>
-      questionBoxChanged(g, g.questionBox.moderate(action, id)),
-    true,
-  );
+  control("questionBox", moderateQuestionBox, true);
   control("remove", remove);
   control("pace", setPace);
   control("teams", setTeams);
