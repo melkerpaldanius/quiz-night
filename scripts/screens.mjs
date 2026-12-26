@@ -310,6 +310,63 @@ async function captureReports(host) {
     .screenshot({ path: file("combined-standings") });
 }
 
+// The photo of the sample question, as a file that a host could add.
+async function drawSky() {
+  const page = await browser.newPage({
+    viewport: { width: 1200, height: 750 },
+  });
+  const sky = readFileSync(new URL("night-sky.svg", import.meta.url), "utf8");
+  await page.setContent("<style>body{margin:0}</style>" + sky);
+  const png = await page.screenshot();
+  await page.close();
+  return "data:image/png;base64," + png.toString("base64");
+}
+
+// Six people look for the North Star, and two of them pick another one. Both
+// numbers are shares of the photo.
+const guesses = {
+  Ari: [0.58, 0.4],
+  Bo: [0.565, 0.375],
+  Cleo: [0.6, 0.42],
+  Dani: [0.77, 0.23],
+  Eli: [0.59, 0.385],
+  Fia: [0.47, 0.72],
+};
+async function captureSpot(host) {
+  const question = {
+    type: "spot",
+    prompt: "Where is the North Star?",
+    image: await drawSky(),
+    options: [],
+    correct: [5808, 3987, 600, 10_000, 6250],
+    seconds: 60,
+  };
+  const quiz = { ...party, id: "stars", title: "Stars", questions: [question] };
+  await saveQuiz(quiz);
+  await host.reload();
+  await host.locator(".pack").filter({ hasText: quiz.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const phones = [];
+  for (const name of Object.keys(guesses)) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    await phone.getByLabel("Nickname").fill(name);
+    await phone.getByRole("radio", { name: "Hedgehog" }).check();
+    await click(phone, "Join game");
+    phones.push(phone);
+  }
+  await host.getByText(phones.length + " joined").waitFor();
+  await click(host, "Start quiz");
+  for (const [i, [x, y]] of Object.values(guesses).entries()) {
+    const photo = phones[i].locator(".spot");
+    const { width, height } = await photo.boundingBox();
+    await photo.click({ position: { x: x * width, y: y * height } });
+    await click(phones[i], "Submit");
+    await phones[i].locator(".receipt").waitFor();
+  }
+  await reveal(host, phones[0], "spot");
+}
+
 async function captureWorksheet() {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 720 },
@@ -320,20 +377,24 @@ async function captureWorksheet() {
   await page.screenshot({ path: file("guide"), fullPage: true });
 }
 
-try {
-  addSampleReport();
-  await fetch(server.url + "/api/save", {
+const saveQuiz = (quiz) =>
+  fetch(server.url + "/api/save", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       authorization: "Bearer " + server.secret,
     },
-    body: JSON.stringify({ quiz: party }),
+    body: JSON.stringify({ quiz }),
   });
+
+try {
+  addSampleReport();
+  await saveQuiz(party);
   const host = await open("/", 1280, 720);
   await captureEditor(host);
   await captureGame(host);
   await captureReports(host);
+  await captureSpot(host);
   await captureWorksheet();
 } finally {
   await browser.close();

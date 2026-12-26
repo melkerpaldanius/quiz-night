@@ -54,6 +54,12 @@ Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
 
+### Find the spot
+
+Add a map, a group photo or the view from your window, and draw a circle around the right place. Players point at it with a finger, and the reveal shows how close everyone came.
+
+![Marks from six players on a photo of the night sky, with a circle around the North Star, on the shared screen and a phone](docs/screens/spot.png)
+
 ### Golden questions
 
 Say which question is worth twice as much, and let the owl do the rest.
