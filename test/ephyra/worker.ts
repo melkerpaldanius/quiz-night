@@ -9,6 +9,7 @@ import * as scoring from "../../src/scoring.ts";
 import * as quizzes from "../../src/quiz.ts";
 import * as drafts from "../../src/draft.ts";
 import { nearest } from "../../src/closest.ts";
+import { combineRatings } from "../../src/ratings.ts";
 import { questionBox } from "../../src/questionBox.ts";
 import { standingsCsv } from "../../src/standings.ts";
 import { games } from "../../src/game.ts";
@@ -528,6 +529,11 @@ async function answer(r: Json): Promise<unknown> {
       return attempt(() => quizzes.parsePaste(r.text));
     case "questionBox":
       return questionsForHost(r.steps);
+    case "ratings":
+      return combineRatings(
+        r.count,
+        r.answers.map((answer: number[]) => ({ answer })),
+      );
     case "nearest":
       return nearest(r.key, r.guesses);
     case "csv":

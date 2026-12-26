@@ -72,6 +72,10 @@ Pizza or popcorn? With **Favorites in order**, everyone ranks the options on the
 
 ![The shared screen shows the combined order of four holiday ideas while a phone shows its player's own order beside it](docs/screens/favorites.png)
 
+How were the starter, the main course and the dessert? With **Rate several things**, everyone gives each of them 1 to 5 in one go. The best one ends up on top.
+
+![The shared screen shows the average of four courses, best first, while a phone shows its player's own ratings beside them](docs/screens/ratings.png)
+
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
