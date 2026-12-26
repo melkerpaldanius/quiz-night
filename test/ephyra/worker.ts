@@ -221,6 +221,7 @@ class SessionDriver {
           pin,
           name: step.name,
           joinKey: step.joinKey,
+          animal: step.animal,
         });
         if (ack.token && !tokens.includes(ack.token)) tokens.push(ack.token);
         break;

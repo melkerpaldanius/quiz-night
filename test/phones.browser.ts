@@ -103,6 +103,7 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
   phone.on("pageerror", (error) => errors.push(error.message));
   await phone.goto(new URL("/?pin=" + pin, page.url()).href);
   await click(phone, "Suggest a name");
+  await phone.getByRole("radio", { name: "Frog" }).check();
   await click(phone, "Join game");
   await page.getByText("1 joined").waitFor();
   await click(page, "Start quiz");

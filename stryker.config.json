@@ -4,6 +4,7 @@
   "commandRunner": { "command": "npm run test:unit" },
   "coverageAnalysis": "off",
   "mutate": [
+    "src/animals.ts",
     "src/animation.ts",
     "src/answers.ts",
     "src/award.ts",

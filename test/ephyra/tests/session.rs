@@ -20,6 +20,12 @@ const LOST_MS: u64 = 60_000;
 const GOLDEN_MS: u64 = 2600;
 const LOCKED_MS: u64 = 1450;
 const SPOTLIGHT_MS: u64 = 2400;
+/// guide.md: a player picks one of twelve animals. The last two are none of them.
+const ANIMALS: [&str; 5] = ["fox", "firefly", "hedgehog", "unicorn", ""];
+fn animal_of(dev: u8, name: usize) -> &'static str {
+    ANIMALS[(dev as usize + name) % ANIMALS.len()]
+}
+
 const NAMES: [&str; 9] = [
     "Al",
     "Bea",
@@ -304,6 +310,8 @@ struct Vote {
 #[derive(Clone, Debug)]
 struct Player {
     name: String,
+    /// The one that the player joined with first.
+    animal: Option<&'static str>,
     key: Option<u8>,
     score: i64,
     streak: Option<i64>,
@@ -754,11 +762,13 @@ impl Model {
             }
             Step::Join { dev, name, key } => {
                 let key = (key > 0).then_some(key);
-                let mut request = json!({"do": "join", "dev": dev, "name": NAMES[name]});
+                let animal = animal_of(dev, name);
+                let mut request =
+                    json!({"do": "join", "dev": dev, "name": NAMES[name], "animal": animal});
                 if let Some(k) = key {
                     request["joinKey"] = json!(format!("{k:032x}"));
                 }
-                (request, Some(self.join(dev, NAMES[name], key)))
+                (request, Some(self.join(dev, NAMES[name], key, animal)))
             }
             Step::Rejoin { dev, player } => {
                 let ok = self.game.as_mut().is_some_and(|g| {
@@ -979,7 +989,7 @@ impl Model {
         true
     }
 
-    fn join(&mut self, dev: u8, name: &str, key: Option<u8>) -> bool {
+    fn join(&mut self, dev: u8, name: &str, key: Option<u8>, animal: &'static str) -> bool {
         let now = self.now;
         let Some(g) = &mut self.game else {
             return false;
@@ -1010,6 +1020,7 @@ impl Model {
         }
         g.players.push(Player {
             name: name.into(),
+            animal: (!["unicorn", ""].contains(&animal)).then_some(animal),
             key,
             score: 0,
             streak: None,
@@ -1229,6 +1240,10 @@ fn nothing_leaks(message: &Value, phone: bool) {
 /// The names in the order of joining, or the leaderboard.
 fn standings_match(g: &Game, dev: u8, view: &Value, secret: bool) {
     let ranks = by_name(&view["ranks"]);
+    for rank in view["ranks"].as_array().unwrap() {
+        let player = g.players.iter().find(|p| rank["name"] == *p.name).unwrap();
+        assert_eq!(rank["animal"].as_str(), player.animal, "animal on {dev}");
+    }
     if secret {
         let names: Vec<_> = g.players.iter().map(|p| (p.name.clone(), 0)).collect();
         assert_eq!(ranks, names, "names on device {dev}");
