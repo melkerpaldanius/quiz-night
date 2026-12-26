@@ -434,6 +434,11 @@ test("text for screen readers takes no place on the screen", async (t) => {
   const { p, show } = await screen(t);
   const results = [{ name: "Mimi", answer: [1], points: 900 }];
   await show("spotlight", { ...ask("single", { correct: [1] }), results });
-  const box = await p.locator(".visually-hidden").first().boundingBox();
-  assert.ok(box!.width <= 1 && box!.height <= 1);
+  // The reveal pops in larger than life. That moves nothing, so measure the
+  // place that the text takes and not how it looks for a moment.
+  const size = await p
+    .locator(".visually-hidden")
+    .first()
+    .evaluate((e: HTMLElement) => [e.offsetWidth, e.offsetHeight]);
+  assert.deepEqual(size, [1, 1]);
 });
