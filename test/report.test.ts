@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { describeRound } from "../src/report.ts";
+import { answersCsv } from "../src/standings.ts";
 import { item } from "./question.ts";
 
 const question = item(2);
@@ -107,4 +108,28 @@ test("the report identifies a question skipped by the host", () => {
   assert.equal(view.summary, "Skipped by host");
   assert.equal(view.answer, undefined);
   assert.deepEqual(view.responses, []);
+});
+
+test("a report shows every open answer, with names only when they were shown", () => {
+  const results = [
+    { name: "Ari", answer: "A knife", points: 0 },
+    { name: "Bo", answer: "x".repeat(180), points: 0, hidden: true },
+  ];
+  const round = (named?: boolean) => ({
+    question: { ...item(0, "open", []), named },
+    results,
+    participants: 3,
+  });
+  const { summary, answer, responses } = describeRound(round(true));
+  assert.equal(summary, "2 votes · 1 skipped");
+  assert.equal(answer, undefined);
+  assert.deepEqual(
+    responses.map(({ text }) => text),
+    ["Ari · A knife", `Bo · ${"x".repeat(180)} (hidden)`],
+  );
+  const secret = describeRound(round()).responses.map(({ text }) => text);
+  assert.equal(secret[0], "Anonymous · A knife");
+  assert.doesNotMatch(secret.join(), /Ari|Bo/);
+  assert.match(answersCsv([round(true)]), /"Ari","A knife"/);
+  assert.doesNotMatch(answersCsv([round()]), /Ari|Bo/);
 });

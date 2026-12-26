@@ -1259,7 +1259,7 @@ impl Model {
 
 fn result(g: &Game, item: &Item, player: usize, v: &Vote) -> Value {
     let mut r = json!({"answer": v.answer, "points": v.points});
-    if item.kind != Kind::Anonymous {
+    if !item.nameless() {
         r["name"] = json!(g.players[player].name);
     }
     if let Some(ms) = v.elapsed {
@@ -1268,10 +1268,10 @@ fn result(g: &Game, item: &Item, player: usize, v: &Vote) -> Value {
     r
 }
 
-/// Anonymous votes are shuffled, so compare those without their order.
+/// Votes without names are shuffled, so compare those without their order.
 fn normal(item: &Item, results: &Value) -> Value {
     let mut list = results.as_array().cloned().unwrap_or_default();
-    if item.kind == Kind::Anonymous {
+    if item.nameless() {
         list.sort_by_key(Value::to_string);
     }
     json!(list)

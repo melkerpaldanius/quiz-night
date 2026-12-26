@@ -14,6 +14,7 @@
     "src/meme.ts",
     "src/mix.ts",
     "src/music.ts",
+    "src/notes.ts",
     "src/popular.ts",
     "src/practice.ts",
     "src/quiz.ts",

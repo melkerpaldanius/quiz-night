@@ -283,6 +283,7 @@ test("a paired administrator cannot issue new pairing keys and unused keys expir
 for (const [type, patch] of [
   ["anonymous", { correct: [] }],
   ["popular", { correct: [] }],
+  ["open", { correct: [], options: [] }],
   ["number", { correct: "7", closest: true, options: [] }],
 ] as const)
   test(`a quiz with a question of type ${type} that needs a room cannot become an assignment`, async (t) => {

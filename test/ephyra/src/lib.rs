@@ -111,9 +111,10 @@ pub enum Kind {
     Order,
     Rating,
     Cloud,
+    Open,
 }
 
-pub const KINDS: [Kind; 12] = [
+pub const KINDS: [Kind; 13] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
@@ -126,6 +127,7 @@ pub const KINDS: [Kind; 12] = [
     Kind::Order,
     Kind::Rating,
     Kind::Cloud,
+    Kind::Open,
 ];
 
 impl Kind {
@@ -143,15 +145,21 @@ impl Kind {
             Kind::Order => "order",
             Kind::Rating => "rating",
             Kind::Cloud => "cloud",
+            Kind::Open => "open",
         }
     }
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
-    /// polls, ratings and word clouds. They award no points and preserve
-    /// streaks." A popular vote has no key either. The room decides.
+    /// polls, ratings, word clouds and open answers. They award no points and
+    /// preserve streaks." A popular vote has no key either. The room decides.
     pub fn has_key(self) -> bool {
         !matches!(
             self,
-            Kind::Poll | Kind::Anonymous | Kind::Popular | Kind::Rating | Kind::Cloud
+            Kind::Poll
+                | Kind::Anonymous
+                | Kind::Popular
+                | Kind::Rating
+                | Kind::Cloud
+                | Kind::Open
         )
     }
 }
@@ -228,6 +236,8 @@ pub struct Item {
     pub closest: bool,
     #[ephyra(gen = gens::bool_with(0.5))]
     pub accept: bool,
+    #[ephyra(gen = gens::bool_with(0.5))]
+    pub named: bool,
     /// A title card between the questions. See `quizzes`.
     #[ephyra(gen = gens::constant(false))]
     pub card: bool,
@@ -267,6 +277,7 @@ impl Item {
             golden: false,
             closest: false,
             accept: false,
+            named: false,
             card: false,
         }
     }
@@ -292,10 +303,15 @@ impl Item {
     pub fn awards_points(&self) -> bool {
         self.kind.has_key() || self.kind == Kind::Popular
     }
-    /// guide.md: "Anonymous polls, popular votes and Closest wins need a room
-    /// of players, so they are live only."
+    /// guide.md: "Without names, the notes are shuffled, and neither the
+    /// screens nor the report say who wrote them."
+    pub fn nameless(&self) -> bool {
+        self.kind == Kind::Anonymous || self.kind == Kind::Open && !self.named
+    }
+    /// guide.md: "Anonymous polls, open answers without names, popular votes
+    /// and Closest wins need a room of players, so they are live only."
     pub fn live_only(&self) -> bool {
-        matches!(self.kind, Kind::Anonymous | Kind::Popular) || self.is_closest()
+        self.nameless() || self.kind == Kind::Popular || self.is_closest()
     }
     /// guide.md: "Golden questions are worth twice as much".
     pub fn is_golden(&self) -> bool {
@@ -307,7 +323,7 @@ impl Item {
     pub fn choices(&self) -> usize {
         match self.kind {
             Kind::Boolean => 2,
-            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud => 0,
+            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud | Kind::Open => 0,
             _ => self.options,
         }
     }
@@ -321,6 +337,7 @@ impl Item {
             Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
             Kind::Rating => json!([1 + self.key % 5]),
             Kind::Cloud => json!("cloudy"),
+            Kind::Open => json!("a knife"),
             _ => json!([self.key % n]),
         }
     }
@@ -334,6 +351,7 @@ impl Item {
             Kind::Number => json!("8"),
             Kind::Rating => json!([1 + (self.key + 1) % 5]),
             Kind::Cloud => json!("sunny"),
+            Kind::Open => json!("🏝️".repeat(60)),
             _ => json!([(self.key + 1) % n]),
         }
     }
@@ -388,6 +406,9 @@ impl Item {
         }
         if self.is_closest() {
             q["closest"] = json!(true);
+        }
+        if self.named && self.kind == Kind::Open {
+            q["named"] = json!(true);
         }
         if self.is_golden() {
             q["golden"] = json!(true);

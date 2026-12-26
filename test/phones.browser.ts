@@ -75,6 +75,11 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
   [{ type: "poll", correct: [] }, tap(0), /1 response/],
   [typed("rating"), tap(3), /1 response/],
   [typed("cloud"), type("sunny"), /1 response/],
+  [
+    { ...typed("open"), named: true },
+    type("A knife and a very good book 🏝️"),
+    /1 response/,
+  ],
 ];
 
 const wide = (p: Page) =>
