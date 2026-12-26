@@ -2,7 +2,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { Locator, Page } from "playwright";
 import { spotBox, tall, wide } from "./photo.ts";
-import { setup } from "./stage.ts";
+import { setup, untilScrolled } from "./stage.ts";
 
 // Pointing at a photo, and what the screens show of it. The rules are in
 // test/spot.test.ts, and a whole evening is in test/spot-evening.test.ts.
@@ -174,8 +174,9 @@ test("a swipe across the photo scrolls the page and places no mark", async (t) =
     await touch("touchEnd");
   }
   await show("question", ask("tall"));
-  await swipe(await centerOf(p.locator(spotBox)), 100);
-  await p.waitForFunction(() => scrollY > 40);
+  const photo = await centerOf(p.locator(spotBox));
+  await untilScrolled(p, () => swipe(photo, 100));
+  assert.ok((await p.evaluate(() => scrollY)) > 40);
   assert.equal(await submit.isDisabled(), true);
   assert.equal(await mark.getAttribute("aria-valuetext"), "Not placed yet");
   // The mark itself moves instead, or nobody could adjust it upwards.

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { after, before, type TestContext } from "node:test";
 import { build } from "esbuild";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 
 // The real screens of a live game in a real browser, with states made up by the
 // test instead of a server. `window.tv(phase, patch, host)` shows one and
@@ -80,4 +80,17 @@ export async function setup(t: TestContext, from = browser) {
   await page.addStyleTag({ content: readFileSync("src/teams.css", "utf8") });
   await page.addScriptTag({ content: bundle });
   return page;
+}
+
+// Does what scrolls the page with a finger, and waits until the page stands
+// still. The last frames of a scroll come after the last touch, and would undo a
+// scrollTo that is too early.
+export async function untilScrolled(p: Page, act: () => Promise<unknown>) {
+  await p.evaluate(() => {
+    (window as any).still = new Promise<void>((done) =>
+      addEventListener("scrollend", () => done(), { once: true }),
+    );
+  });
+  await act();
+  await p.evaluate(() => (window as any).still);
 }

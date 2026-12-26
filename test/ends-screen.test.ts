@@ -1,7 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { Locator, Page } from "playwright";
-import { setup } from "./stage.ts";
+import { setup, untilScrolled } from "./stage.ts";
 
 // How two ends look and what the sliders send. The rules are in ends.test.ts and
 // ends-live.test.ts, and a whole evening is in ends-flow.test.ts.
@@ -215,8 +215,9 @@ test("a swipe up the page places nothing and moves no mark, wherever it starts",
   await show("question", { question: ask(six) });
   for (const step of [5, 1, 9]) {
     await p.evaluate(() => scrollTo(0, 0));
-    await swipe(await pointOf(slider("Thursday"), step), ...up);
-    await p.waitForFunction(() => scrollY > 40);
+    const from = await pointOf(slider("Thursday"), step);
+    await untilScrolled(p, () => swipe(from, ...up));
+    assert.ok((await scrolled(p)) > 40);
     assert.equal(await p.getByText("Not placed yet").count(), 6, `at ${step}`);
   }
 });
@@ -228,8 +229,10 @@ test("a swipe across a line that has its mark leaves the mark where it was", asy
   await slider("Thursday").fill("3");
   assert.equal(await scrolled(p), 0);
   const from = await pointOf(slider("Thursday"), 9);
-  await swipe(from, [0, -15], [0, -40], [0, -70], [0, -100]);
-  await p.waitForFunction(() => scrollY > 40);
+  await untilScrolled(p, () =>
+    swipe(from, [0, -15], [0, -40], [0, -70], [0, -100]),
+  );
+  assert.ok((await scrolled(p)) > 40);
   assert.equal(await said(slider("Thursday")), "3 of 10, towards Beach");
 });
 
