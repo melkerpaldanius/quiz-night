@@ -109,6 +109,7 @@ const instructions = {
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
   rating: "Rate from 1 to 5",
+  ratings: "Give 1 to 5. Leave out what you did not try. Tap again to undo.",
   picture: "Pick one picture",
   boolean: "True or false?",
   single: "Choose one answer",
