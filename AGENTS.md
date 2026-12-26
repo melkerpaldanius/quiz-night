@@ -176,6 +176,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/teams.ts` scores teams beside the players, always from the rounds so far. No total of a team is kept anywhere. While the standings are secret, screens get `teamRoster`, which knows no scores.
 - `src/mix.ts` changes the order of questions and answers. A game, an assignment and a practice each use one mixed copy from start to end.
 - `src/secrecy.ts` holds what the screens get while the standings are secret. `withoutAnswer` in `src/answers.ts` strips a question before its answer is out. Add every new field that gives something away to the matching one.
+- `src/cards.ts` holds the rules of title cards, which stand between the questions and ask nothing. Count and number questions with it, never by their place in the quiz. `src/TitleCard.tsx` shows a card and `src/CardFields.tsx` edits it.
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
 - `src/practice.ts` scores practice and counts streaks.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.

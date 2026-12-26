@@ -807,6 +807,44 @@ test("a meme is saved with the quiz but left out of assignments and their report
   assert.ok(!JSON.stringify(report).includes("Told you so"));
 });
 
+test("title cards are saved with the quiz but left out of assignments and their reports", async (t) => {
+  const { data, post } = await fixture(t);
+  const [question] = photoQuiz.questions;
+  const card = {
+    type: "title",
+    prompt: "Round 1",
+    text: "Look closely",
+    image: photo,
+    options: [],
+    correct: [],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, questions: [card, question, card] };
+  await data("save", { quiz });
+  const { quiz: saved } = await data("quiz", { id: quiz.id });
+  assert.deepEqual(saved.questions, quiz.questions);
+  const { id } = await data("assign", { id: quiz.id });
+  const task = await data("task", { id });
+  assert.deepEqual(
+    task.questions.map(({ prompt }: { prompt: string }) => prompt),
+    [question.prompt],
+  );
+  const answers = [question.correct];
+  const { score } = await data("submit", { id, name: "Ari", answers });
+  assert.equal(score, 1000);
+  const { reports } = await data("library");
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.equal(rounds.length, 1);
+
+  await data("save", { quiz: { ...quiz, id: "only", questions: [card] } });
+  const refused = await post("assign", { id: "only" });
+  assert.equal(refused.status, 400);
+  assert.equal(
+    (await refused.json()).error,
+    "Add a question to this quiz first.",
+  );
+});
+
 test("an open assignment holds no accepted spelling, and any of them earns full points", async (t) => {
   const { data } = await fixture(t);
   const question = {

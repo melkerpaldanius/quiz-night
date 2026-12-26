@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { asked } from "./cards.ts";
 import { normalizeNumberKey } from "./scoring.ts";
 import { validate } from "./quiz.ts";
 import type { Quiz, QuizSummary, Report } from "./types.ts";
@@ -107,7 +108,7 @@ export class Store {
         return value;
       }) as Quiz;
       const stamp = checksum(body);
-      return { id, title, theme, questions: questions.length, stamp };
+      return { id, title, theme, questions: asked(questions).length, stamp };
     } catch {
       throw new UnreadableSnapshot();
     }

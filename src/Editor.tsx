@@ -16,6 +16,8 @@ import {
   hasChoiceKey,
 } from "./quiz.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
+import { asked, isCard, nameAt } from "./cards.ts";
+import { CardFields } from "./CardFields.tsx";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
@@ -28,6 +30,7 @@ import {
   isUntouched,
   validTimer,
   copyQuestion,
+  insertQuestions as insertAfter,
   withTimer,
 } from "./draft.ts";
 
@@ -177,9 +180,15 @@ export function Editor({
           <QuestionList state={state} />
           <div className="qe-panel" key={index}>
             <QuestionSettings state={state} />
-            <QuestionPrompt state={state} />
-            <Answers state={state} />
-            <MemeFields state={state} />
+            {isCard(state.q) ? (
+              <CardFields state={state} />
+            ) : (
+              <>
+                <QuestionPrompt state={state} />
+                <Answers state={state} />
+                <MemeFields state={state} />
+              </>
+            )}
             <QuestionActions state={state} />
           </div>
         </div>
@@ -523,10 +532,16 @@ function QuestionList({
 }: {
   state: Pick<
     Draft,
-    "index" | "questions" | "edit" | "setIndex" | "issue" | "setError"
+    "draft" | "index" | "questions" | "edit" | "setIndex" | "issue" | "setError"
   >;
 }) {
-  const { index, questions, edit, setIndex, issue, setError } = state;
+  const { draft, index, questions, edit, setIndex, issue, setError } = state;
+  // Cards belong between questions, so a new one follows the open question.
+  function addCard() {
+    const list = insertAfter(draft, index, [blank("title")]);
+    edit({ questions: list });
+    setIndex(list.length > questions.length ? index + 1 : 0);
+  }
   return (
     <aside>
       <button
@@ -538,18 +553,26 @@ function QuestionList({
       >
         Add question
       </button>
+      <button
+        className="secondary"
+        onClick={addCard}
+        disabled={questions.length >= 100}
+      >
+        Add title card
+      </button>
       <nav aria-label="Questions">
         {questions.map((item, i) => (
           <button
             key={i}
-            className="secondary"
+            className={"secondary" + (isCard(item) ? " qe-card" : "")}
             aria-current={index === i}
             onClick={() => {
               if (issue) setError("");
               setIndex(i);
             }}
           >
-            {i + 1}. {item.prompt || kindNames[item.type]}
+            {!isCard(item) && asked(questions.slice(0, i + 1)).length + ". "}
+            {item.prompt || kindNames[item.type]}
           </button>
         ))}
       </nav>
@@ -574,20 +597,21 @@ function QuestionSettings({ state }: { state: Draft }) {
   return (
     <div className="row">
       <strong>
-        Question {index + 1} of {questions.length}
+        {nameAt(questions, index)}
+        {!isCard(q) && " of " + asked(questions).length}
       </strong>
       <select
         aria-label="Question type"
         value={type}
         onChange={(e) => changeType(e.target.value as Kind)}
       >
-        {kinds.map((kind) => (
+        {[...kinds, "title" as const].map((kind) => (
           <option key={kind} value={kind}>
             {kindNames[kind]}
           </option>
         ))}
       </select>
-      <Timer state={state} />
+      {!isCard(q) && <Timer state={state} />}
       {awardsPoints(q) && (
         <label>
           <input
@@ -608,13 +632,11 @@ function Timer({
   state: Pick<Draft, "q" | "questions" | "edit" | "update" | "feedback">;
 }) {
   const { q, questions, edit, update, feedback } = state;
+  const timed = asked(questions);
   const canApplyTimer =
-    validTimer(q.seconds) &&
-    questions.some((item) => item.seconds !== q.seconds);
+    validTimer(q.seconds) && timed.some((item) => item.seconds !== q.seconds);
   function applyTimer() {
-    if (
-      !confirm(`Set all ${questions.length} questions to ${q.seconds} seconds?`)
-    )
+    if (!confirm(`Set all ${timed.length} questions to ${q.seconds} seconds?`))
       return;
     edit({
       questions: withTimer(questions, q.seconds),
@@ -634,7 +656,7 @@ function Timer({
         />{" "}
         sec
       </label>
-      {questions.length > 1 && (
+      {timed.length > 1 && (
         <button
           className="secondary"
           disabled={!canApplyTimer}
@@ -883,6 +905,7 @@ function QuestionActions({
   state: Pick<Draft, "questions" | "index" | "q" | "edit" | "setIndex">;
 }) {
   const { questions, index, q, edit, setIndex } = state;
+  const what = isCard(q) ? "title card" : "question";
   function move(delta: number) {
     const list = [...questions];
     list.splice(index, 1);
@@ -901,7 +924,7 @@ function QuestionActions({
         disabled={questions.length >= 100}
         onClick={duplicateQuestion}
       >
-        Duplicate question
+        Duplicate {what}
       </button>
       <button
         className="secondary"
@@ -925,7 +948,7 @@ function QuestionActions({
           setIndex(Math.max(0, index - 1));
         }}
       >
-        Delete question
+        Delete {what}
       </button>
     </footer>
   );
