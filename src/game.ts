@@ -10,6 +10,13 @@ import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
 import { awardsPoints, isScored, points, valid, worth } from "./scoring.ts";
 import { forPlayer, namesOnly } from "./secrecy.ts";
+import {
+  smallestTeam,
+  teamNames,
+  teamRoster,
+  teamStandings,
+  validTeamCount,
+} from "./teams.ts";
 import { readAs, seenAs } from "./text.ts";
 
 type Player = {
@@ -24,6 +31,9 @@ type Player = {
   away?: boolean;
   // When the last screen of this player lost its connection.
   lostAt?: number;
+  team?: string;
+  // The first round that this player can take part in.
+  since: number;
 };
 type Session = {
   cheersOff?: boolean;
@@ -54,6 +64,8 @@ type Session = {
   auto?: number;
   paused?: boolean;
   problem?: string;
+  // The names of the teams, if the host has turned them on.
+  teams?: string[];
   // Join keys of removed players, whose phones may still try to come back.
   removed: Set<string>;
   timer?: NodeJS.Timeout;
@@ -80,6 +92,27 @@ function shownRanks(g: Session) {
   return isSecret(g)
     ? namesOnly([...g.players.values()].map((p) => p.rank))
     : ranks(g);
+}
+
+const membersOf = (g: Session) =>
+  [...g.players.values()].map(({ rank, team, since }) => ({
+    name: rank.name,
+    team,
+    since,
+  }));
+
+// The latest round counts for a team when it counts for its players.
+function teamScores(g: Session, names: string[]) {
+  const rounds = g.phase === "locked" ? g.rounds.slice(0, -1) : g.rounds;
+  return teamStandings(names, membersOf(g), rounds);
+}
+
+// The teams as every screen may see them now.
+function shownTeams(g: Session) {
+  if (!g.teams) return;
+  if (g.phase !== "lobby" && !isSecret(g)) return teamScores(g, g.teams);
+  const all = teamRoster(g.teams, membersOf(g));
+  return g.phase === "lobby" ? all : all.filter((t) => t.members.length);
 }
 
 function voteStatus(g: Session, player?: Player | null) {
@@ -114,6 +147,7 @@ function describe(g: Session): State {
     serverTime: Date.now(),
     total: questions.length,
     ranks: shownRanks(g),
+    teams: shownTeams(g),
     secret: isSecret(g) || undefined,
     count: [...g.players.values()].filter((p) => p.vote).length,
     closed: g.closed,
@@ -183,7 +217,9 @@ function queueUpdate(g: Session, rosterChanged = false) {
   g.update ??= setTimeout(() => {
     if (g.phase === "lobby") return publish(g);
     const count = [...g.players.values()].filter((p) => p.vote).length;
-    const changed = g.rosterChanged ? { ranks: shownRanks(g) } : {};
+    const changed = g.rosterChanged
+      ? { ranks: shownRanks(g), teams: shownTeams(g) }
+      : {};
     for (const [socket, player] of g.viewers)
       socket.emit("progress", {
         count,
@@ -498,6 +534,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
   } catch {
     return stop(room, g, "Cannot load question photos.");
   }
+  settleTeams(g);
   g.paused = g.problem = undefined;
   g.index = index;
   g.previousOrder = undefined;
@@ -531,6 +568,7 @@ function finish(room: Room, g: Session): Reply {
       title: g.quiz.title,
       date: new Date().toISOString(),
       ranks: ranks(g),
+      ...(g.teams && { teams: teamScores(g, g.teams) }),
       rounds: g.rounds,
     });
   } catch {
@@ -641,10 +679,14 @@ function join(
   const problem = newcomerProblem(g, socket, nickname);
   if (problem) return { error: problem };
   const key = randomBytes(24).toString("hex");
-  const player = { rank: { name: nickname, score: 0 }, joinKey };
+  const since = g.rounds.length;
+  const player = { rank: { name: nickname, score: 0 }, joinKey, since };
   g.players.set(key, player);
   g.viewers.set(socket, player);
-  if (g.phase !== "lobby") publish(g, socket);
+  if (g.phase !== "lobby") {
+    settleTeams(g);
+    publish(g, socket);
+  }
   queueUpdate(g, true);
   return { pin, token: key };
 }
@@ -665,6 +707,43 @@ function remove(g: Session, { name }: Message): Reply {
     }
   publish(g);
   return {};
+}
+
+// The host chooses in the lobby. Zero is a game without teams. Whoever was in a
+// team that is gone has to choose again.
+function setTeams(g: Session, { count }: Message): Reply {
+  if (g.phase !== "lobby") return { error: "Choose this in the lobby." };
+  if (!validTeamCount(count))
+    return { error: `Choose 2 to ${teamNames.length} teams.` };
+  g.teams = count ? teamNames.slice(0, count) : undefined;
+  for (const player of g.players.values())
+    if (!g.teams?.includes(player.team ?? "")) delete player.team;
+  publish(g);
+  return {};
+}
+
+function chooseTeam(
+  g: Session | undefined,
+  socket: Socket,
+  { pin, team }: Message,
+): Reply {
+  const player = g?.viewers.get(socket);
+  if (!g || !player || g.pin !== pin) return { error: "Join the game first." };
+  if (!g.teams) return { error: "This game has no teams." };
+  if (g.phase !== "lobby")
+    return { error: "The quiz has started. The teams stay as they are." };
+  if (typeof team !== "string" || !g.teams.includes(team))
+    return { error: "Choose one of the teams." };
+  player.team = team;
+  queueUpdate(g, true);
+  return {};
+}
+
+// Everyone who has no team yet goes where the fewest are.
+function settleTeams({ teams, players }: Session) {
+  if (!teams) return;
+  const all = [...players.values()];
+  for (const player of all) player.team ??= smallestTeam(teams, all);
 }
 
 // The host chooses in the lobby. Zero leaves every step to a button.
@@ -875,6 +954,7 @@ export type HostEvent =
   | "remove"
   | "allowCheers"
   | "door"
+  | "teams"
   | "pace"
   | "pause"
   | "approve"
@@ -900,6 +980,7 @@ function hostControls(room: Room, socket: Socket) {
   control("allowCheers", allowCheers);
   control("remove", remove);
   control("pace", setPace);
+  control("teams", setTeams);
   // The timer can win a race against the button. Then hold the next results.
   control("pause", (g, body) => pause(room, g, body), true);
   control(
@@ -949,6 +1030,7 @@ function connect(room: Room, socket: Socket) {
     return reply;
   });
   listen(socket, "vote", (body) => castVote(room, socket, body));
+  listen(socket, "team", (body) => chooseTeam(room.current, socket, body));
 
   hostControls(room, socket);
 }

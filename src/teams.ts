@@ -13,6 +13,13 @@ export const teamNames = [
   "Hedgehogs",
 ];
 
+// Zero is a game without teams.
+export const validTeamCount = (count: unknown): count is number =>
+  count === 0 ||
+  (Number.isInteger(count) &&
+    Number(count) >= 2 &&
+    Number(count) <= teamNames.length);
+
 export type Member = {
   name: string;
   // Missing while a player has not chosen yet.
