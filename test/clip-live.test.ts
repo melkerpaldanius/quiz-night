@@ -60,6 +60,10 @@ const save = async (page: Page) => {
 test("a host adds a sound, and a file that does not work leaves it as it was", async (t) => {
   const { api, open } = await evening(t, browser, draft());
   const page = await open();
+  let validators = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/quiz-file.js") validators++;
+  });
   const saved = async (): Promise<Quiz> =>
     (await api("quiz", { id: "a" })).quiz;
   const choose = (name: string, buffer: Buffer, mimeType = "") =>
@@ -89,7 +93,9 @@ test("a host adds a sound, and a file that does not work leaves it as it was", a
   await drop(page, "Replace sound clip", { size: 40 * 1024 * 1024 });
   await complaint.filter({ hasText: "This one is 40.0 MB" }).waitFor();
   await played(page);
+  assert.equal(validators, 0, "adding or playing a clip needs no quiz schema");
   await save(page);
+  assert.equal(validators, 1, "saving loads the quiz schema on demand");
   const { questions } = await saved();
   const sound = questions[0].clip!;
   assert.equal(sound.length, soundUrl("wav", tune).length);

@@ -21,6 +21,7 @@
     "src/popular.ts",
     "src/practice.ts",
     "src/quiz.ts",
+    "src/quizDraft.ts",
     "src/report.ts",
     "src/scoring.ts",
     "src/secrecy.ts",

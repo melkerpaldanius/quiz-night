@@ -41,7 +41,7 @@ import {
   standingsCsv,
 } from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
-import { blank, exportQuiz } from "./quiz.ts";
+import { blank } from "./quizDraft.ts";
 import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
@@ -775,7 +775,10 @@ function useWholeQuiz({
     latest.current++;
     wait(false);
   }
-  function withQuiz(id: string, use: (whole: WholeQuiz) => void) {
+  function withQuiz(
+    id: string,
+    use: (whole: WholeQuiz, wanted: () => boolean) => void | Promise<void>,
+  ) {
     return run(async (request) => {
       const turn = ++latest.current;
       const wanted = () =>
@@ -783,7 +786,7 @@ function useWholeQuiz({
       wait(true);
       try {
         const whole = await loadQuiz(id);
-        if (wanted()) use(whole);
+        if (wanted()) await use(whole, wanted);
       } catch (e) {
         if (wanted()) throw e;
       } finally {
@@ -1310,7 +1313,14 @@ function QuizActions({
         <Copy />
         Duplicate quiz
       </button>
-      <button onClick={() => withQuiz(q.id, ({ quiz }) => exportQuiz(quiz))}>
+      <button
+        onClick={() =>
+          withQuiz(q.id, async ({ quiz }, wanted) => {
+            const { exportQuiz } = await import("./quiz.ts");
+            if (wanted()) exportQuiz(quiz);
+          })
+        }
+      >
         <Download />
         Export
       </button>

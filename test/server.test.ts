@@ -430,9 +430,10 @@ test("the player app is served precompressed with a working uncompressed fallbac
   assert.equal(raw.headers.get("content-encoding"), null);
   assert.equal(packed.headers.get("content-encoding"), "gzip");
   assert.match(packed.headers.get("vary") || "", /Accept-Encoding/i);
-  assert.ok(Number(packed.headers.get("content-length")) < 160 * 1024);
+  const bytes = Number(packed.headers.get("content-length"));
+  assert.ok(bytes < 160 * 1024, `Compressed player app: ${bytes} bytes`);
   assert.equal(await packed.text(), await raw.text());
-  for (const path of ["/", "/app.css", "/qr.js"]) {
+  for (const path of ["/", "/app.css", "/qr.js", "/quiz-file.js"]) {
     const response = await fetch(app.url + path);
     assert.equal(response.headers.get("content-encoding"), "gzip");
     assert.ok((await response.text()).length > 200);

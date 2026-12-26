@@ -1,7 +1,7 @@
 import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
 import { isCard, nameAt } from "./cards.ts";
-import { blank, checkSize, hasChoiceKey } from "./quiz.ts";
+import { blank, checkSize, hasChoiceKey } from "./quizDraft.ts";
 import { isEmptyMeme } from "./meme.ts";
 import { awardsPoints, hasKey, valid, validKey } from "./scoring.ts";
 
