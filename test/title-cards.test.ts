@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { blank } from "../src/quiz.ts";
+import { teamNames } from "../src/teams.ts";
 import type { Question } from "../src/types.ts";
 import { item } from "./question.ts";
 import { party, position, room } from "./room.ts";
@@ -263,4 +264,46 @@ test("a break gives nothing away while the standings are secret", async () => {
     assert.deepEqual([results, previousOrder], [undefined, undefined]);
     assert.equal(me?.score ?? 0, 0);
   }
+});
+
+test("teams keep their scores through a break, and one who joins then plays the next question", async () => {
+  const questions = [card("Food"), ask("one"), card("Break"), ask("two")];
+  const game = party(room(questions, same), "Ari", "Bo");
+  const [owls, foxes] = teamNames;
+  assert.equal(game.control("teams", { count: 2 }).error, undefined);
+  game.phones.forEach(({ send }, i) =>
+    assert.equal(
+      send("team", { pin: game.pin, team: teamNames[i] }).error,
+      undefined,
+    ),
+  );
+  const scores = () =>
+    game.state().teams!.map(({ name, score }) => [name, score]);
+  game.next();
+  assert.deepEqual(scores(), [
+    [owls, 0],
+    [foxes, 0],
+  ]);
+  await game.play(right, [1]);
+  game.next();
+  assert.equal(game.state().phase, "card");
+  assert.deepEqual(scores(), [
+    [owls, 1000],
+    [foxes, 0],
+  ]);
+  const late = game.device();
+  late.send("join", { pin: game.pin, name: "Cleo" });
+  assert.deepEqual(
+    late.screen.state!.teams!.map(({ members }) => members),
+    [["Ari", "Cleo"], ["Bo"]],
+  );
+  // The question before the break is not held against Cleo's team. The one
+  // after it counts for everyone in it.
+  await game.play(right, right);
+  assert.deepEqual(scores(), [
+    [owls, 1500],
+    [foxes, 1000],
+  ]);
+  game.next();
+  assert.equal(game.reports[0].teams![0].score, 1500);
 });
