@@ -1003,6 +1003,53 @@ button[data-waiting] {
   }
 }
 
+/* Five or six answers take the room that four of them have. */
+.live-phone .vote-grid[data-many][data-photos] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.live-phone .vote-grid[data-many][data-photos] .vote-tile {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 0.35em;
+  font-size: 0.95em;
+}
+.live-phone .vote-grid[data-many][data-photos] img {
+  max-width: 60%;
+  max-height: 9vh;
+}
+@media (min-width: 741px) {
+  .live-tv .vote-grid[data-many] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .live-tv .vote-grid[data-many][data-photos] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .live-tv .vote-grid[data-many][data-photos] .vote-tile {
+    gap: 9px;
+    padding-inline: 0.5em;
+    font-size: 0.95em;
+  }
+  .live-tv .wordy .vote-grid[data-many] .vote-tile {
+    min-height: 8vh;
+    font-size: 0.9em;
+  }
+  .live-tv [data-many] .live-bar {
+    padding-block: 0.15em;
+    margin-bottom: 0.25em;
+  }
+  .live-tv [data-many] .live-bar img {
+    max-height: 5.4vh;
+  }
+  .live-tv .wordy[data-many] .live-bar {
+    font-size: 0.7em;
+  }
+}
+@media (min-width: 560px) and (max-height: 600px) {
+  .live[data-phase="question"] .vote-grid[data-many][data-photos] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Opaque surfaces keep the quiz theme from tinting the text or answers. */
 .live-tv[data-contrast] {
   background: black;
@@ -1034,6 +1081,9 @@ button[data-waiting] {
 }
 .live[data-contrast] .vote-tile:nth-child(5) {
   background: #e7aeff;
+}
+.live[data-contrast] .vote-tile:nth-child(6) {
+  background: white;
 }
 .live[data-contrast] .vote-tile b {
   background: black;

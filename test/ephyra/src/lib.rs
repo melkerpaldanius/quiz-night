@@ -211,9 +211,9 @@ pub struct Item {
     pub kind: Kind,
     #[ephyra(gen = gens::int(0usize..=9))]
     pub prompt: usize,
-    #[ephyra(gen = gens::int(2usize..=4))]
+    #[ephyra(gen = gens::int(2usize..=6))]
     pub options: usize,
-    #[ephyra(gen = gens::int(0usize..=23))]
+    #[ephyra(gen = gens::int(0usize..=719))]
     pub key: usize,
     #[ephyra(gen = gens::int(5u64..=30))]
     pub seconds: u64,

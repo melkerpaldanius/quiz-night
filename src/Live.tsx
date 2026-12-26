@@ -51,7 +51,7 @@ import {
   PersonalBadges,
 } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
-import { answerText } from "./answers.ts";
+import { answerText, letterOf } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
@@ -67,7 +67,6 @@ function tiles(q: Question) {
       }))
     : q.options.map((o, index) => ({ ...o, index }));
 }
-const label = (index: number) => "ABCD"[index];
 
 const instructions = {
   order: "Tap in order. Tap again to remove.",
@@ -148,18 +147,19 @@ function ChoiceGrid({
     <div
       className={rating ? "vote-stars" : "vote-grid"}
       data-photos={options.some((o) => o.image) || undefined}
+      data-many={options.length > 4 || undefined}
     >
       {options.map(({ index, text, image }) => {
         const chosen = choice.indexOf(index);
         const contents = (
           <>
             {!rating && (
-              <b>{order && chosen >= 0 ? chosen + 1 : label(index)}</b>
+              <b>{order && chosen >= 0 ? chosen + 1 : letterOf(index)}</b>
             )}
             {image && (
               <Picture
                 src={image}
-                alt={text ? "" : "Picture " + label(index)}
+                alt={text ? "" : "Picture " + letterOf(index)}
               />
             )}
             <span>{text}</span>
@@ -318,7 +318,7 @@ function Bar({
         ) : (
           <Check aria-label={q.type === "popular" ? "Most votes" : "Correct"} />
         ))}
-      {image && <Picture src={image} alt={"Picture " + label(index)} />}
+      {image && <Picture src={image} alt={"Picture " + letterOf(index)} />}
       <span>{text}</span>
       {!order && <b>{count}</b>}
     </div>
@@ -393,6 +393,7 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
       <div
         className={"live-results" + (wordy ? " wordy" : "")}
         data-secret={s.secret}
+        data-many={q.options.length > 4 || undefined}
       >
         <div>
           {typeof correct === "string" && correct && (

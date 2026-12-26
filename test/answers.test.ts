@@ -19,6 +19,8 @@ test("long ordered and multiple choices stay identifiable in receipts and report
     west + " + " + east,
   );
   assert.equal(answerText(q, [2]), "Picture C");
+  const six = { ...q, options: Array(6).fill({ text: "" }) };
+  assert.equal(answerText(six, [4, 5]), "Picture E → Picture F");
   assert.equal(answerText({ ...q, type: "rating" }, [3]), "3");
   assert.equal(answerText({ ...q, type: "text" }, "Paris"), "Paris");
 });

@@ -96,7 +96,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 
 | Type | What players do | Points |
 | --- | --- | --- |
-| **Single choice** | Pick the correct answer out of two to four | 500–1,000 |
+| **Single choice** | Pick the correct answer out of two to six | 500–1,000 |
 | **Multiple select** | Pick every correct answer and nothing else | 500–1,000 |
 | **True or false** | Decide whether a statement is true | 500–1,000 |
 | **Picture choice** | Pick the correct photo | 500–1,000 |

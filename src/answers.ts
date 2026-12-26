@@ -2,6 +2,10 @@ import { withoutMeme } from "./meme.ts";
 import { readAs } from "./text.ts";
 import type { Answer, Question } from "./types.ts";
 
+export const maxAnswers = 6;
+// What screens and reports call an answer without words.
+export const letterOf = (index: number) => "ABCDEF"[index];
+
 // Use the actual choice names even if the result list has been sorted into
 // the correct order. Letters alone would refer to the old positions.
 export function answerText(q: Question, answer: Answer): string {
@@ -10,7 +14,7 @@ export function answerText(q: Question, answer: Answer): string {
     .map((i) =>
       q.type === "rating"
         ? String(i)
-        : q.options[i]?.text || "Picture " + "ABCD"[i],
+        : q.options[i]?.text || "Picture " + letterOf(i),
     )
     .join(q.type === "order" ? " → " : " + ");
 }
