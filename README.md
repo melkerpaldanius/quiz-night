@@ -12,7 +12,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Play anywhere.** A cabin without internet is fine. Your own Wi-Fi or a hotspot is enough.
 - **Bring everyone.** It is tested with 1 to 100 simulated players, and latecomers can join in the middle of a game.
 - **Keep them guessing.** There are 15 question types, from photos and ordering to votes where the room decides who wins.
-- **Keep it yours.** Quizzes, photos and results stay on your computer.
+- **Keep it yours.** Quizzes, photos, sounds and results stay on your computer.
 
 ## Features
 
@@ -21,6 +21,7 @@ Free and open source, for macOS, Windows and Linux.
 ![First, second and third place on the host and phone podiums](docs/screens/podium.png)
 
 - **Guess the photo.** Let a blurred picture come into focus as the clock runs down. How early can you name it?
+- **Name that tune.** Add a sound clip to any question for a music round, a famous voice or a singing bird. It plays on the shared screen when the question opens, and you can play it again.
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **No rush.** Turn off the clock, and each question waits until everyone has answered. Slow readers get to shine too.
@@ -57,6 +58,12 @@ Add a photo and a quote to any question. When the results are up, it glides, pop
 
 ![An owl with a speech bubble moves across the results on the shared screen while the phone shows only the results](docs/screens/meme.png)
 
+### Name that tune
+
+Put a sound on a question and let the room listen. The phones stay silent and point to the shared screen, and the host can play it again.
+
+![A question with a sound on the shared screen, with buttons to stop it and set the volume, while the phone says to listen to the shared screen](docs/screens/sound.png)
+
 ### Votes where the room decides
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.
@@ -88,11 +95,11 @@ Say which question is worth twice as much, and let the owl do the rest.
 - **Photos everywhere.** Add them to questions and answers. Click, drop or paste, and large photos are scaled down for you. Small GIFs keep moving, and cut-outs keep their see-through background.
 - **Your style.** Choose a color theme, music and timers for each quiz, with up to 100 questions.
 - **A head start.** Edit, duplicate or delete any quiz, including the ready-made ones. Duplicate, move or delete questions, and switch question type without starting over.
-- **Mix and match.** Pick questions from your other quizzes, photos and memes included.
+- **Mix and match.** Pick questions from your other quizzes, with their photos, sounds and memes.
 - **Fair to spellers.** Let `Sthlm` and `NYC` count too. Add up to ten other spellings to a typed answer.
 - **The room decides.** Everyone agrees that `Bethoven` should count? Approve it on the results, and points and places follow at once.
 - **Fast to fill.** Paste questions as text or straight from a spreadsheet, or have a local AI draft questions from a topic or your own text. Choose the number, language and difficulty, mix in true or false and typed answers, then pick the questions to keep. Set one timer for all questions at once.
-- **Easy to share.** Copy, import and export a quiz with its pictures.
+- **Easy to share.** Copy, import and export a quiz with its pictures and sounds.
 - **Help along the way.** The editor points to the first field that needs fixing, and warns you when someone else has changed the same quiz.
 
 ### Fun between quiz nights

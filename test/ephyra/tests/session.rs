@@ -632,17 +632,20 @@ impl Game {
             p.vote = None;
             p.movement = None;
         }
+        let pictures = self.item().photo().is_some() || self.item().kind == Kind::Picture;
         // guide.md: "The card stays up until you go on, also in a game that
         // moves on by itself."
         if self.item().card {
             self.phase = Phase::Card;
             self.deadline = 0;
-        } else if self.item().photo().is_some() || self.item().kind == Kind::Picture {
+        } else if pictures || self.item().clip.is_some() {
             self.phase = Phase::Loading;
+            // guide.md: "A sound clip is loaded by the shared screen only."
             self.waiting = self
                 .seats
-                .keys()
-                .copied()
+                .iter()
+                .filter(|(_, seat)| pictures || seat.is_none())
+                .map(|(dev, _)| *dev)
                 .filter(|d| self.unconfirmed != Some(*d))
                 .collect();
             self.schedule(now);
@@ -1390,6 +1393,13 @@ fn nothing_leaks(message: &Value, phone: bool) {
             "a meme in {phase}, phone: {phone}"
         );
     }
+    // guide.md: "They are not sent the sound."
+    if phone {
+        assert!(
+            message["clip"].is_null() && message["question"]["clip"].is_null(),
+            "a sound on a phone in {phase}"
+        );
+    }
     if message["question"]["type"] == "anonymous" {
         for r in message["results"].as_array().into_iter().flatten() {
             assert_eq!(
@@ -1578,7 +1588,20 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
             words(&item.json()),
             "question on device {dev}"
         );
+        if seat.is_none() {
+            assert_eq!(
+                view["question"]["clip"].is_string(),
+                item.clip.is_some(),
+                "sound on device {dev}"
+            );
+        }
     }
+    // guide.md: "The phones say Listen to the shared screen".
+    assert_eq!(
+        view["listen"] == true,
+        item.clip.is_some() && matches!(g.phase, Phase::Loading | Phase::Question),
+        "a word about the sound on device {dev}"
+    );
     if g.phase == Phase::Card {
         let mut shown = view["question"].clone();
         let mut card = item.json();

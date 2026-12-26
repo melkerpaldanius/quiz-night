@@ -52,7 +52,7 @@ function createApp() {
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "no-store",
       "Content-Security-Policy":
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'",
+        "default-src 'self'; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'",
     });
     if (
       req.headers.origin &&
@@ -110,6 +110,7 @@ function serveAssets(app: express.Express, send: Send, photos: LivePhotos) {
     [["/", "/index.html"], "html", Buffer.from(html)],
     ["/app.js", "js", readFileSync(join(dist, "app.js"))],
     ["/qr.js", "js", readFileSync(join(dist, "qr.js"))],
+    ["/quiz-file.js", "js", readFileSync(join(dist, "quiz-file.js"))],
     ["/app.css", "css", Buffer.from(css)],
   ] satisfies [string | string[], string, Buffer][]) {
     const compressed = gzipSync(content);
@@ -175,7 +176,7 @@ function serveApi(
     if (err.status === 413)
       return res
         .status(413)
-        .json({ error: "Quiz too large. Use fewer photos." });
+        .json({ error: "Quiz too large. Use fewer photos or sound clips." });
     if (err.status === 400)
       return res.status(400).json({ error: "Invalid JSON." });
     res.status(500).json({

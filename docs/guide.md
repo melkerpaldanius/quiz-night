@@ -38,7 +38,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 1. Connect the host computer and phones to the same trusted Wi-Fi or hotspot. Mirror the host screen to a TV if you like.
 2. Open **Connect** and scan the test QR code on one phone. Check for **Connected to Quiz Night**.
 3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. To play without a clock, select **No time limit**. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. Each player also gets a night animal by chance and can pick another of the twelve before joining. Several players can have the same animal, because the name is what tells them apart. A screen reader reads only the name. They can also type the displayed network address and enter the six-digit PIN.
-4. To [play in teams](#playing-in-teams), choose how many under **Teams**. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
+4. To [play in teams](#playing-in-teams), choose how many under **Teams**. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. A sound clip is loaded by the shared screen only. Use **Start anyway** if a device gets stuck.
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
@@ -66,6 +66,15 @@ While voting is open, choose **Skip question** and confirm to discard its votes 
 **End game** ends the evening early. While the results of a question are up, or a title card after one, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The full screen button shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
 In the lobby or during a question, use **Read aloud** on the shared screen to pick a voice that speaks the language of your quiz. The list only appears when the browser offers a voice installed on that computer. Reading starts with the question and follows the choices in screen order. A picture without a caption gets its letter. The clock keeps running, so allow enough time or play without a time limit. Music pauses while the voice reads. The speaker button mutes both. Select **Off** to stop reading for the rest of the game. Phones stay silent.
 
+**A question with a sound clip** plays it once on the shared screen when the question opens. The phones say **Listen to the shared screen** and stay silent. They are not sent the sound.
+
+- Use **Play sound again**, **Stop sound** and the volume slider at the bottom of the shared screen. The browser remembers the volume. The speaker button at the top mutes the sound as well.
+- One thing is heard at a time. The music is quiet while the sound plays, and **Read aloud** begins when it has ended. If you play it again in the middle of the reading, the voice starts over afterwards.
+- The sound stops when the voting closes. On the results you can play it once more. The clock runs while it plays, so give the question enough time.
+- It comes from the screen where someone has pressed **Start quiz** or **Next question**. A second host screen stays silent during the whole question, without music as well, until someone does that there or selects **Play sound**. If two screens play at the same time, mute one of them.
+- After a reload, select **Resume game** and the sound starts from the beginning. If the browser holds it back, the shared screen says so and has a button that plays it.
+- If a sound cannot be loaded or played, the question opens without it and the shared screen offers **Try again**.
+
 
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order, and the team if you [played in teams](#playing-in-teams). Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Several words from one player share a row, with a plus sign between them. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls and open answers without names say **Anonymous** and are sorted by answer, so neither file tells who gave which answer. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
 
@@ -80,9 +89,9 @@ Select **Open question box** to collect questions from phones alongside the quiz
 - One live game runs at a time. Everyone needs a route to the host over a trusted network, such as Wi-Fi or a [private VPN](#play-with-friends-elsewhere).
 - A report is saved when you show the podium, after the last question or earlier with **End game**. Closing a game without the podium leaves no report.
 - The app is in English. Questions and answers can be in any language.
-- A quiz can hold up to 100 questions and 8 MB with its photos.
+- A quiz can hold up to 100 questions and 8 MB with its photos and sounds.
 - The connection is not encrypted, so keep the game on a network you trust and off the public internet.
-- Quizzes, photos and reports are kept on the host computer. See [network and saved data](#network-and-saved-data) for where, and how to back them up.
+- Quizzes, photos, sounds and reports are kept on the host computer. See [network and saved data](#network-and-saved-data) for where, and how to back them up.
 
 ### What players see
 
@@ -159,7 +168,7 @@ Quiz Night serves plain HTTP inside the VPN. Keep host and pairing links private
 
 ## Create a quiz
 
-Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
+Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images and sounds.
 
 - Choose **Cover** beside the theme to give the quiz a picture of its own. It stands behind the title in the library and fills the lobby on the shared screen, darkened so that the words can be read. Phones and assignments do without it, and **High contrast** hides it. It follows a copy and an export, and counts towards the 8 MB. Without a cover, the night sky stays.
 - Select **Music** and choose between **Night owl**, **Moonlight** and **Fireflies**. **Listen** plays the tune once. It plays on the shared screen during the questions, and slower and quieter in the lobby. The reveal has sounds of its own, and the results are silent. Browsers play nothing before a click on the page, so after a reload the music starts with your first click.
@@ -175,8 +184,8 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - For **Favorites in order**, enter two to six answers with text, photos or both. There is no right order to set. Switching between it, **Ordering** and **Poll** keeps the answers, but check the positions when you return to **Ordering**.
 - For a **Popular vote**, choose that question type and enter two to six answers. There is no answer to mark, because the room decides.
 - For a **Text** question, write other spellings that are just as right under **Also accept**, one per line and up to ten. Each earns the same points as the main answer in live games, practice and assignments. The reveal, reports and flashcards show the main answer, and reports show what each player typed.
-- Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, answers and timer.
-- Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
+- Select **Duplicate question** to insert an editable copy immediately after the current question, including its photos, sound, answers and timer.
+- Select **Add from another quiz** to copy questions from any other quiz in the library. Choose the quiz, tick the questions and add them after the current one. The copies bring their photos, sound, timer and meme, and the other quiz does not change. If they would make the quiz larger than 100 questions or 8 MB, none are added.
 - To set a common timer, enter 5–300 whole seconds on one question, choose **Apply to all** and confirm. This updates the questions currently in the draft. You can still adjust individual timers before saving.
 - Choose **Save quiz**. If the title is missing or a question is incomplete, the editor highlights the first field to fix. Correct it and save again. Keep the editor open until saving succeeds. If the reply gets lost, save again. The browser asks before a reload would lose your changes.
 
@@ -186,6 +195,15 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - A moving GIF of up to 1 MB is kept as it is. A larger one stands still, and the editor says so under the photo.
 - A picture with a see-through background keeps it. On the dark shared screen, pictures in questions and answers get a white background so that a dark drawing stays visible. Memes do not.
 - On a device set to reduce motion, a GIF stands still.
+
+**Sound clips** can go on any question, but not on a title card. Select **Add sound clip** or drop a file on the button, and use **Play sound** to listen. The sound can be up to 1 MB as MP3, M4A, AAC, WAV or FLAC. These play in Chrome, Safari and Firefox. If a file is too large, broken or of another kind, the editor says so and the question stays as it was.
+
+- 1 MB is about a minute of music as an MP3 at 128 kbit/s, but only six seconds as a WAV with the quality of a CD. Cut out the part you need in a sound editor first.
+- A sound takes a third more room inside a quiz, so five of the largest fit. For a round of ten songs, use MP3 files of up to 30 seconds.
+- The name of the file is not kept, and the title, artist and cover inside it are removed, so that they cannot give the answer away.
+- In practice, flashcards and assignments the sound plays on that device when someone selects **Play sound**, never by itself. Reports have the same button.
+- Export and import include the sound. Version 1.1.0 and earlier open the quiz without it.
+- Only use sounds that you have the right to play.
 
 **Memes** are optional. A picture with a speech bubble moves across the shared screen once the results of a question are up. Select **Add meme**, choose a photo and write a quote of up to 120 characters, or leave the quote empty to show only the picture. Choose **Glide past**, **Pop up** or **Bounce around**, and select **Play preview** to see it.
 
@@ -229,7 +247,7 @@ You can also collect questions in a spreadsheet, select the rows and paste them.
 
 Several stars make a multiple select question. Empty cells at the end of a row and empty rows are ignored, and a line break inside a cell becomes a space. If a row cannot be used, the editor gives its number and what is wrong, and adds nothing.
 
-**Copy quiz** in the editor shows the quiz with its photos as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
+**Copy quiz** in the editor shows the quiz with its photos and sounds as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures and sounds. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
 
 **Local AI** drafts questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one.
 
@@ -262,7 +280,7 @@ The app works without any settings. To change one, set the variable before you s
 | Variable | What it does | If it is not set |
 | --- | --- | --- |
 | `PORT` | Port of the host page and the join links | 3000, or a free port when 3000 is busy |
-| `QUIZ_DIR` | Folder for quizzes, photos and reports | The [default data directory](#network-and-saved-data) |
+| `QUIZ_DIR` | Folder for quizzes, photos, sounds and reports | The [default data directory](#network-and-saved-data) |
 | `QUIZ_MODEL` | Installed Ollama model for **Local AI** | The first local model that Ollama lists |
 | `QUIZ_NO_OPEN` | `1` keeps the launchers from opening the browser | The launchers open the host page |
 
@@ -282,7 +300,7 @@ For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Ch
 
 Use a trusted private network. The server listens on all IPv4 interfaces over plain HTTP. Keep host access and pairing codes private. Anyone with an assignment link can submit under a chosen name. Avoid exposing the server to the public internet.
 
-The terminal prints the data directory. To back up quizzes, photos and reports, stop the server and copy the whole directory. Deleting a quiz leaves shared photos, past reports and existing assignment snapshots in storage.
+The terminal prints the data directory. To back up quizzes, photos, sounds and reports, stop the server and copy the whole directory. Deleting a quiz leaves shared photos and sounds, past reports and existing assignment snapshots in storage.
 
 | System | Default data directory |
 | --- | --- |
@@ -314,7 +332,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animals.test.ts test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/cards.test.ts test/choices.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/favorites.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/notes.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/room.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spot.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts test/words.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animals.test.ts test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/cards.test.ts test/choices.test.ts test/clip.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/favorites.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/notes.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/room.test.ts test/scoring.test.ts test/secrecy.test.ts test/sound-tags.test.ts test/spellings.test.ts test/spot.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts test/words.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.

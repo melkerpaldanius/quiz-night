@@ -1,6 +1,11 @@
 // A large room can take time to download. Only time out a request that has
 // stopped making progress, then try one fresh request for that photo.
-function download(src: string, signal: AbortSignal): Promise<string> {
+type Check = (data: string) => Promise<unknown>;
+function download(
+  src: string,
+  signal: AbortSignal,
+  check: Check,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const request = new XMLHttpRequest();
@@ -38,21 +43,28 @@ function download(src: string, signal: AbortSignal): Promise<string> {
       reject(Error("Photo download failed"));
     };
     reader.onload = () => {
-      const image = new Image();
-      image.src = String(reader.result);
-      image
-        .decode()
-        .then(() => resolve(image.src), reject)
+      const data = String(reader.result);
+      check(data)
+        .then(() => resolve(data), reject)
         .finally(cleanup);
     };
     request.send();
   });
 }
-export async function loadPhoto(src: string, signal: AbortSignal) {
+async function load(src: string, signal: AbortSignal, check: Check) {
   try {
-    return await download(src, signal);
+    return await download(src, signal, check);
   } catch {
     signal.throwIfAborted();
-    return download(src + "?retry=1", signal);
+    return download(src + "?retry=1", signal, check);
   }
 }
+export const loadPhoto = (src: string, signal: AbortSignal) =>
+  load(src, signal, (data) => {
+    const image = new Image();
+    image.src = data;
+    return image.decode();
+  });
+// Only playing it tells whether it is a sound.
+export const loadSound = (src: string, signal: AbortSignal) =>
+  load(src, signal, async () => {});

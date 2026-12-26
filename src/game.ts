@@ -6,6 +6,7 @@ import { isAnimal } from "./animals.ts";
 import { withoutAnswer } from "./answers.ts";
 import { award, withApproved, type Standing } from "./award.ts";
 import { asked, cardsUpTo, isCard, onlyCards } from "./cards.ts";
+import { withoutClip } from "./clip.ts";
 import { memeTime, withoutMeme } from "./meme.ts";
 import { mixOrderings, mixQuiz, shuffle } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
@@ -58,7 +59,7 @@ type Session = {
   deadline: number;
   displayed?: Question;
   previousOrder?: string[];
-  loading?: { pictures: string[]; waiting: Set<Socket> };
+  loading?: { pictures: string[]; clip?: string; waiting: Set<Socket> };
   players: Map<string, Player>;
   viewers: Map<Socket, Player | null>;
   pendingHostId?: string;
@@ -193,6 +194,8 @@ function describe(g: Session): State {
     state.pictures = g.loading.pictures;
     state.waiting = g.loading.waiting.size;
   }
+  if ((phase === "question" || phase === "loading") && g.displayed?.clip)
+    state.listen = true;
   if (["question", "locked", "card"].includes(phase) && g.displayed)
     state.question = withoutAnswer(g.displayed);
   if (phase === "results" && !state.secret)
@@ -216,8 +219,9 @@ function publish(g: Session, only?: Socket) {
   }
   if (!only && g.cheers && g.phase !== "results") clearCheers(g);
   const state = describe(g);
-  // Only the shared screen plays the meme, and only once the answer is out.
-  const question = state.question && withoutMeme(state.question);
+  // Only the shared screen plays the sound and the meme, and the meme only once
+  // the answer is out.
+  const question = state.question && withoutClip(withoutMeme(state.question));
   function send(socket: Socket, player?: Player | null) {
     socket.emit(
       "state",
@@ -237,6 +241,7 @@ function publish(g: Session, only?: Socket) {
           }
         : {
             ...state,
+            clip: g.loading?.clip,
             problem: g.problem,
             cover: state.phase === "lobby" ? g.cover : undefined,
             questionBox: g.questionBox.view(),
@@ -581,7 +586,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
   try {
     g.displayed = photos ? photos.present(question) : question;
   } catch {
-    return stop(room, g, "Cannot load question photos.");
+    return stop(room, g, "Cannot load question photos or sound.");
   }
   settleTeams(g);
   g.paused = g.problem = undefined;
@@ -597,18 +602,21 @@ function startRound(room: Room, g: Session, index: number): Reply {
     return {};
   }
   const pictures = photos ? picturesIn(g.displayed) : [];
-  if (!pictures.length) {
+  const clip = photos && g.displayed.clip;
+  if (!pictures.length && !clip) {
     beginVoting(room, g);
     return {};
   }
   // Wait only for screens connected at the start of the round. A host can
-  // continue explicitly if a phone is locked or a download has failed.
+  // continue explicitly if a phone is locked or a download has failed. Phones
+  // have no sound to load.
+  const loads = ([socket, player]: [Socket, Player | null]) =>
+    socket.id !== g.pendingHostId && (pictures.length || !player);
   g.phase = "loading";
   g.loading = {
     pictures,
-    waiting: new Set(
-      [...g.viewers.keys()].filter((s) => s.id !== g.pendingHostId),
-    ),
+    clip,
+    waiting: new Set([...g.viewers].filter(loads).map(([socket]) => socket)),
   };
   schedule(room, g);
   publish(g);
@@ -672,7 +680,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
     quiz = typeof id === "string" ? room.getQuiz(id) : undefined;
   } catch {
     return {
-      error: "Cannot load quiz. Check the quiz and its photo files.",
+      error: "Cannot load quiz. Check the quiz and its photo and sound files.",
     };
   }
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };

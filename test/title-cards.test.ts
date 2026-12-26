@@ -240,7 +240,10 @@ test("the photo of a card holds nobody up, and one that fails can be tried again
   };
   const questions = [card("Food", { image: "data:," }), ask("one")];
   const game = party(room(questions, { photos }), "Ari");
-  assert.equal(game.control("next").error, "Cannot load question photos.");
+  assert.equal(
+    game.control("next").error,
+    "Cannot load question photos or sound.",
+  );
   assert.equal(game.state().phase, "lobby");
   broken = false;
   game.next();

@@ -8,13 +8,7 @@ import {
   type QuizSummary,
   type Question,
 } from "./types.ts";
-import {
-  kindNames,
-  blank,
-  parsePaste,
-  validate,
-  hasChoiceKey,
-} from "./quiz.ts";
+import { kindNames, blank, parsePaste, hasChoiceKey } from "./quizDraft.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
 import { asked, isCard, nameAt } from "./cards.ts";
 import {
@@ -25,6 +19,7 @@ import {
   removeChoice,
 } from "./choices.ts";
 import { CardFields } from "./CardFields.tsx";
+import { ClipFields } from "./ClipFields.tsx";
 import { scoreFor, tuneNames, type Tune } from "./music.ts";
 import { playMusic } from "./playMusic.ts";
 import { MemeFields } from "./MemeFields.tsx";
@@ -88,10 +83,11 @@ type Props = {
 
 function useDraftFeedback() {
   const [error, setError] = useState<string | DraftIssue>("");
+  const [busy, setBusy] = useState("");
   const form = useRef<HTMLFieldSetElement>(null);
   const issue = typeof error === "string" ? null : error;
   useLayoutEffect(() => {
-    if (!issue) return;
+    if (!issue || busy) return;
     const field = form.current?.querySelector<HTMLElement>(
       '[aria-invalid="true"]',
     );
@@ -101,13 +97,12 @@ function useDraftFeedback() {
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     field?.focus({ preventScroll: true });
     field?.scrollIntoView({ block: "center" });
-  }, [issue]);
+  }, [issue, busy]);
   function feedback(field: string) {
     return issue?.field === field
       ? { "aria-invalid": true, "aria-describedby": "draft-issue" }
       : {};
   }
-  const [busy, setBusy] = useState("");
   async function run(task: string, action: () => Promise<void>) {
     setBusy(task);
     setError("");
@@ -231,14 +226,19 @@ function DraftHeader({
     return () => removeEventListener("beforeunload", ask);
   }, [changed]);
   function save() {
-    try {
-      const checked = validate(draft);
-      run("Saving…", () => onSave(checked));
-    } catch (e) {
-      const problem = firstDraftIssue(draft);
-      if (problem?.index !== undefined) setIndex(problem.index);
-      setError(problem ?? (e as Error).message);
-    }
+    run("Saving…", async () => {
+      const { validate } = await import("./quiz.ts");
+      let checked: Quiz;
+      try {
+        checked = validate(draft);
+      } catch (e) {
+        const problem = firstDraftIssue(draft);
+        if (problem?.index !== undefined) setIndex(problem.index);
+        setError(problem ?? (e as Error).message);
+        return;
+      }
+      await onSave(checked);
+    });
   }
   return (
     <div className="qe-head">
@@ -275,6 +275,7 @@ async function readQuiz(source: Blob) {
       "Use a Quiz Night JSON export. For plain text, choose Paste quiz.",
     );
   }
+  const { validate } = await import("./quiz.ts");
   return validate(data, { fromFile: true });
 }
 
@@ -490,9 +491,9 @@ function ToolButtons({
   canPick,
 }: {
   canPick: boolean;
-  state: Pick<Draft, "panel" | "setPanel" | "draft" | "setError">;
+  state: Pick<Draft, "panel" | "setPanel" | "draft" | "run">;
 }) {
-  const { panel, setPanel, draft, setError } = state;
+  const { panel, setPanel, draft, run } = state;
   return (
     <>
       <button
@@ -502,12 +503,11 @@ function ToolButtons({
             setPanel(null);
             return;
           }
-          try {
+          run("Preparing quiz…", async () => {
+            const { validate } = await import("./quiz.ts");
             validate(draft);
             setPanel("copy");
-          } catch (e) {
-            setError((e as Error).message);
-          }
+          });
         }}
       >
         Copy quiz
@@ -540,8 +540,8 @@ function CopyPanel({ draft }: { draft: Quiz }) {
   return (
     <div className="qe-panel">
       <p>
-        Press ⌘C or Ctrl+C to keep this quiz with its photos. Use Paste quiz to
-        import it into a new draft.
+        Press ⌘C or Ctrl+C to keep this quiz with its photos and sounds. Use
+        Paste quiz to import it into a new draft.
       </p>
       <textarea
         aria-label="Quiz JSON"
@@ -798,6 +798,7 @@ function QuestionPrompt({
           Show the photo step by step
         </label>
       )}
+      <ClipFields state={state} />
       <p>{hintFor(q)}</p>
     </>
   );
