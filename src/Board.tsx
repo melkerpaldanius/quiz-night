@@ -1,4 +1,10 @@
-import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  type ReactNode,
+} from "react";
 import { Trophy, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import type { Rank } from "./types.ts";
 import { Critter } from "./Critter.tsx";
@@ -19,7 +25,7 @@ function RankName({ name, phone }: { name: string; phone: boolean }) {
   );
 }
 
-function Movement({ change }: { change?: number }) {
+export function Movement({ change }: { change?: number }) {
   if (change === undefined) return null;
   const count = Math.abs(change);
   const direction = change > 0 ? "Up" : change < 0 ? "Down" : "Still";
@@ -153,20 +159,32 @@ function useRankMotion(previousOrder: string[] | undefined, offset: number) {
   return list;
 }
 
-function Podium({ ranks }: { ranks: Rank[] }) {
+type Step = Pick<Rank, "name" | "score" | "movement">;
+
+// The best three, players as well as teams.
+export function Podium<T extends Step>({
+  ranks,
+  show,
+}: {
+  ranks: T[];
+  show: (rank: T) => { mark: ReactNode; points: string; note?: ReactNode };
+}) {
   return (
     <>
       <Confetti />
       <div className="live-podium">
-        {ranks.slice(0, 3).map(({ name, score, movement, animal }) => {
+        {ranks.slice(0, 3).map((rank) => {
+          const { name, score, movement } = rank;
+          const { mark, points, note } = show(rank);
           const position = place(ranks, score);
           return (
             <div key={name} data-place={position}>
               {position === 1 && <Trophy />}
-              <Critter animal={animal} />
+              {mark}
               <strong title={name}>{name}</strong>
+              {note}
               <span className="podium-score">
-                {score.toLocaleString()}
+                {points}
                 <Movement change={movement} />
               </span>
               <b>{position}</b>
@@ -231,7 +249,15 @@ export function Board({
   const dense = !me && ranks.length > 10;
   return (
     <div className={"live-board" + (dense ? " dense" : "")}>
-      {finished && <Podium ranks={ranks} />}
+      {finished && (
+        <Podium
+          ranks={ranks}
+          show={({ animal, score }) => ({
+            mark: <Critter animal={animal} />,
+            points: score.toLocaleString(),
+          })}
+        />
+      )}
       {ranks.length > pageSize && (
         <Pages
           of="standings"
