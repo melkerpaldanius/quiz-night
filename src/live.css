@@ -1238,6 +1238,8 @@ button[data-waiting] {
   border: 1px solid currentColor;
   border-radius: 0.75rem;
   padding: 1rem;
+}
+
 /* An animal is as tall as a capital with some air, wherever its name stands. */
 .critter {
   width: 1.5em;
