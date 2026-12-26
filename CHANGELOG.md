@@ -14,6 +14,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Open a moderated question box for guests to ask the host questions and support each other's questions.
 
 - Combine standings from several reports and download per-game scores and totals as CSV.
+- See who did best in an assignment. **Connect** has one table with everyone who answered, where the first attempt counts, and a CSV file of it.
+- Set a last date for an assignment. After that, the page says that it is closed. Move or remove the date at any time.
 
 - Let a question photo come into focus on the shared screen and phones as time runs down.
 - Cheer from your phone on the results screen and podium. The host can turn cheers off.
@@ -50,6 +52,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Small GIFs keep moving, and pictures with a see-through background keep it. Before, every photo became a still JPEG with a white background.
 - The answers of an ordering question are mixed for the players. Tapping from top to bottom no longer gives full points.
 - A name needs something to see, and names that differ only in extra spaces or invisible characters count as the same.
+- Closing an assignment asks first, because its table goes with it. The reports stay.
 - A game needs at least one player to start, also when the last one is removed at the same moment.
 - Phones download a little less when they join, because only hosts fetch what draws the QR code.
 

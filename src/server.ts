@@ -230,7 +230,8 @@ function createConnections(app: express.Express, hosts: Set<string>) {
   return { server, io, clients };
 }
 
-export async function launch(dir: string, port: number) {
+// Tests pass their own clock for what depends on the date.
+export async function launch(dir: string, port: number, now = Date.now) {
   const { db, store, save } = openStorage(dir);
   const photos = new LivePhotos();
   const secret = randomUUID() as string;
@@ -245,6 +246,7 @@ export async function launch(dir: string, port: number) {
     hosts,
     secret,
     port: () => port,
+    now,
   });
   const { server, io, clients } = createConnections(app, hosts);
   games(io, (id) => store.get(id), save, photos);

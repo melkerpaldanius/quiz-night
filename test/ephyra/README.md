@@ -35,7 +35,7 @@ The expected behavior comes from [the guide](../../docs/guide.md), not from the 
 | --- | --- |
 | `tests/rules.rs` | Only the exact answer earns points, however it is typed. A refused draft shows what to fix. Pasted, generated and exported text keeps its content. |
 | `tests/session.rs` | After any order of joins, removals, votes, dropouts, reconnects, choices of a team and host actions, every screen shows what a reference model says. Answers and anonymous names never leak. No message can stop the game. |
-| `tests/storage.rs` | Saved quizzes, assignments and reports match a reference model through edits, conflicts, retries and restarts on the real server. No request breaks it. |
+| `tests/storage.rs` | Saved quizzes, assignments and reports match a reference model through edits, conflicts, retries and restarts on the real server. An assignment has one row per person and closes at its last date. No request breaks it. |
 | `src/lib.rs` | The worker connection and the generators for valid quizzes. |
 
 Not covered: React screens and `src/app.tsx` (practice, flashcards, reports), rendering, real networks and browsers. The Playwright tests cover those. Games started with **Mix the questions and answers** are covered by `test/mix.test.ts` and `test/game-rules.test.ts`.

@@ -1,0 +1,69 @@
+.assignments {
+  justify-content: space-between;
+}
+.sheet .row.assignments {
+  margin: 0;
+}
+.assignments h2 {
+  margin: 0;
+}
+.assignment {
+  border-top: 1px solid #cdded7;
+  margin-top: 18px;
+  padding-top: 8px;
+}
+.assignment .row button {
+  text-align: start;
+}
+.last-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.last-date label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 130px;
+  max-width: 200px;
+  font-size: 16px;
+}
+.last-date input {
+  width: 100%;
+}
+.last-date :is(input, button) {
+  min-height: 50px;
+}
+.last-date p {
+  flex-basis: 100%;
+  margin: 0;
+  color: #45645e;
+}
+.assignment details {
+  margin-top: 16px;
+}
+.assignment table {
+  width: 100%;
+  border-collapse: collapse;
+}
+/* Only a name may break, so it gets the room that the numbers leave. */
+.assignment :is(th, td) {
+  padding: 7px 8px;
+  border-bottom: 1px solid #dfeae5;
+  text-align: start;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.assignment :is(th, td):nth-child(2) {
+  width: 100%;
+  white-space: normal;
+}
+.assignment :is(th, td):last-child {
+  text-align: end;
+}
+.assignment small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #45645e;
+}

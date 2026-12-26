@@ -7,6 +7,7 @@
     "src/animals.ts",
     "src/animation.ts",
     "src/answers.ts",
+    "src/assignment.ts",
     "src/award.ts",
     "src/cards.ts",
     "src/closest.ts",

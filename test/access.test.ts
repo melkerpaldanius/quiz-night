@@ -62,6 +62,7 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
     assign: { id: quiz.id },
     stop: { id },
     generate: { topic: "Cats" },
+    lastDate: { id, until: 0 },
   };
   for (const token of ["", "guess", "undefined"])
     for (const [action, body] of Object.entries(hostOnly)) {
