@@ -77,7 +77,7 @@ Say which question is worth twice as much, and let the owl do the rest.
 
 - **Practice** alone with immediate feedback and streaks.
 - **Flashcards** for learning something by heart.
-- **Assignments** that people do in their own time. Share a QR code, collect the answers as reports and close it when you are done.
+- **Assignments** that people do in their own time. Share a QR code, set a last date if you like, and see who did best in one table.
 
 ### Made for the real evening
 
@@ -114,7 +114,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
-| **Word cloud** | Send a word or short phrase. Hosts can hide words | None |
+| **Word cloud** | Send a word or short phrase, or up to three if you allow it. Hosts can hide words | None |
 | **Open answers** | Write up to 180 characters. Every answer goes on the shared screen, with names only if you say so. Without names in live games only | None |
 
 Faster correct answers earn more points in a live game, unless the quiz gives the same points to everyone. Practice and assignments give 1,000 points per correct answer. A **Golden question** counts twice everywhere. See [what players see](docs/guide.md#what-players-see) for the details.
@@ -222,7 +222,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 | Share a quiz | Answer and submit |
 | --- | --- |
-| ![Host sharing a self-paced assignment through the Connect page](docs/screens/assign.png) | ![Phone views of the first assignment question and the final submission receipt](docs/screens/assignment.png) |
+| ![Host sharing a self-paced assignment through the Connect page, with a last date and a table of everyone who has answered](docs/screens/assign.png) | ![Phone views of the first assignment question and the final submission receipt](docs/screens/assignment.png) |
 
 </details>
 
