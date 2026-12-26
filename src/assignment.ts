@@ -3,6 +3,16 @@ import type { Rank } from "./types.ts";
 
 export type Attempt = Pick<Rank, "name" | "score">;
 export type Standing = Attempt & { attempts: number };
+export type Assignment = {
+  id: string;
+  title: string;
+  // Milliseconds since 1970. Without it, the assignment stays open.
+  until?: number;
+  closed: boolean;
+  // Made by a version that kept no table, so answers can be missing from it.
+  older: boolean;
+  table: Standing[];
+};
 
 // One row per person, best first. Takes the attempts in the order they came in.
 // The score is shown after each attempt, so only the first one can count.
@@ -19,6 +29,10 @@ export function assignmentTable(attempts: Attempt[]) {
 
 export const isOver = (until: number | undefined, now: number) =>
   until !== undefined && now >= until;
+
+// What a date can hold. Leaves out NaN, which JSON would turn into nothing.
+export const isMoment = (until: unknown): until is number =>
+  Number.isInteger(until) && Math.abs(Number(until)) <= 8.64e15;
 
 // The moment that a date and a time field mean on this device. Nothing when one
 // of them is empty or impossible.
