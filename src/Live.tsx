@@ -30,6 +30,7 @@ import { CheerButtons, CheerDisplay } from "./Cheers.tsx";
 import { Reader, useReader } from "./Reader.tsx";
 import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
+import { SpotResult, SpotVote } from "./Spot.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
 import {
@@ -225,6 +226,8 @@ export function Vote({
           many={many}
           rating={rating}
         />
+      ) : q.type === "spot" ? (
+        onVote && <SpotVote src={q.image} onVote={onVote} />
       ) : (
         onVote && (
           <TypedAnswer q={q} text={text} write={write} onVote={onVote} />
@@ -279,7 +282,7 @@ function Summary({ s, q }: { s: State; q: Question }) {
         <>
           <strong>{outcome}</strong>
           <PersonalBadges me={s.me} mine={mine} streaks={scored} />
-          {mine && (
+          {mine && q.type !== "spot" && (
             <div className="your-choice">
               Your pick · {answerText(q, mine.answer)}
             </div>
@@ -400,6 +403,7 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
           {typeof correct === "string" && correct && (
             <h2>Answer · {correct}</h2>
           )}
+          {q.type === "spot" && <SpotResult s={s} q={q} />}
           {options.map((option) => (
             <Bar
               key={option.index}
@@ -1195,6 +1199,9 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
   const { host, update, setExpired, expired, busy, online } = session;
   const asking = s.phase === "question";
   const rule = voteRule(q);
+  const spot = q.type === "spot";
+  // A phone points at the photo itself, and the results show it with the marks.
+  const photo = q.image && (!spot || (host && asking));
   function vote(answer: Answer) {
     session.request("vote", { index: s.index, answer }, (ack) =>
       update((prev) =>
@@ -1220,8 +1227,9 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         <div
           className="live-prompt"
           data-long={q.prompt.length > 80 || undefined}
+          data-spot={spot || undefined}
         >
-          {q.image && <QuestionPhoto s={s} q={q} />}
+          {photo && <QuestionPhoto s={s} q={q} />}
           <h1>{q.prompt}</h1>
         </div>
       )}
