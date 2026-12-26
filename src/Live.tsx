@@ -534,11 +534,18 @@ type Props = {
   network: (pin: string) => ReactNode;
 };
 
-function useSession({ socket, host, initialPin, onExit }: Props) {
-  const [state, update] = useState<State>();
+// What a player fills in to join.
+function useJoinForm(initialPin: string) {
   const [pin, setPin] = useState(initialPin);
   const [name, setName] = useState("");
   const [animal, setAnimal] = useState(() => pickAnimal());
+  return { pin, setPin, name, setName, animal, setAnimal };
+}
+
+function useSession({ socket, host, initialPin, onExit }: Props) {
+  const [state, update] = useState<State>();
+  const form = useJoinForm(initialPin);
+  const { setPin, setName } = form;
   const [error, setError] = useState("");
   const [online, connect] = useState(socket.connected);
   const [busy, wait] = useState(false);
@@ -576,12 +583,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     contrast: useContrast(host),
     state,
     update,
-    pin,
-    setPin,
-    name,
-    setName,
-    animal,
-    setAnimal,
+    ...form,
     error,
     setError,
     online,
@@ -592,7 +594,8 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     muted,
     mute,
     audio,
-    join: (pin: string, name: string) => join(connection, pin, name, animal),
+    join: (pin: string, name: string) =>
+      join(connection, pin, name, form.animal),
     request: (event: string, data: object, done?: (ack: Ack) => void) =>
       request(connection, event, data, done),
   };
