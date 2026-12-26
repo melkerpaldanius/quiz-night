@@ -131,6 +131,35 @@ test("only the screen where a host pressed Start or Next plays by itself", async
   assert.equal(await plays(), 2);
 });
 
+test("a second host screen plays no music while the first one plays the sound", async (t) => {
+  const s = await stage(t);
+  const { page, show, read, plays, button } = s;
+  // Counts within one step, because the lobby has a new note at any moment.
+  const notesOf = (question: object, index: number) =>
+    page.evaluate(
+      ([question, index]) => {
+        const w = window as any;
+        const before = w.notes;
+        w.tv("question", { music: true, question, index }, true);
+        return w.notes - before;
+      },
+      [question, index] as const,
+    );
+  await show("lobby", { music: true });
+  await page.mouse.click(5, 5);
+  await page.waitForFunction("notes > 0");
+  assert.equal(await notesOf(asked(short), 0), 0, "over the sound elsewhere");
+  assert.equal(await plays(), 0);
+  assert.equal(await notesOf(asked(), 1), 1, "a question without a sound");
+  assert.equal(await notesOf(asked(short), 2), 0);
+  // Now this screen has the sound, and knows when it has ended.
+  await button("Play sound").click();
+  await button("Play sound again").waitFor();
+  const before = await read<number>("notes");
+  await page.waitForFunction((n) => (window as any).notes > n, before);
+  assert.equal(await read("over"), 0);
+});
+
 test("a phone says where to listen, and has nothing to play", async (t) => {
   const { page, show, plays } = await stage(t);
   await page.setViewportSize({ width: 360, height: 640 });

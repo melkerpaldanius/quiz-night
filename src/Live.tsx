@@ -661,12 +661,14 @@ type Session = ReturnType<typeof useSession>;
 type Sounds = Pick<Session, "host" | "state" | "muted" | "expired" | "online">;
 
 // One thing is heard at a time. The sound of the question goes first, then the
-// voice that reads it, and the music fills the rest.
+// voice that reads it, and the music fills the rest. Music plays on every host
+// screen, so it also makes way for a sound that comes from another one.
 function useSounds({ host, state, muted, expired, online }: Sounds) {
   const clip = useClip(state, muted);
   const silent = muted || expired || !online;
   const reader = useReader(host, state, silent, clip.playing);
-  useMusic(host, state, silent || clip.playing || reader.reading);
+  const taken = clip.playing || clip.elsewhere || reader.reading;
+  useMusic(host, state, silent || taken);
   return { clip, reader };
 }
 

@@ -71,7 +71,7 @@ In the lobby or during a question, use **Read aloud** on the shared screen to pi
 - Use **Play sound again**, **Stop sound** and the volume slider at the bottom of the shared screen. The browser remembers the volume. The speaker button at the top mutes the sound as well.
 - One thing is heard at a time. The music is quiet while the sound plays, and **Read aloud** begins when it has ended. If you play it again in the middle of the reading, the voice starts over afterwards.
 - The sound stops when the voting closes. On the results you can play it once more. The clock runs while it plays, so give the question enough time.
-- Like the music, it comes from the screen where someone has pressed **Start quiz** or **Next question**. A second host screen is silent until someone does that there or selects **Play sound**. If two screens play at the same time, mute one of them.
+- It comes from the screen where someone has pressed **Start quiz** or **Next question**. A second host screen stays silent during the whole question, without music as well, until someone does that there or selects **Play sound**. If two screens play at the same time, mute one of them.
 - After a reload, select **Resume game** and the sound starts from the beginning. If the browser holds it back, the shared screen says so and has a button that plays it.
 - If a sound cannot be loaded or played, the question opens without it and the shared screen offers **Try again**.
 
@@ -174,7 +174,7 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - A picture with a see-through background keeps it. On the dark shared screen, pictures in questions and answers get a white background so that a dark drawing stays visible. Memes do not.
 - On a device set to reduce motion, a GIF stands still.
 
-**Sound clips** can go on any question. Select **Add sound clip** or drop a file on the button, and use **Play sound** to listen. The sound can be up to 1 MB as MP3, M4A, AAC, WAV or FLAC. These play in Chrome, Safari and Firefox. If a file is too large, broken or of another kind, the editor says so and the question stays as it was.
+**Sound clips** can go on any question, but not on a title card. Select **Add sound clip** or drop a file on the button, and use **Play sound** to listen. The sound can be up to 1 MB as MP3, M4A, AAC, WAV or FLAC. These play in Chrome, Safari and Firefox. If a file is too large, broken or of another kind, the editor says so and the question stays as it was.
 
 - 1 MB is about a minute of music as an MP3 at 128 kbit/s, but only six seconds as a WAV with the quality of a CD. Cut out the part you need in a sound editor first.
 - A sound takes a third more room inside a quiz, so five of the largest fit. For a round of ten songs, use MP3 files of up to 30 seconds.

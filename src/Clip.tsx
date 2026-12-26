@@ -81,16 +81,16 @@ function useVolume(sound: HTMLAudioElement, muted: boolean) {
   return { volume, change, adjustable };
 }
 
-// The sound of a question on the shared screen. Like the music, it comes from
-// the screen where a host has pressed Start quiz or Next question. A reload does
-// not change that.
+// The sound of a question on the shared screen. It comes from the screen where a
+// host has pressed Start quiz or Next question. A reload does not change that.
 export function useClip(s: State | undefined, muted: boolean) {
   const { sound, play, stop, finish, outcomeOf } = usePlayer();
   const { ...level } = useVolume(sound, muted);
   const game = useRef(recall(() => sessionStorage, screenKey));
   const src = s?.question?.clip;
   const place = src ? [s.pin, s.index, s.phase].join() : "";
-  const opens = !!src && s.phase === "question" && game.current === s.pin;
+  const asking = !!src && s.phase === "question";
+  const opens = asking && game.current === s.pin;
   useEffect(() => {
     if (opens) play(src, place);
     return stop;
@@ -105,6 +105,8 @@ export function useClip(s: State | undefined, muted: boolean) {
     ...level,
     outcome,
     playing: outcome === "playing",
+    // Another screen may be playing it, and never says when it has ended.
+    elsewhere: asking && !opens,
     // Whether there is a sound that a host can play now.
     offered: !!src && (s.phase === "question" || s.phase === "results"),
     playsIn: (pin: string) => game.current === pin,
