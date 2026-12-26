@@ -100,13 +100,14 @@ function describe(g: Session): State {
     phase,
     index,
     deadline,
-    quiz: { title, theme, music, samePoints, questions },
+    quiz: { title, theme, music, tune, samePoints, questions },
   } = g;
   const state: State = {
     pin,
     title,
     theme,
     music,
+    tune,
     samePoints,
     index,
     phase,

@@ -16,6 +16,8 @@ import {
   hasChoiceKey,
 } from "./quiz.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
+import { scoreFor, tuneNames, type Tune } from "./music.ts";
+import { playMusic } from "./playMusic.ts";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
@@ -337,6 +339,9 @@ function QuizToolbar({
         />{" "}
         Music
       </label>
+      {draft.music && (
+        <TuneChoice tune={draft.tune} choose={(tune) => edit({ tune })} />
+      )}
       <GameSettings state={state} />
       <ToolButtons state={state} canPick={canPick} />
       <button className="secondary" onClick={() => file.current?.click()}>
@@ -355,6 +360,50 @@ function QuizToolbar({
         }}
       />
     </div>
+  );
+}
+
+// A host can hear a tune before the guests do. Another choice stops the last one.
+function TuneChoice({
+  tune = "owl",
+  choose,
+}: {
+  tune?: Tune;
+  choose: (tune: Tune) => void;
+}) {
+  const [playing, play] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    const context = new AudioContext();
+    const once = { ...scoreFor("question", tune)!, loop: false };
+    const stop = playMusic(context, once, () => play(false));
+    return () => {
+      stop();
+      void context.close();
+    };
+  }, [playing]);
+  return (
+    <>
+      <select
+        aria-label="Tune"
+        value={tune}
+        onChange={(e) => {
+          play(false);
+          choose(e.target.value as Tune);
+        }}
+      >
+        {Object.entries(tuneNames).map(([tune, name]) => (
+          <option key={tune} value={tune}>
+            {name}
+          </option>
+        ))}
+      </select>
+      {window.AudioContext && (
+        <button className="secondary" onClick={() => play(!playing)}>
+          {playing ? "Stop" : "Listen"}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -387,7 +436,11 @@ function GameSettings({ state }: { state: Pick<Draft, "draft" | "edit"> }) {
 }
 
 // An imported quiz brings its own settings, also when it has none.
-const noSettings = { samePoints: undefined, secret: undefined };
+const noSettings = {
+  tune: undefined,
+  samePoints: undefined,
+  secret: undefined,
+};
 
 function ToolButtons({
   state,

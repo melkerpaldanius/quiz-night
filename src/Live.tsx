@@ -51,6 +51,8 @@ import {
   PersonalBadges,
 } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
+import { scoreFor } from "./music.ts";
+import { playMusic } from "./playMusic.ts";
 import { answerText, letterOf } from "./answers.ts";
 import { isClosest } from "./closest.ts";
 import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
@@ -537,7 +539,6 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   const [expired, setExpired] = useState(false);
   const identity = useRef<Identity | undefined>(undefined);
   const [muted, mute] = useState(false);
-  const audio = useRef<AudioContext | null>(null);
   const activeCode = useRef(initialPin);
   const pending = useRef(0);
   const exit = useRef(onExit);
@@ -562,7 +563,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
   const reader = useReader(host, state, muted || expired || !online);
-  useMusic({ state, audio, muted: muted || reader.reading, expired, online });
+  useMusic(host, state, muted || reader.reading || expired || !online);
   return {
     host,
     contrast: useContrast(host),
@@ -581,7 +582,6 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     reader,
     muted,
     mute,
-    audio,
     join: (pin: string, name: string) => join(connection, pin, name),
     request: (event: string, data: object, done?: (ack: Ack) => void) =>
       request(connection, event, data, done),
@@ -590,65 +590,38 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
 
 type Session = ReturnType<typeof useSession>;
 
-function useMusic({
-  state,
-  audio,
-  muted,
-  expired,
-  online,
-}: Pick<Session, "state" | "audio" | "muted" | "expired" | "online">) {
-  useEffect(
-    () => () => {
-      void audio.current?.close();
-    },
-    [],
-  );
-
+// Browsers play nothing before a click on the page. The host has clicked Start
+// game, but not after a reload. Then the first click anywhere starts the music.
+function useAudio(wanted: boolean) {
+  const [audio, open] = useState<AudioContext>();
+  const [sounding, sound] = useState(false);
   useEffect(() => {
-    const context = audio.current;
-    if (
-      !context ||
-      muted ||
-      expired ||
-      !online ||
-      !state?.music ||
-      state.phase === "loading" ||
-      state.phase === "results" ||
-      state.phase === "lobby"
-    )
-      return;
-    const notes =
-      state.phase === "question"
-        ? [262, 330, 392, 523, 494, 392, 330, 294]
-        : state.phase === "locked"
-          ? [165, 165, 185, 185, 196, 220, 247, 277, 294, 330, 349, 392]
-          : state.phase === "finished"
-            ? [392, 494, 587, 784, 659, 784, 988, 1175]
-            : [392, 494, 587, 784];
-    let step = 0;
-    function play() {
-      if (!context) return;
-      const osc = context.createOscillator(),
-        gain = context.createGain();
-      osc.frequency.value = notes[step++ % notes.length];
-      osc.connect(gain).connect(context.destination);
-      gain.gain.value = state?.phase === "locked" ? 0.035 : 0.08;
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        context.currentTime + 0.36,
-      );
-      osc.start();
-      osc.stop(context.currentTime + 0.38);
-    }
-    play();
-    const id = setInterval(
-      () => {
-        if (state.phase === "question" || step < notes.length) play();
-      },
-      state.phase === "question" ? 440 : state.phase === "locked" ? 109 : 150,
-    );
-    return () => clearInterval(id);
-  }, [state?.phase, state?.music, muted, expired, online]);
+    if (!wanted || !window.AudioContext) return;
+    const context = new AudioContext();
+    const follow = () => sound(context.state === "running");
+    const wake = () => void context.resume();
+    follow();
+    open(context);
+    context.addEventListener("statechange", follow);
+    addEventListener("pointerdown", wake);
+    addEventListener("keydown", wake);
+    return () => {
+      context.removeEventListener("statechange", follow);
+      removeEventListener("pointerdown", wake);
+      removeEventListener("keydown", wake);
+      void context.close();
+    };
+  }, [wanted]);
+  return sounding ? audio : undefined;
+}
+
+function useMusic(host: boolean, state: State | undefined, silent: boolean) {
+  const audio = useAudio(host && !!state?.music);
+  const { phase, tune } = state ?? {};
+  useEffect(() => {
+    const score = phase && scoreFor(phase, tune);
+    if (audio && score && !silent) return playMusic(audio, score);
+  }, [audio, phase, tune, silent]);
 }
 
 type Connection = Pick<Props, "socket" | "host" | "initialPin"> & {
@@ -1340,7 +1313,7 @@ function Stage({
 export function Live(props: Props) {
   const session = useSession(props);
   const { host, network, onExit } = props;
-  const { online, error, state, audio } = session;
+  const { online, error, state } = session;
   const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
@@ -1348,10 +1321,6 @@ export function Live(props: Props) {
   const lobby = s.phase === "lobby";
   const revealing = isShow(s);
   function next(s: State) {
-    if (s.music && window.AudioContext) {
-      audio.current ??= new AudioContext();
-      void audio.current.resume();
-    }
     session.request("next", expected(s));
   }
   return (

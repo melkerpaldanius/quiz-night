@@ -30,6 +30,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Up to six answers for choice questions, polls, popular votes and ordering. Earlier versions cannot open a quiz with more than four.
 - Download every answer of a game or assignment as a CSV file.
 - Suggest a fun nickname when someone joins.
+- Quiet music in the lobby, and three tunes to choose from. Listen to them in the editor. Quizzes with music keep their tune.
 - Show the quiz in full screen.
 - Pick questions from your other quizzes.
 - End the evening after any question with a podium and a saved report.

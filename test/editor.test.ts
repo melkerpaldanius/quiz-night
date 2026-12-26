@@ -273,6 +273,13 @@ test("the settings of a quiz survive an export, and an old quiz has none", () =>
   const off = { ...old, samePoints: false, secret: false };
   assert.deepEqual(validate(off), old);
   assert.throws(() => validate({ ...old, samePoints: "yes" }));
+  const { theme, music: _, ...rest } = old;
+  const tune = (tune: string, music = true) =>
+    validate({ ...rest, theme, music, tune });
+  assert.equal(tune("moon").tune, "moon");
+  // Neither the first tune nor a silent quiz needs a note of it.
+  assert.ok(!("tune" in tune("owl")) && !("tune" in tune("moon", false)));
+  assert.throws(() => tune("waltz"));
 });
 
 test("every type with choices takes up to six answers, and the key can name each", () => {

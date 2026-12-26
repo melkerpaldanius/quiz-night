@@ -759,9 +759,11 @@ test("ending a secret evening early reveals the standings too", async () => {
 
 test("the quiz decides about music, and its title is on every screen and the report", async () => {
   for (const music of [true, false]) {
-    const quiz = { title: "Friday trivia", music };
+    const tune = music ? ("moon" as const) : undefined;
+    const quiz = { title: "Friday trivia", music, tune };
     const game = party(room([item()], { quiz }), "Ari");
     assert.equal(game.state().music, music);
+    assert.equal(game.state().tune, music ? "moon" : undefined);
     await game.play([0]);
     assert.equal(game.phones[0].screen.state!.title, "Friday trivia");
     game.next();

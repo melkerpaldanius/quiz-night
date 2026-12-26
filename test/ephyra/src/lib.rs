@@ -382,6 +382,9 @@ impl Item {
 /// What a host chooses for a whole quiz.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Arbitrary)]
 pub struct Rules {
+    /// 0 is silent, 1 the first tune, and 2 and 3 the others.
+    #[ephyra(gen = gens::int(0u8..=3))]
+    pub tune: u8,
     pub same_points: bool,
     pub secret: bool,
 }
@@ -392,7 +395,11 @@ pub fn quiz_json(id: &str, title: &str, items: &[Item]) -> Value {
 
 /// Field order matches src/quiz.ts, which decides a saved quiz's version.
 pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
-    let mut quiz = json!({"id": id, "title": title, "theme": "#005050", "music": false});
+    let mut quiz =
+        json!({"id": id, "title": title, "theme": "#005050", "music": rules.tune > 0});
+    if rules.tune > 1 {
+        quiz["tune"] = json!(["moon", "firefly"][rules.tune as usize - 2]);
+    }
     if rules.same_points {
         quiz["samePoints"] = json!(true);
     }

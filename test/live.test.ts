@@ -832,7 +832,27 @@ test("room ratings are labelled as averages and highlights stay within a small p
   }
 });
 
-test("optional host music changes with the reveal, respects mute and stops after the results", async (t) => {
+// A browser plays nothing before a real click. Here a test's own scripts count
+// as one, so hold the sound back until the page is clicked.
+const waitForClick = () => {
+  let clicked = false;
+  addEventListener("pointerdown", () => (clicked = true), { capture: true });
+  const Real = AudioContext;
+  window.AudioContext = class extends Real {
+    woken = false;
+    get state() {
+      return this.woken ? super.state : "suspended";
+    }
+    async resume() {
+      if (!clicked) return;
+      await super.resume();
+      this.woken = true;
+      this.dispatchEvent(new Event("statechange"));
+    }
+  };
+};
+
+test("optional host music starts in the lobby, changes with the reveal, respects mute and stops after the results", async (t) => {
   const page = await setup(t);
   await page.setViewportSize({ width: 1280, height: 720 });
   // Keep wall time between Playwright commands from adding a final drum note
@@ -850,8 +870,9 @@ test("optional host music changes with the reveal, respects mute and stops after
       state.notes.push(this.frequency.value);
       return original.call(this, when);
     };
-    state.tv("lobby", { music: true });
   });
+  await page.evaluate(waitForClick);
+  await page.evaluate("window.tv('lobby',{music:true})");
   const stage = (phase: string) =>
     page.evaluate(
       ({ phase, question }) =>
@@ -859,6 +880,23 @@ test("optional host music changes with the reveal, respects mute and stops after
       { phase, question: picture },
     );
   const notes = async () => page.evaluate<number[]>("window.notes.splice(0)");
+  // As after a reload, the browser plays nothing before a click on the page.
+  await page.clock.runFor(2000);
+  assert.deepEqual(await notes(), []);
+  await page.getByRole("heading", { name: "Capital cities" }).click();
+  await page.waitForFunction("window.notes.length");
+  assert.equal((await notes())[0], 262);
+  await page.getByRole("button", { name: "Mute music" }).click();
+  await notes();
+  await page.clock.runFor(2000);
+  assert.deepEqual(await notes(), []);
+  await page.getByRole("button", { name: "Enable music" }).click();
+  await page.clock.runFor(2000);
+  assert.ok((await notes()).length >= 2);
+  // Others arrive all the time. The tune goes on instead of starting over.
+  await page.evaluate("window.fire('progress',{ranks:[]})");
+  assert.deepEqual(await notes(), []);
+  await page.evaluate("window.tv('lobby',{music:true})");
   assert.deepEqual(await notes(), []);
   await page.getByRole("button", { name: "Start quiz" }).click();
   await stage("question");
@@ -891,6 +929,26 @@ function teamStandings(...otherNames: string[]) {
     movement: i ? 2 : -1,
   }));
 }
+
+test("the lobby plays the tune of the quiz, and phones stay silent", async (t) => {
+  const page = await setup(t);
+  await page.evaluate(() => {
+    const state = window as any;
+    state.notes = [];
+    state.contexts = 0;
+    const original = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when?: number) {
+      state.notes.push(this.frequency.value);
+      return original.call(this, when);
+    };
+    state.tv("lobby", { music: true, me: { name: "Flo", score: 0 } }, false);
+  });
+  await page.getByRole("heading").first().click();
+  assert.equal(await page.evaluate("window.notes.length"), 0);
+  await page.evaluate("window.tv('lobby',{music:true,tune:'moon'})");
+  await page.getByRole("heading", { name: "Capital cities" }).click();
+  await page.waitForFunction("window.notes[0]===220");
+});
 
 test("similar TV names stay distinct beside rank movements without changing full names", async (t) => {
   const p = await setup(t);
@@ -1960,7 +2018,8 @@ test("read aloud uses only installed host voices, pauses music, respects mute an
   );
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("button", { name: "Start quiz" }).click();
-  await page.evaluate("tv('question',{music:true})");
+  // The lobby had music of its own.
+  await page.evaluate("notes=0;tv('question',{music:true})");
   assert.deepEqual(await page.evaluate("spoken"), [
     ["Which is the capital of France?", "en", "en-US"],
   ]);
