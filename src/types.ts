@@ -13,7 +13,10 @@ export const kinds = [
   "cloud",
 ] as const;
 export type Kind = (typeof kinds)[number];
-export type Answer = number[] | string;
+// What a host marks as right: the places of choices, or a text.
+export type Key = number[] | string;
+// What one player sends. Several words of a cloud are a list of texts.
+export type Answer = Key | string[];
 export type Motion = "glide" | "pop" | "bounce";
 // A draft can lack the photo. A saved quiz cannot.
 export type Meme = { image?: string; text: string; motion: Motion };
@@ -23,11 +26,13 @@ export type Question = {
   image?: string;
   stepPhoto?: boolean;
   options: { text: string; image?: string }[];
-  correct: Answer;
+  correct: Key;
   // Other spellings of a typed answer that are just as right.
   accept?: string[];
   // A number where the nearest guess wins, instead of only the exact one.
   closest?: boolean;
+  // How many words of a cloud each player may send, when it is more than one.
+  words?: number;
   // Worth twice as much, and announced as such.
   golden?: boolean;
   seconds: number;
@@ -51,7 +56,9 @@ export type Rank = {
   streak?: number;
 };
 export type Result = {
-  hidden?: boolean;
+  // Taken off the screens by a host. Of several words, only these, as people
+  // read them.
+  hidden?: boolean | string[];
   answer: Answer;
   name?: string;
   points: number;

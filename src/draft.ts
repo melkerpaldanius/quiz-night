@@ -31,7 +31,7 @@ export function changeQuestionType(q: Question, next: Kind): Question {
     }
   }
   // These only make sense for the typed answer that they were chosen for.
-  const { accept: _, closest: __, golden, ...kept } = q;
+  const { accept: _, closest: __, words: ___, golden, ...kept } = q;
   const changed = { ...kept, ...init, prompt: q.prompt, seconds: q.seconds };
   return golden && awardsPoints(changed) ? { ...changed, golden } : changed;
 }

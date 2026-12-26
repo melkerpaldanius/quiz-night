@@ -4,6 +4,7 @@ import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
 import { spreadsheetRows, type Row } from "./spreadsheet.ts";
+import { maxWords, wordLimit } from "./words.ts";
 import * as z from "zod";
 import {
   kinds,
@@ -214,6 +215,7 @@ const schema = z.object({
         accept: z.array(z.string().trim().max(180)).optional(),
         closest: z.boolean().optional(),
         golden: z.boolean().optional(),
+        words: z.number().int().min(1).max(maxWords).optional(),
         seconds: z.number().int().min(5).max(300),
         meme: meme.optional(),
       }),
@@ -229,6 +231,7 @@ function dropUnused(q: Question) {
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
   if (!isClosest(q)) delete q.closest;
+  if (wordLimit(q) === 1) delete q.words;
   if (!q.golden || !awardsPoints(q)) delete q.golden;
 }
 

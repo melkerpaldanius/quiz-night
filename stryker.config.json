@@ -19,7 +19,8 @@
     "src/secrecy.ts",
     "src/spreadsheet.ts",
     "src/text.ts",
-    "src/verdicts.ts"
+    "src/verdicts.ts",
+    "src/words.ts"
   ],
   "ignorePatterns": [
     "dist",

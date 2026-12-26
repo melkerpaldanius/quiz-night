@@ -57,6 +57,7 @@ import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
 import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
+import { isWords } from "./words.ts";
 
 function tiles(q: Question) {
   return q.type === "rating"
@@ -303,7 +304,8 @@ function Bar({
   responses: Result[];
 }) {
   const count = responses.filter(
-    ({ answer }) => Array.isArray(answer) && answer.includes(index),
+    ({ answer }) =>
+      Array.isArray(answer) && !isWords(answer) && answer.includes(index),
   ).length;
   const position = Array.isArray(q.correct) ? q.correct.indexOf(index) : -1;
   const order = q.type === "order";
