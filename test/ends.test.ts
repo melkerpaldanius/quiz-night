@@ -153,28 +153,36 @@ test("for every size of a room, no answer is lost or counted twice", () => {
   }
 });
 
-test("marks on one step pile up, and a crowd overlaps instead of leaving the line", () => {
-  const counts = (...at: [number, number][]) => {
-    const list = Array(11).fill(0);
-    for (const [step, n] of at) list[step] = n;
-    return list as number[];
-  };
-  // Four marks fill the height. Fewer leave it empty above them.
-  assert.deepEqual(pile(counts([2, 1], [9, 3]), 3), [
-    { step: 2, height: 0 },
-    { step: 9, height: 0 },
-    { step: 9, height: 1 / 3 },
-    { step: 9, height: 2 / 3 },
+const counted = (...at: [number, number][]) => {
+  const list = Array<number>(11).fill(0);
+  for (const [step, n] of at) list[step] = n;
+  return list;
+};
+
+test("marks on one step stand side by side and then above each other", () => {
+  // Three rows of three fill the height. Fewer leave it empty above them.
+  assert.deepEqual(pile(counted([2, 1], [9, 5]), 5), [
+    { step: 2, aside: 0, height: 0 },
+    { step: 9, aside: -1, height: 0 },
+    { step: 9, aside: 0, height: 0 },
+    { step: 9, aside: 1, height: 0 },
+    { step: 9, aside: -0.5, height: 0.5 },
+    { step: 9, aside: 0.5, height: 0.5 },
   ]);
-  const crowd = pile(counts([0, 40], [10, 100]), 100);
-  assert.equal(crowd.length, 140);
+  const nine = pile(counted([4, 9]), 9);
+  assert.deepEqual([...new Set(nine.map(({ height }) => height))], [0, 0.5, 1]);
+});
+
+test("a crowd overlaps instead of leaving the line, and its piles compare", () => {
+  const crowd = pile(counted([0, 39], [10, 99]), 99);
+  assert.equal(crowd.length, 138);
   assert.ok(crowd.every(({ height }) => height >= 0 && height <= 1));
   const top = (step: number) =>
     Math.max(...crowd.filter((m) => m.step === step).map((m) => m.height));
   assert.equal(top(10), 1);
-  // The heights compare, so 40 marks are 40 % as high.
-  assert.ok(Math.abs(top(0) - 0.39) < 0.01);
-  assert.equal(new Set(crowd.map((m) => m.step + " " + m.height)).size, 140);
+  // 13 rows against 33.
+  assert.equal(top(0), 12 / 32);
+  assert.equal(new Set(crowd.map((mark) => JSON.stringify(mark))).size, 138);
 });
 
 test("a split room cannot be taken for one that agrees on the middle", () => {

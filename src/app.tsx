@@ -26,6 +26,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Picture } from "./Picture.tsx";
+import { EndsBoard } from "./Ends.tsx";
 import { SpotPhoto } from "./Spot.tsx";
 import { Live, Vote } from "./Live.tsx";
 import { TeamReport } from "./Teams.tsx";
@@ -302,6 +303,9 @@ function ReportRound({
           area={question.correct}
           marks={round.results.map(({ answer }) => answer)}
         />
+      )}
+      {question.type === "ends" && round.results.length > 0 && (
+        <EndsBoard q={question} results={round.results} />
       )}
       {question.options.map(
         (option, index) =>

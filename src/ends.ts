@@ -54,18 +54,27 @@ export function placements(
   });
 }
 
-// So many marks fit above each other without touching.
-const fitting = 4;
+// Marks on one step stand side by side, and so many rows fit above each other.
+const abreast = 3;
+const fittingRows = 3;
 
-// A mark for everyone. `height` goes from 0 on the line to 1 at the top. `most`
-// is the largest number on one step of any thing, so that all piles compare.
-export const pile = (counts: number[], most: number) =>
-  counts.flatMap((count, step) =>
-    Array.from({ length: count }, (_, i) => ({
-      step,
-      height: i / (Math.max(most, fitting) - 1),
-    })),
+// A mark for everyone. `aside` counts marks from the middle of the step, and
+// `height` goes from 0 on the line to 1 at the top. `most` is the largest number
+// on one step of any thing, so that all piles compare.
+export function pile(counts: number[], most: number) {
+  const rows = Math.max(fittingRows, Math.ceil(most / abreast));
+  return counts.flatMap((count, step) =>
+    Array.from({ length: count }, (_, i) => {
+      const row = Math.floor(i / abreast);
+      const inRow = Math.min(abreast, count - row * abreast);
+      return {
+        step,
+        aside: (i % abreast) - (inRow - 1) / 2,
+        height: row / (rows - 1),
+      };
+    }),
   );
+}
 
 const inWords = new Intl.ListFormat("en-GB");
 
@@ -99,4 +108,6 @@ export function leftToPlace(steps: (number | undefined)[]) {
   return left ? left + " left to place" : "Everything has a place";
 }
 
-export const ownSteps = (answer?: Answer) => answer && [...answer].map(Number);
+// The steps of one answer, as numbers.
+export const ownSteps = (answer?: Answer): number[] =>
+  answer ? [...answer].map(Number) : [];

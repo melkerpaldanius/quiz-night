@@ -11,6 +11,7 @@ import {
 import {
   kindNames,
   blank,
+  fewestAnswers,
   parsePaste,
   validate,
   hasChoiceKey,
@@ -32,6 +33,7 @@ import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
 import { awardsPoints } from "./scoring.ts";
 import { SpotFields } from "./SpotFields.tsx";
+import { EndsFields } from "./EndsFields.tsx";
 import { reward } from "./verdicts.ts";
 import { WordsPerPlayer } from "./Words.tsx";
 import {
@@ -57,6 +59,7 @@ const hint: Partial<Record<Kind, string>> = {
   anonymous: "A vote without names or points.",
   favorites:
     "Players put all the answers in order, with their favorite first. The room gets one combined order. No points.",
+  ends: "Name two ends and one to six things. Players place each thing on the line between them, and the shared screen shows where the room stands. No points.",
   text: "Players type an answer. Capitals and quote styles are ignored. Accents count.",
   number: "Enter the exact number players should guess.",
   order:
@@ -809,6 +812,7 @@ function Answers({ state }: { state: AnswerFields }) {
   const { options, type } = q;
   return (
     <>
+      {type === "ends" && <EndsFields state={state} />}
       {options.map((_, i) => (
         <Choice key={i} state={state} index={i} />
       ))}
@@ -816,7 +820,7 @@ function Answers({ state }: { state: AnswerFields }) {
         options.length < maxAnswers &&
         type !== "boolean" && (
           <button className="secondary" onClick={() => update(addChoice(q))}>
-            Add answer
+            Add {type === "ends" ? "thing" : "answer"}
           </button>
         )}
       {typeof q.correct === "string" && <TypedKey state={state} />}
@@ -887,6 +891,7 @@ function Choice({ state, index: i }: { state: AnswerFields; index: number }) {
   const { q, update, feedback, issue, run } = state;
   const { options, type } = q;
   const o = options[i];
+  const name = (type === "ends" ? "Thing " : "Answer ") + (i + 1);
   function setChoice(i: number, patch: Partial<Question["options"][number]>) {
     update({
       options: options.map((o, j) => (j === i ? { ...o, ...patch } : o)),
@@ -897,25 +902,25 @@ function Choice({ state, index: i }: { state: AnswerFields; index: number }) {
       <AnswerKey state={state} index={i} />
       <input
         type="text"
-        aria-label={"Answer " + (i + 1)}
+        aria-label={name}
         {...feedback("option-" + i)}
         value={o.text}
         disabled={type === "boolean"}
-        placeholder={"Answer " + (i + 1)}
+        placeholder={name}
         maxLength={120}
         onChange={(e) => setChoice(i, { text: e.target.value })}
       />
       <Photo
         run={run}
-        label={"Answer " + (i + 1) + " photo"}
+        label={name + " photo"}
         invalid={issue?.field === "photo-" + i}
         value={o.image}
         change={(image) => setChoice(i, { image })}
       />
-      {options.length > 2 && (
+      {options.length > fewestAnswers(type) && (
         <button
           className="secondary"
-          aria-label={"Remove answer " + (i + 1)}
+          aria-label={"Remove " + name.toLowerCase()}
           onClick={() => update(removeChoice(q, i))}
         >
           ×

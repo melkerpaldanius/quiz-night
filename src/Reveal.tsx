@@ -150,6 +150,7 @@ const voteNames: Partial<Record<Question["type"], string>> = {
   rating: "Room average",
   cloud: "Word cloud",
   favorites: "The room’s favorite",
+  ends: "Between two ends",
   open: "Open answers",
 };
 

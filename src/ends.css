@@ -1,0 +1,256 @@
+/* Between two ends: the names above a line for each thing. */
+.ends {
+  --dot: 0.55em;
+  --diamond: 0.85em;
+  --mark: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.live-tv .ends {
+  --dot: 0.62em;
+  --mark: var(--mint);
+}
+.ends ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ends li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.7em;
+  padding-block: 0.4em;
+  border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+.end-thing {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.end-thing img {
+  flex: none;
+  max-width: 4em;
+  max-height: 3em;
+  border-radius: 6px;
+  background: white;
+}
+.end-names {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.2em;
+  padding-block: 0.3em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.end-names b:first-child::before {
+  content: "←\00a0" / "";
+}
+.end-names b:last-child {
+  text-align: right;
+}
+.end-names b:last-child::after {
+  content: "\00a0→" / "";
+}
+
+/* Everyone's marks stand on the line, up to three side by side. The average hangs below it, and the
+   player's own mark below that, so that nothing covers anything else. */
+.end-line {
+  grid-column: 1 / -1;
+  position: relative;
+  height: calc(3 * var(--dot) + 3px);
+  margin: 0.3em calc(1.5 * var(--dot)) 1.2em;
+  border-bottom: 2px solid currentColor;
+}
+.end-line::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: 0.5em;
+  border-left: 2px solid currentColor;
+}
+.ends i {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--dot);
+  height: var(--dot);
+  translate: -50% 0;
+  font-style: normal;
+}
+.ends .end-mark {
+  margin-left: calc(var(--aside, 0) * var(--dot));
+  bottom: calc(1px + var(--height, 0) * (100% - var(--dot) - 1px));
+  border-radius: 50%;
+  border: 1px solid var(--paper);
+  background: var(--mark);
+}
+.live-tv .ends .end-mark {
+  border-color: var(--ink);
+}
+.ends .end-average {
+  --dot: var(--diamond);
+  top: calc(100% + 0.25em);
+  rotate: 45deg;
+  border: 2px solid var(--ink);
+  outline: 1px solid white;
+  background: var(--yellow);
+}
+.end-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 1.2em;
+  font-size: 0.85em;
+}
+.ends .end-legend i {
+  position: static;
+  display: inline-block;
+  translate: none;
+  margin-inline: 0.2em;
+}
+.ends .end-mine {
+  top: calc(100% + 1.9em);
+  width: auto;
+  height: auto;
+  font-size: 0.85em;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.end-mine::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 105%;
+  height: 1.8em;
+  border-left: 2px dotted currentColor;
+}
+.end-line:has(.end-mine) {
+  margin-bottom: 2.6em;
+}
+
+/* A phone puts the marks. The names stay in view above many things. */
+.ends-vote .end-names {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+.study .end-names,
+.live[data-contrast] .ends-vote .end-names {
+  background: white;
+}
+.ends-vote small {
+  font-weight: 600;
+}
+.ends-vote input {
+  --grip: 34px;
+  grid-column: 1 / -1;
+  appearance: none;
+  outline-offset: -2px;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.ends-vote input::-webkit-slider-runnable-track {
+  height: var(--grip);
+  background: linear-gradient(currentColor, currentColor) center / 100% 3px
+    no-repeat;
+}
+.ends-vote input::-moz-range-track {
+  height: 3px;
+  background: currentColor;
+}
+.ends-vote input::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--grip);
+  height: var(--grip);
+  border: 2px dashed currentColor;
+  border-radius: 50%;
+  background: white;
+}
+.ends-vote input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--grip);
+  height: var(--grip);
+  border: 2px dashed currentColor;
+  border-radius: 50%;
+  background: white;
+}
+.ends-vote [data-placed] input::-webkit-slider-thumb {
+  border: 3px solid var(--ink);
+  background: radial-gradient(var(--ink) 0 4px, var(--yellow) 5px);
+  touch-action: none;
+}
+.ends-vote [data-placed] input::-moz-range-thumb {
+  border: 3px solid var(--ink);
+  background: radial-gradient(var(--ink) 0 4px, var(--yellow) 5px);
+}
+.vote .end-left {
+  margin: 12px 0 0;
+}
+.end-left + .vote-submit {
+  margin-top: 12px;
+}
+
+/* The shared screen has the width for the name beside the line. Six things
+   have to fit it, with photos or many words. */
+@media (min-width: 741px) {
+  .live-tv .ends :is(li, .end-head) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 2.6em;
+    gap: 0 1em;
+  }
+  .live-tv .ends[data-wordy] :is(li, .end-head) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.6em;
+  }
+  .live-tv .ends[data-few] {
+    font-size: 1.35em;
+  }
+  .live-tv .end-names,
+  .live-tv .ends .end-line {
+    grid-area: 1 / 2;
+  }
+  .live-tv .ends li > b {
+    grid-area: 1 / 3;
+  }
+  .live-tv .ends[data-many] {
+    --dot: 0.5em;
+    --diamond: 0.7em;
+  }
+  .live-tv .ends[data-many] .end-average {
+    top: calc(100% + 0.15em);
+  }
+  .live-tv .ends[data-many] :is(li, .end-names) {
+    padding-block: 0.1em;
+  }
+  .live-tv .ends[data-many] .end-line {
+    margin-block: 0.1em 0.9em;
+  }
+  .live-tv .ends[data-many] .end-names {
+    font-size: 0.85em;
+  }
+  .live-tv[data-phase="question"] .ends .end-line {
+    height: 1em;
+    margin-bottom: 0.7em;
+  }
+  .live-tv .end-thing img {
+    max-height: 5vh;
+  }
+  .live-tv .ends[data-wordy] .end-thing {
+    font-size: 0.72em;
+  }
+  .live-tv
+    .live-prompt:has(~ .ends[data-many], ~ fieldset .ends[data-many])
+    img {
+    max-height: 8vh;
+  }
+}
