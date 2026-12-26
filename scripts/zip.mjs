@@ -12,6 +12,7 @@ const files = [
   "dist/app.css",
   "dist/app.js",
   "dist/qr.js",
+  "dist/quiz-file.js",
   "Phone test/Phone check.json",
   "Phone test/Run the check.html",
   "Third party notices.txt",

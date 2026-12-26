@@ -44,4 +44,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Give Firefox an audio output for the assignment clip
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=quiz
+          pactl set-default-sink quiz
       - run: npm run test:phones -- ${{ matrix.browser }}

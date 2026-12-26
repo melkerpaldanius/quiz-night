@@ -1,7 +1,7 @@
 import { Picture } from "./Picture.tsx";
 import { useEffect, useState } from "react";
 import { firstAdded, insertQuestions } from "./draft.ts";
-import { kindNames } from "./quiz.ts";
+import { kindNames } from "./quizDraft.ts";
 import type { Quiz, QuizSummary } from "./types.ts";
 
 type Props = {

@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import QRCode from "qrcode";
 import { launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
+import { soundUrl, wav } from "../test/sound.ts";
 import { rounds } from "./rehearsal.mjs";
 
 const folder = new URL("../docs/screens/", import.meta.url).pathname;
@@ -56,6 +57,24 @@ const party = {
         text: "Three hearts, and I still forgot your birthday.",
         motion: "pop",
       },
+    },
+  ],
+};
+
+// A round of its own, so that the other pictures keep their numbers.
+const tunes = {
+  id: "tunes",
+  title: "Name that tune",
+  theme: "#3156d3",
+  music: false,
+  questions: [
+    {
+      type: "single",
+      prompt: "Which instrument is playing?",
+      options: options("Clarinet", "Cello", "Tuning fork", "Harp"),
+      correct: [2],
+      seconds: 30,
+      clip: soundUrl("wav", wav(60)),
     },
   ],
 };
@@ -292,6 +311,23 @@ async function captureGame(host) {
   await click(host, "Finish");
 }
 
+async function captureSound(host) {
+  await post("save", { quiz: tunes });
+  await click(host, "Library");
+  await host.locator(".pack").filter({ hasText: tunes.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+  await phone.getByLabel("Nickname").fill("Ari");
+  await click(phone, "Join game");
+  await host.getByText("1 joined").waitFor();
+  await click(host, "Start quiz");
+  await phone.getByText("Listen to the shared screen").waitFor();
+  await host.getByRole("button", { name: "Stop sound" }).waitFor();
+  await settle(host);
+  await pair("sound", host, phone);
+}
+
 async function captureFavorites() {
   await post("save", { quiz: outing });
   const host = await open("/", 1280, 720);
@@ -526,6 +562,7 @@ try {
   await captureConnect(host);
   await captureSpot(host);
   await captureTeams(host);
+  await captureSound(await open("/", 1280, 720));
   await captureWorksheet();
 } finally {
   await browser.close();

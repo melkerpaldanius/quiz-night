@@ -1,7 +1,7 @@
 import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
 import { isCard, nameAt } from "./cards.ts";
-import { blank, checkSize, fewestAnswers, hasChoiceKey } from "./quiz.ts";
+import { blank, checkSize, fewestAnswers, hasChoiceKey } from "./quizDraft.ts";
 import { isEmptyMeme } from "./meme.ts";
 import { awardsPoints, hasKey, valid, validKey } from "./scoring.ts";
 
@@ -112,6 +112,7 @@ export function isUntouched([q, ...more]: Question[]) {
     !q.text &&
     !q.image &&
     !q.ends?.some(Boolean) &&
+    !q.clip &&
     !(typeof q.correct === "string" && q.correct) &&
     (!q.meme || isEmptyMeme(q.meme)) &&
     q.options.every((option) => !option.text && !option.image)

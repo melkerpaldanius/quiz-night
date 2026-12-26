@@ -19,10 +19,13 @@ import type { Quiz, QuizSummary, Report } from "./types.ts";
 export class UnreadableSnapshot extends Error {
   constructor() {
     super(
-      "Could not read a saved quiz or photo. Restore the missing files from your backup.",
+      "Could not read a saved quiz, photo or sound. Restore the missing files from your backup.",
     );
   }
 }
+
+// Photos and sounds are files of their own beside the database.
+const isFile = (key: string) => key === "image" || key === "clip";
 
 // A photo's name promises its whole content. Write it under another name first,
 // so that a full disk or a crash cannot leave part of it behind that promise.
@@ -54,10 +57,10 @@ export class Store {
     );
   }
 
-  // Quizzes, assigned copies and reports can all refer to the same immutable photo.
+  // Quizzes, assigned copies and reports can all refer to the same immutable file.
   encode(snapshot: Quiz | Report) {
     return JSON.stringify(snapshot, (key, value) => {
-      if (key !== "image" || !value) return value;
+      if (!isFile(key) || !value) return value;
       const [prefix, data] = value.split(",");
       const hash = checksum(value);
       const path = join(this.images, hash);
@@ -70,7 +73,7 @@ export class Store {
       return JSON.parse(body, (key, value) => {
         if (value?.type === "number" && typeof value.correct === "string")
           value.correct = normalizeNumberKey(value.correct);
-        if (key !== "image") return value;
+        if (!isFile(key)) return value;
         const [prefix, hash] = value.split(",");
         // The first release stored photos inline in assignments and reports.
         if (!/^[a-f0-9]{64}$/.test(hash)) {
@@ -98,12 +101,12 @@ export class Store {
     const row = this.db.prepare("SELECT body FROM quizzes WHERE id=?").get(id);
     return row ? this.decode<Quiz>(String(row.body)) : undefined;
   }
-  // Reads the names of the photos and leaves the files alone, because all photos
+  // Reads the names of photos and sounds and leaves the files alone, because all
   // of a library together can be too much for one answer and for a running game.
   private summarize(body: string): QuizSummary {
     try {
       const quiz = JSON.parse(body, (key, value) => {
-        if (key === "image")
+        if (isFile(key))
           accessSync(join(this.images, value.split(",")[1]), constants.R_OK);
         return value;
       }) as Quiz;

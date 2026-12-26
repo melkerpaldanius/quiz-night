@@ -202,6 +202,8 @@ test("a copied question and an exported quiz keep the ends", async (t) => {
   assert.equal(await left.inputValue(), "Beach");
   await click(page, "Paste quiz");
   await page.getByLabel("Paste questions").fill(exported);
+  // It takes the place of the draft, once the host agrees.
+  page.once("dialog", (dialog) => dialog.accept());
   await click(page, "Insert questions");
   await page.getByText("Question 1 of 1").waitFor();
   assert.equal(await left.inputValue(), "Beach");
