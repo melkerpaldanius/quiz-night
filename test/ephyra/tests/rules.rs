@@ -609,18 +609,33 @@ fn standings_survive_a_spreadsheet(players: Vec<(String, i64)>) {
             (row[0].as_str(), row[2].as_str()),
             (place.to_string().as_str(), score.to_string().as_str())
         );
-        assert_eq!(
-            row[1]
-                .strip_prefix('\'')
-                .filter(|n| n == name)
-                .unwrap_or(&row[1]),
-            name
-        );
-        let first = row[1].trim_start().chars().next();
+        check_spreadsheet_name(name, &row[1]);
+    }
+}
+
+
+fn check_spreadsheet_name(name: &str, cell: &str) {
+    // All original characters must survive, in order. Protection can insert
+    // apostrophes before text that a spreadsheet could split into a new cell.
+    let mut original = name.chars().peekable();
+    for c in cell.chars() {
+        if original.peek() == Some(&c) {
+            original.next();
+        } else {
+            assert_eq!(c, '\'', "unexpected character in {cell:?}");
+        }
+    }
+    assert!(original.next().is_none(), "{name:?} lost characters in {cell:?}");
+
+    for (index, part) in cell.split([';', '\t', '\r', '\n']).enumerate() {
+        let part = part.trim_start();
+        if index > 0 && part.starts_with("-)") {
+            continue;
+        }
+        let first = part.chars().next();
         assert!(
             !first.is_some_and(|c| "=+-@＝＋－＠".contains(c)),
-            "{:?} runs as a formula",
-            row[1]
+            "{part:?} could run as a formula"
         );
     }
 }

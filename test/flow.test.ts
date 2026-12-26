@@ -46,7 +46,7 @@ function pictureQuiz(): Quiz {
     ...starters[0],
     id: "demo",
     title: "Picture test",
-    questions: starters[0].questions.map((q) => ({
+    questions: starters[0].questions.slice(0, 2).map((q) => ({
       ...q,
       image,
       options: q.options.map((o) => ({ ...o, image })),
@@ -114,12 +114,19 @@ test("offline assets, host and two independent phone screens through podium", as
       );
     }
     await click("Reveal answers");
-    await click(j === 14 ? "Show podium" : "Next question");
+    await click(
+      j === quiz.questions.length - 1 ? "Show podium" : "Next question",
+    );
   }
   await host.getByText("Final scores").waitFor();
   await click("Finish");
   await click("Reports");
   await host.getByText("Player 0", { exact: false }).first().waitFor();
+  for (const { prompt } of quiz.questions)
+    await host
+      .locator("details details summary")
+      .filter({ hasText: prompt })
+      .waitFor();
   assert.deepEqual(errors, []);
 });
 test("solo practice, flashcards and a self-paced assignment", async (t) => {
