@@ -290,12 +290,7 @@ type SavedQuiz = { id: string; version?: string; old?: string };
 type OpenTask = { id: string; questions: Question[] };
 type Post = (action: string, body: Json, auth?: boolean) => Promise<Json>;
 
-async function quizAction(
-  step: Json,
-  saved: SavedQuiz[],
-  tasks: OpenTask[],
-  post: Post,
-) {
+async function quizAction(step: Json, saved: SavedQuiz[], post: Post) {
   let reply: Json = null;
   const slot = saved.length ? saved[step.slot % saved.length] : undefined;
   switch (step.do) {
@@ -323,40 +318,36 @@ async function quizAction(
       reply = await post("delete", { id: slot.id, version: slot.version });
       if (reply.status === 200) saved.splice(saved.indexOf(slot), 1);
       break;
-    case "assign":
-      if (!slot) break;
-      reply = await post("assign", { id: slot.id });
-      if (reply.status === 200) {
-        const { id } = reply.body;
-        const { questions } = (await post("task", { id }, false)).body;
-        tasks.push({ id, questions });
-      }
-      break;
-    case "lastDate":
-      if (!tasks.length) break;
-      reply = await post("lastDate", {
-        id: tasks[step.slot % tasks.length].id,
-        until: step.until,
-      });
-      break;
-    case "submit":
-      if (!tasks.length) break;
-      const { id, questions } = tasks[step.slot % tasks.length];
-      reply = await post(
-        "submit",
-        {
-          id,
-          name: step.name,
-          answers: step.answers.map((answer: Json, i: number) =>
-            onScreen(questions[i], answer),
-          ),
-          attemptId: step.attempt,
-        },
-        false,
-      );
-      break;
   }
   return reply;
+}
+
+async function taskAction(
+  step: Json,
+  saved: SavedQuiz[],
+  tasks: OpenTask[],
+  post: Post,
+) {
+  if (step.do === "assign") {
+    if (!saved.length) return null;
+    const { id: quiz } = saved[step.slot % saved.length];
+    const reply = await post("assign", { id: quiz });
+    if (reply.status === 200) {
+      const { id } = reply.body;
+      const { questions } = (await post("task", { id }, false)).body;
+      tasks.push({ id, questions });
+    }
+    return reply;
+  }
+  if (!tasks.length) return null;
+  const { id, questions } = tasks[step.slot % tasks.length];
+  if (step.do === "lastDate")
+    return post("lastDate", { id, until: step.until });
+  const answers = step.answers.map((answer: Json, i: number) =>
+    onScreen(questions[i], answer),
+  );
+  const { name, attempt: attemptId } = step;
+  return post("submit", { id, name, answers, attemptId }, false);
 }
 
 function interruptPhoto(dir: string, step: Json) {
@@ -434,8 +425,13 @@ async function storage({ steps }: { steps: Json[] }) {
         case "interrupted":
           interruptPhoto(dir, step);
           break;
+        case "assign":
+        case "lastDate":
+        case "submit":
+          reply = await taskAction(step, saved, tasks, post);
+          break;
         default:
-          reply = await quizAction(step, saved, tasks, post);
+          reply = await quizAction(step, saved, post);
       }
       log.push(await snapshot(post, saved, tasks, reply));
     }
