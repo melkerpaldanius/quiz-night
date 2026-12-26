@@ -185,6 +185,32 @@ test("an interrupted script download shows a retry link that preserves the game 
   assert.equal(await p.getByLabel("Game PIN").inputValue(), "123456");
 });
 
+test("only a screen that shows a QR code downloads what draws it", async (t) => {
+  const { server, browser } = await browserFixture(t);
+  const visit = async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(6500);
+    const files: string[] = [];
+    page.on("request", (r) => files.push(new URL(r.url()).pathname));
+    return { page, files };
+  };
+  const host = await visit();
+  const phone = await visit();
+  // The first try fails, as when the Wi-Fi drops out for a moment.
+  await host.page.route("**/qr.js", (route) => route.abort(), { times: 1 });
+  const link = await saveAndStart(host.page, server, starters[0]);
+  await host.page.getByText("Could not create QR code.").waitFor();
+  await host.page.getByRole("button", { name: "Refresh addresses" }).click();
+  await host.page.getByAltText("Scan QR code").waitFor();
+  assert.ok(host.files.includes("/qr.js"));
+  await phone.page.goto(link);
+  await phone.page.getByLabel("Nickname").fill("Pat");
+  await phone.page.getByText("Join game").click();
+  await phone.page.getByText("You're in!").waitFor();
+  assert.ok(phone.files.includes("/app.js"));
+  assert.ok(!phone.files.includes("/qr.js"));
+});
+
 test(
   "a slow phone downloads the round pictures before a fresh voting timer starts",
   { timeout: 20000 },

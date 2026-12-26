@@ -1,5 +1,5 @@
 import { reportedAnswer } from "./answers.ts";
-import { awardsPoints, place } from "./scoring.ts";
+import { awardsPoints, isNameless, place } from "./scoring.ts";
 import { seenAs } from "./text.ts";
 import { teamOf } from "./teams.ts";
 import type { Rank, Report, Team } from "./types.ts";
@@ -27,7 +27,7 @@ export function standingsCsv(ranks: Rank[], teams?: Team[]) {
 // The rows of one question. Anonymous votes were shuffled when they were saved.
 // Sort them here as well, so that the file never depends on that.
 function answerRows({ question, results }: Report["rounds"][number]) {
-  const anonymous = question.type === "anonymous";
+  const anonymous = isNameless(question);
   const rows = results.map(({ name, answer, hidden, points, elapsedMs }) =>
     [
       textCell(question.prompt),

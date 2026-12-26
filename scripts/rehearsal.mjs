@@ -113,6 +113,14 @@ export const rounds = [
     "B B B B B B B B",
     8,
   ],
+  [
+    "open",
+    "What would you bring to a desert island?",
+    [],
+    [],
+    "rope matches water water hammock books sunscreen -",
+    null,
+  ],
 ].map(([type, prompt, labels, correct, steps, right], i) => ({
   question: {
     type,

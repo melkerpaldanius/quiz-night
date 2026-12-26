@@ -19,6 +19,11 @@ test("names keep their order and lose everything else", () => {
   ]);
   assert.deepEqual(withoutTotal(ranks[0]), { name: "Bo", score: 0, streak: 2 });
   assert.deepEqual(withoutTotal(ranks[1]), { name: "Ari", score: 0 });
+  // An animal helps to find a name and says nothing about the standings.
+  const fox = { name: "Cleo", score: 7, animal: "fox" as const };
+  const shown = { name: "Cleo", score: 0, animal: "fox" };
+  assert.deepEqual(namesOnly([fox]), [shown]);
+  assert.deepEqual(withoutTotal(fox), shown);
 });
 
 test("a player's own result stays whole and comes first, the rest say nothing of whom", () => {

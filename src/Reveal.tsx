@@ -21,6 +21,7 @@ import "./reveal.css";
 
 import { Picture } from "./Picture.tsx";
 import { answerText } from "./answers.ts";
+import { questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
 import {
   closestVerdict,
@@ -31,6 +32,7 @@ import {
   roomVerdict,
 } from "./verdicts.ts";
 
+import { Critter } from "./Critter.tsx";
 import { Owl } from "./Owl.tsx";
 
 function Points({ value }: { value: number }) {
@@ -73,8 +75,15 @@ function BiggestClimb({ ranks }: { ranks: Rank[] }) {
   return (
     <span>
       <ArrowUp />
-      {movers.length === 1 ? movers[0].name : movers.length + " players"} ·{" "}
-      {move(biggest)}
+      {movers.length === 1 ? (
+        <>
+          <Critter animal={movers[0].animal} />
+          {movers[0].name}
+        </>
+      ) : (
+        movers.length + " players"
+      )}{" "}
+      · {move(biggest)}
     </span>
   );
 }
@@ -117,12 +126,14 @@ function RoomKudos({ s }: { s: State }) {
   const votes = s.results ?? [];
   const best = fastestMs(votes);
   const fastest = votes.filter((v) => v.points && v.elapsedMs === best);
+  const winner = s.ranks.find(({ name }) => name === fastest[0]?.name);
   return (
     <div className="round-badges">
       {best !== undefined && (
         <span>
           <Zap />
           Fastest ·{" "}
+          {fastest.length === 1 && <Critter animal={winner?.animal} />}
           {fastest.length === 1
             ? fastest[0].name
             : fastest.length + " tied"} · {formatTime(best)}
@@ -133,19 +144,18 @@ function RoomKudos({ s }: { s: State }) {
   );
 }
 
+const voteNames: Partial<Record<Question["type"], string>> = {
+  anonymous: "Anonymous poll",
+  rating: "Room average",
+  cloud: "Word cloud",
+  open: "Open answers",
+};
+
 function OpenVote({ s, q }: { s: State; q: Question }) {
   const votes = s.results ?? [];
   return (
     <>
-      <p className="show-kicker">
-        {q.type === "anonymous"
-          ? "Anonymous poll"
-          : q.type === "rating"
-            ? "Room average"
-            : q.type === "cloud"
-              ? "Word cloud"
-              : "Room vote"}
-      </p>
+      <p className="show-kicker">{voteNames[q.type] ?? "Room vote"}</p>
       <h1>{openHeadline(q, votes)}</h1>
       <p>
         {votes.length} {votes.length === 1 ? "response" : "responses"}
@@ -322,7 +332,7 @@ export function GoldenAnnouncement({ s }: { s: State }) {
         <p className="show-kicker">Golden question</p>
         <h1>Worth twice as much!</h1>
         <p>
-          Question {s.index + 1} of {s.total}
+          Question {questionNumber(s)} of {s.total}
         </p>
       </div>
     </section>

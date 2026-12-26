@@ -37,7 +37,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 
 1. Connect the host computer and phones to the same trusted Wi-Fi or hotspot. Mirror the host screen to a TV if you like.
 2. Open **Connect** and scan the test QR code on one phone. Check for **Connected to Quiz Night**.
-3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. To play without a clock, select **No time limit**. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. They can also type the displayed network address and enter the six-digit PIN.
+3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. To play without a clock, select **No time limit**. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. Each player also gets a night animal by chance and can pick another of the twelve before joining. Several players can have the same animal, because the name is what tells them apart. A screen reader reads only the name. They can also type the displayed network address and enter the six-digit PIN.
 4. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
@@ -63,17 +63,19 @@ For a bright room, select **High contrast** (the half-filled circle) on the shar
 
 While voting is open, choose **Skip question** and confirm to discard its votes and move on. Points and streaks stay as they were before the question. The report marks the question as skipped. Skipping the last question opens the podium.
 
-**End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The full screen button shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
+**End game** ends the evening early. While the results of a question are up, or a title card after one, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The full screen button shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
 In the lobby or during a question, use **Read aloud** on the shared screen to pick a voice that speaks the language of your quiz. The list only appears when the browser offers a voice installed on that computer. Reading starts with the question and follows the choices in screen order. A picture without a caption gets its letter. The clock keeps running, so allow enough time or play without a time limit. Music pauses while the voice reads. The speaker button mutes both. Select **Off** to stop reading for the rest of the game. Phones stay silent.
 
 
-To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls say **Anonymous** and are sorted by answer, so neither file tells who voted for what. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
+To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls and open answers without names say **Anonymous** and are sorted by answer, so neither file tells who gave which answer. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
 
 In **Reports**, open **Compare reports**, select at least two reports and choose **Combine standings**. The table and its CSV give each player’s points per report, number of games and total. A dash in the table or a blank in the CSV means the player was absent. Use the same nickname each time. Capitals and differences in spacing are ignored. Longer quizzes can award more points. Select **Include assignments** to add assignment reports.
 
 One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. After a restart, pages that are open on the host computer go on by themselves, also with a draft in the editor. Paired devices have to pair again. Saved quizzes, assignments and reports survive a restart.
 
 ### Good to know
+
+Select **Open question box** to collect questions from phones alongside the quiz. Each joined guest can ask up to three questions, with up to 180 characters each. Pair a private device under **Connect**, resume the game on that device, and use **Review questions** to approve or reject a submission. Phones only see approved questions and can support each other's questions once. The host can select **Show on shared screen** for an approved question, then **Hide question**. Closing the box stops new questions and clears the displayed question.
 
 - One live game runs at a time. Everyone needs a route to the host over a trusted network, such as Wi-Fi or a [private VPN](#play-with-friends-elsewhere).
 - A report is saved when you show the podium, after the last question or earlier with **End game**. Closing a game without the podium leaves no report.
@@ -92,12 +94,13 @@ The reveal shows the right answer, how many people got it right, wrong or skippe
 - **Popular votes** have no correct answer. Everyone who voted for the answer with the most votes earns 1,000 points. If answers tie for the most votes, all of them win. Speed does not count, and streaks stay as they are. The screens say that the most votes win, and the counts stay hidden until the reveal. With only two players, every vote wins.
 - **Closest wins** is a choice for number questions. When voting closes, whoever is nearest to the right number earns 1,000 points. Equally near guesses all win, whether they are above or below it. Speed does not count, and streaks stay as they are. The phones say that the guess is in, not whether it was right. The reveal shows the right number, the winner and how far off the guess was.
 - **Golden questions** are worth twice as much, whether the points come from speed, a popular vote or the closest guess. The owl announces one for a moment on the shared screen and the phones, before the question and its timer start. Practice and assignments count it twice too, and reports show the points that were given.
-- **Open questions** include polls, anonymous polls, ratings and word clouds. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
-- On the word cloud results screen, a host can select a word to hide every matching response on all screens. **Show all** brings them back. Words appear before a host can hide them. The report and its answers CSV keep the original responses marked **(hidden)**.
+- **Open questions** include polls, anonymous polls, ratings, word clouds and open answers. They award no points and preserve streaks. Anonymous polls omit names and shuffle responses. Small groups may still infer choices.
+- **Open answers** can have up to 180 characters. After the vote, the shared screen shows them all as notes in place of the leaderboard. When they do not fit together, the host turns the pages with the arrows. Phones list every note. In the editor, **Show names beside the answers** decides whether everyone sees who wrote what, and players are told before they write. Without names, the notes are shuffled, and neither the screens nor the report say who wrote them. If the standings are secret, phones leave the names out.
+- On the results screen of a word cloud or open answers, a host can select a word or a note to hide every matching response on all screens. **Show all** brings them back. Words and notes appear before a host can hide them. The report and its answers CSV keep the original responses marked **(hidden)**.
 
 ### Mixing a quiz
 
-**Mix the questions and answers** is beside **Start game** and is off until you select it. That game then uses a new order for the questions, and for the answers of single choice, multiple select, picture choice, polls and popular votes. Right answers, photos and memes move along. True or false keeps its order. Leave it off if an answer depends on its place, such as “All of the above” or a list of years. The saved quiz never changes, and practice and assignments keep its order.
+**Mix the questions and answers** is beside **Start game** and is off until you select it. That game then uses a new order for the questions, and for the answers of single choice, multiple select, picture choice, polls and popular votes. Right answers, photos and memes move along. True or false keeps its order. Title cards stay in place, and each round is mixed by itself. Leave it off if an answer depends on its place, such as “All of the above” or a list of years. The saved quiz never changes, and practice and assignments keep its order.
 
 ### Playing without a time limit
 
@@ -138,6 +141,8 @@ Quiz Night serves plain HTTP inside the VPN. Keep host and pairing links private
 
 Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
 
+- Choose **Cover** beside the theme to give the quiz a picture of its own. It stands behind the title in the library and fills the lobby on the shared screen, darkened so that the words can be read. Phones and assignments do without it, and **High contrast** hides it. It follows a copy and an export, and counts towards the 8 MB. Without a cover, the night sky stays.
+- Select **Music** and choose between **Night owl**, **Moonlight** and **Fireflies**. **Listen** plays the tune once. It plays on the shared screen during the questions, and slower and quieter in the lobby. The reveal has sounds of its own, and the results are silent. Browsers play nothing before a click on the page, so after a reload the music starts with your first click.
 - Choose **Faster answers earn more** or **Same points for everyone** beside the theme and the music. The second suits a room where children and grandparents play together. Choose **Standings secret until the podium** to keep everyone in the game to the end.
 - Select **Edit quiz** in the library to change any quiz, including the ready-made ones. The bin deletes the selected quiz for good after you confirm. A deleted ready-made quiz does not come back, so choose **Export** first if you may want it again.
 - Select **Duplicate quiz** in the library to edit a separate draft. Choose **Save quiz** to add it to the library or **Cancel** to leave the library unchanged.
@@ -168,6 +173,16 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Practice, assignments and reports leave it out. Export and import include it.
 - On a computer set to reduce motion, the picture and the quote stand still.
 - A cut-out with a see-through background moves without a frame around it. Only use photos of people who are fine with it.
+
+**Title cards** introduce a round or a break. Select **Add title card** to put one after the open question, and use **Move up** if it should come first. Write a heading and, if you like, a text of up to 300 characters and a photo.
+
+- The shared screen shows the card. Phones show the heading and ask everyone to look up.
+- The card stays up until you go on, also in a game that moves on by itself. A break lasts as long as you like.
+- A title card gives no points and is not counted, so after a card, question 6 of 10 is still question 6 of 10. Reports leave it out.
+- Practice, flashcards and assignments skip title cards.
+- Copies, exports and imports keep them. In the editor, each card counts towards the limit of 100 questions.
+- A quiz needs at least one question before it can start.
+- Earlier versions of Quiz Night cannot open a quiz with a title card.
 
 **Paste quiz** accepts exported JSON, rows from a spreadsheet or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
 
@@ -203,7 +218,7 @@ Select **Generate**. The model may miss instructions or give fewer usable questi
 ### Other ways to play
 
 - **Practice** gives immediate feedback. **Flashcards** reveal answers on demand.
-- **Assign** shares a self-paced copy by QR code. See [assignments](#assignments). Practice and assignments award 1,000 points per correct answer. Anonymous polls, popular votes and **Closest wins** need a room of players, so they are live only. Practice gives no points for them.
+- **Assign** shares a self-paced copy by QR code. See [assignments](#assignments). Practice and assignments award 1,000 points per correct answer. Anonymous polls, open answers without names, popular votes and **Closest wins** need a room of players, so they are live only. Practice gives no points for them.
 - **Connect → Pair device** gives a co-host full administrative access. Share the invitation privately, off the TV. It works once within two minutes. If two editors change the same quiz, copy your draft before refreshing. Changes are not merged automatically.
 
 ### Assignments
@@ -272,12 +287,12 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
-| `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 15 rounds, saved scores and restart with 20 players by default. |
+| `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 16 rounds, saved scores and restart with 20 players by default. |
 
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animals.test.ts test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/cards.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/notes.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.
@@ -300,7 +315,7 @@ For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit 
 - **Quiz checks** runs the unit suite on branch pushes and pull requests. Pull requests and pushes to `main` also run the build and integration tests.
 - **Weekly mutation tests** runs on Mondays at 05:17 UTC from the default branch, or manually from Actions. Download the `mutation-report` artifact within 30 days and open the HTML report. The 85% target is advisory. Prioritize survivors that could change an answer, score or saved quiz.
 - **Weekly property tests** runs on Mondays at 05:47 UTC from the default branch, or manually from Actions with a chosen seed and time budget. Each run searches with a new seed. A failed run prints the smallest failing input and a line that reproduces it, and uploads both as the `property-failures` artifact for 30 days.
-- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows job extracts the same ZIP, runs its native launcher without opening a browser and checks the server and web assets. The macOS job does the same, but only for `v*` tags and manual runs, because GitHub's Macs are often busy. Start the workflow manually before sharing a ZIP with Mac users. The Linux job runs the full suite and plays 15 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. If **launch (macos-latest)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free Mac and no test ran. Choose **Re-run failed jobs**. Publishing a release remains a separate step. [CHANGELOG.md](../CHANGELOG.md) lists what each version contains.
+- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows job extracts the same ZIP, runs its native launcher without opening a browser and checks the server and web assets. The macOS job does the same, but only for `v*` tags and manual runs, because GitHub's Macs are often busy. Start the workflow manually before sharing a ZIP with Mac users. The Linux job runs the full suite and plays 16 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. If **launch (macos-latest)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free Mac and no test ran. Choose **Re-run failed jobs**. Publishing a release remains a separate step. [CHANGELOG.md](../CHANGELOG.md) lists what each version contains.
 
 ## License
 

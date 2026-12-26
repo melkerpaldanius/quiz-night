@@ -178,9 +178,40 @@ async function vote(page, q, step) {
         : picks({ type: q.type, options }, step);
     for (const place of places) await tiles.nth(place).tap();
   }
-  if (["multi", "order", "cloud", "text", "number"].includes(q.type))
+  if (["multi", "order", "cloud", "open", "text", "number"].includes(q.type))
     await click(page, "Submit");
   await text(page, received(q));
+}
+// Reads a list on the shared screen to its last page.
+async function everyPage(host, list, things) {
+  const rows = await host.locator(list).allInnerTexts();
+  const next = host.getByRole("button", { name: "Next " + things });
+  while ((await next.count()) && (await next.isEnabled())) {
+    await next.click();
+    rows.push(...(await host.locator(list).allInnerTexts()));
+  }
+  return rows;
+}
+async function checkLeaderboard(host, scores) {
+  const board = await everyPage(host, ".live-board li", "standings");
+  assert.equal(board.length, n);
+  for (const name of names)
+    assert.equal(
+      digits(
+        board.find(
+          (row) =>
+            row.startsWith(name) && !row.slice(name.length).startsWith("-"),
+        ),
+      ),
+      scores[name],
+      name,
+    );
+}
+// Everything that people wrote is there, and nobody can tell who wrote it.
+async function checkNotes(host, steps) {
+  const written = steps.filter((step) => step !== "-");
+  const notes = await everyPage(host, ".note", "answers");
+  assert.deepEqual(notes.sort(), written.sort());
 }
 const received = (q) =>
   q.type === "popular" ? "Vote received" : "Answer received";
@@ -209,7 +240,7 @@ try {
   } else {
     await guide.goto(pathToFileURL(worksheet).href);
   }
-  assert.equal(await guide.locator("tbody tr").count(), 15);
+  assert.equal(await guide.locator("tbody tr").count(), rounds.length);
   for (const [button, counts] of [
     ["One phone", "1 correct · 0 wrong · 0 skipped"],
     ["Eight phones", "5 correct · 2 wrong · 1 skipped"],
@@ -653,24 +684,9 @@ try {
     feedback.push(...(await extra.results(j, scores)));
     if (right !== null)
       assert.equal(feedback.filter((n) => n > 0).length, right);
-    const board = await host.locator(".live-board li").allInnerTexts();
     if (j === 2) await shot(host, "top-scores");
-    for (let page = 1; page < Math.ceil(n / 20); page++) {
-      await click(host, "Next standings");
-      board.push(...(await host.locator(".live-board li").allInnerTexts()));
-    }
-    assert.equal(board.length, n);
-    for (const name of names)
-      assert.equal(
-        digits(
-          board.find(
-            (row) =>
-              row.startsWith(name) && !row.slice(name.length).startsWith("-"),
-          ),
-        ),
-        scores[name],
-        name,
-      );
+    if (q.type === "open") await checkNotes(host, steps);
+    else await checkLeaderboard(host, scores);
     assert.ok(
       await host.evaluate(() => document.body.scrollHeight <= innerHeight + 1),
       "TV overflow on " + q.type,
@@ -685,10 +701,13 @@ try {
       );
     results.push({ question: j + 1, type: q.type, summary });
     console.log(j + 1, q.type, summary);
-    await click(host, j === 14 ? "Show podium" : "Next question");
+    await click(
+      host,
+      j === rounds.length - 1 ? "Show podium" : "Next question",
+    );
   }
   await Promise.all([host, ...phones].map((p) => text(p, "Final scores")));
-  await extra.podium(14, scores);
+  await extra.podium(rounds.length - 1, scores);
   await shot(host, "podium");
   const podium = await host.locator(".live-podium strong").allTextContents();
   const ranking = Object.entries(scores).sort((a, b) => b[1] - a[1]);
@@ -698,7 +717,10 @@ try {
   );
   await click(host, "Finish");
   await click(host, "Reports");
-  await host.locator(".stats").nth(14).waitFor();
+  await host
+    .locator(".stats")
+    .nth(rounds.length - 1)
+    .waitFor();
   await shot(host, "reports");
   const hostFirst = process.env.HOST_FIRST === "1";
   if (hostFirst) await stop();
@@ -711,7 +733,10 @@ try {
   await host.goto(restarted);
   await host.getByRole("heading", { name: "Phone check" }).waitFor();
   await click(host, "Reports");
-  await host.locator(".stats").nth(14).waitFor();
+  await host
+    .locator(".stats")
+    .nth(rounds.length - 1)
+    .waitFor();
   for (const [j, summary] of (
     await host.locator(".stats").allInnerTexts()
   ).entries()) {

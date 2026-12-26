@@ -57,7 +57,7 @@ test("a popular vote awards points without an answer key and needs a live room",
     if (type !== "popular") assert.equal(awardsPoints(q), isScored(q), type);
     assert.equal(
       isLiveOnly(q),
-      type === "popular" || type === "anonymous",
+      ["popular", "anonymous", "open"].includes(type),
       type,
     );
   }

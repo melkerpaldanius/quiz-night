@@ -11,13 +11,35 @@ import {
 import { join } from "node:path";
 
 const out = join("release", "Quiz Night");
-const web = await build({
-  entryPoints: ["src/app.tsx"],
-  outfile: "dist/app.js",
+const browser = {
   bundle: true,
   minify: true,
   metafile: true,
   target: "es2020",
+};
+// The app asks for this file when it needs a QR code.
+const qr = await build({
+  ...browser,
+  entryPoints: ["src/qr.ts"],
+  outfile: "dist/qr.js",
+  format: "esm",
+});
+const web = await build({
+  ...browser,
+  entryPoints: ["src/app.tsx"],
+  outfile: "dist/app.js",
+  plugins: [
+    {
+      name: "separate-qr",
+      setup({ onResolve }) {
+        onResolve({ filter: /\/qr\.ts$/, namespace: "file" }, ({ kind }) =>
+          kind === "dynamic-import"
+            ? { path: "/qr.js", external: true }
+            : undefined,
+        );
+      },
+    },
+  ],
 });
 copyFileSync("index.html", "dist/index.html");
 const server = await build({
@@ -42,6 +64,7 @@ for (const file of [
   "dist/index.html",
   "dist/app.css",
   "dist/app.js",
+  "dist/qr.js",
   "Start Quiz Night.command",
   "START HERE.txt",
   "LICENSE",
@@ -55,7 +78,7 @@ writeFileSync(
 
 // Include the licenses of the packages actually present in the browser and server bundles.
 const dirs = new Set();
-for (const result of [web, server])
+for (const result of [web, qr, server])
   for (const file of Object.keys(result.metafile.inputs)) {
     const dir = file.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1];
     if (dir) dirs.add(dir);
