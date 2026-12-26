@@ -215,6 +215,10 @@
   .live-tv .ends[data-few] {
     font-size: 1.35em;
   }
+  /* Nothing stands on the lines yet, so the words get more of the width. */
+  .live-tv[data-phase="question"] .ends[data-wordy] :is(li, .end-head) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 0;
+  }
   .live-tv .end-names,
   .live-tv .ends .end-line {
     grid-area: 1 / 2;
@@ -233,10 +237,10 @@
     padding-block: 0.1em;
   }
   .live-tv .ends[data-many] .end-line {
-    margin-block: 0.1em 0.9em;
+    margin-block: 0.1em 0.8em;
   }
   .live-tv .ends[data-many] .end-names {
-    font-size: 0.85em;
+    font-size: 0.75em;
   }
   .live-tv[data-phase="question"] .ends .end-line {
     height: 1em;
@@ -251,6 +255,6 @@
   .live-tv
     .live-prompt:has(~ .ends[data-many], ~ fieldset .ends[data-many])
     img {
-    max-height: 8vh;
+    max-height: 7vh;
   }
 }

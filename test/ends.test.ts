@@ -183,6 +183,9 @@ test("a crowd overlaps instead of leaving the line, and its piles compare", () =
   // 13 rows against 33.
   assert.equal(top(0), 12 / 32);
   assert.equal(new Set(crowd.map((mark) => JSON.stringify(mark))).size, 138);
+  // Another line of the same question keeps the scale, although it has no pile.
+  const calm = pile(counted([4, 9]), 99).map(({ height }) => height);
+  assert.deepEqual([...new Set(calm)], [0, 1 / 32, 2 / 32]);
 });
 
 test("a split room cannot be taken for one that agrees on the middle", () => {

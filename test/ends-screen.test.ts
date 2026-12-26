@@ -201,13 +201,6 @@ for (const viewport of phones)
       assert.equal(await scrolled(p), before, name + " scrolled the page");
       assert.equal(await item.inputValue(), i % 2 ? "2" : "9");
     }
-    // Once placed, the grip can be taken in any direction.
-    const last = slider("Sunday");
-    const held = await pointOf(last, 2);
-    const before = await scrolled(p);
-    await drag(held, [0, -12], [0, -50], [30, -60]);
-    assert.equal(await scrolled(p), before, "a grip scrolled the page");
-    await last.fill("2");
     await submit.click();
     assert.deepEqual(await votes(), [{ index: 0, answer: [9, 2, 9, 2, 9, 2] }]);
   });
@@ -226,15 +219,50 @@ test("a swipe up the page places nothing and moves no mark, wherever it starts",
     await p.waitForFunction(() => scrollY > 40);
     assert.equal(await p.getByText("Not placed yet").count(), 6, `at ${step}`);
   }
-  await p.evaluate(() => scrollTo(0, 0));
+});
+
+test("a swipe across a line that has its mark leaves the mark where it was", async (t) => {
+  const { p, show, slider } = await screen(t);
+  const swipe = await finger(p);
+  await show("question", { question: ask(six) });
   await slider("Thursday").fill("3");
-  await swipe(await pointOf(slider("Thursday"), 9), ...up);
+  assert.equal(await scrolled(p), 0);
+  const from = await pointOf(slider("Thursday"), 9);
+  await swipe(from, [0, -15], [0, -40], [0, -70], [0, -100]);
   await p.waitForFunction(() => scrollY > 40);
-  assert.equal(await slider("Thursday").inputValue(), "3");
-  // The names of the ends stay in view beside the last thing.
+  assert.equal(await said(slider("Thursday")), "3 of 10, towards Beach");
+});
+
+test("a grip that has its place can be taken in any direction without scrolling", async (t) => {
+  const { p, show, slider } = await screen(t);
+  const drag = await finger(p);
+  await show("question", { question: ask(six) });
+  const friday = slider("Friday");
+  await friday.fill("2");
+  // Far enough down that the page could follow the finger both ways.
+  await p.evaluate(() => scrollTo(0, 100));
+  for (const down of [1, -1]) {
+    const held = await pointOf(friday, Number(await friday.inputValue()));
+    await drag(held, [0, 12 * down], [0, 50 * down], [0, 90 * down]);
+    // A scroll would arrive with one of the next frames.
+    await p.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    assert.equal(await scrolled(p), 100, "the page followed the finger");
+  }
+});
+
+test("the names of the ends stay in view beside the last of many things", async (t) => {
+  const { p, show, slider } = await screen(t, { width: 360, height: 420 });
+  await show("question", { question: ask(six) });
   await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
-  const { y: top } = await boxOf(p.getByText("Mountains"));
-  assert.ok(top >= 0, "the names of the ends are out of sight");
+  assert.ok((await scrolled(p)) > 300, "there is nothing to scroll");
+  const names = await boxOf(p.getByText("Mountains"));
+  const last = await boxOf(slider("Sunday"));
+  assert.ok(names.y >= 0 && names.y + names.height <= last.y);
 });
 
 test("the next question starts untouched, and nothing moves while an answer is on its way", async (t) => {
@@ -394,6 +422,10 @@ const decoded = (p: Page) =>
 
 test("six things and a room of 100 fit the shared screen, before and after the vote", async (t) => {
   const { p, show } = await screen(t);
+  // A computer without the usual font may have a much wider one.
+  await p.addStyleTag({
+    content: ':root { font-family: "DejaVu Sans", Verdana, sans-serif }',
+  });
   for (const [width, height] of [
     [1280, 720],
     [1920, 1080],
