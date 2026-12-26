@@ -44,7 +44,7 @@ export function TeamCount({
   change: (count: number) => void;
 }) {
   return (
-    <label className="pace">
+    <label className="team-count">
       Teams
       <select
         value={count}

@@ -31,6 +31,17 @@
   margin: 0;
 }
 
+.live .team-count {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 0.85em;
+}
+.live .team-count select {
+  padding-block: 6px;
+  font-size: 1rem;
+}
+
 /* The shared lobby. Every team stays in view, and a long list scrolls inside. */
 .team-roster {
   display: grid;

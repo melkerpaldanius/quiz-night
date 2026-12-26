@@ -117,7 +117,8 @@ test("without teams, the choice in the lobby is all that anyone sees of them", a
     "5 teams",
     "6 teams",
   ]);
-  assert.equal(await page.locator("[class*=team]").count(), 0);
+  const teams = page.locator("[class*=team]:not(.team-count)");
+  assert.equal(await teams.count(), 0);
   await choice.selectOption({ label: "3 teams" });
   const lobby = { pin: "123456", index: 0, phase: "lobby" };
   assert.deepEqual(await sent("teams"), [{ ...lobby, count: 3 }]);
@@ -135,7 +136,7 @@ test("without teams, the choice in the lobby is all that anyone sees of them", a
       await show(phase, { ranks, results: [] });
       assert.doesNotMatch(await words(), /team/i, phase);
     }
-    assert.equal(await page.locator("[class*=team]").count(), 0, phase);
+    assert.equal(await teams.count(), 0, phase);
   }
 });
 
