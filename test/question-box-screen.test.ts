@@ -16,7 +16,11 @@ test("a host approves a phone question before another phone can support it", asy
   const ari = await player(pin, "Ari");
   const bo = await player(pin, "Bo");
   const { key } = await api("pair");
-  const moderator = await open("/#pair=" + key);
+  const moderator = await open();
+  const address = new URL(moderator.url());
+  address.hostname = "localhost";
+  address.hash = "pair=" + key;
+  await moderator.goto(address.href);
   await click(moderator, "Resume game " + pin);
   await click(page, "Open question box");
   const input = ari.getByRole("textbox", {
@@ -25,9 +29,12 @@ test("a host approves a phone question before another phone can support it", asy
   await input.fill("What should we play next?");
   await click(ari, "Send question");
   await ari.getByText("2 questions left").waitFor();
-  await moderator.getByText("Review questions").click();
+  await moderator.getByText("Review questions", { exact: true }).click();
   await moderator.getByText("What should we play next?").waitFor();
-  assert.equal(await page.getByText("Review questions").count(), 0);
+  assert.equal(
+    await page.getByText("Review questions", { exact: true }).count(),
+    0,
+  );
   assert.equal(await page.getByText("What should we play next?").count(), 0);
   assert.equal(await bo.getByText("What should we play next?").count(), 0);
 
