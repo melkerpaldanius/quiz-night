@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+### Documentation
+
+- Explain how to invite remote players over a private VPN.
+
 ### Added
 
 - Let a question photo come into focus on the shared screen and phones as time runs down.
