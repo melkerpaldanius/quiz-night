@@ -75,6 +75,19 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
   [{ type: "poll", correct: [] }, tap(0), /1 response/],
   [typed("rating"), tap(3), /1 response/],
   [typed("cloud"), type("sunny"), /1 response/],
+  [
+    { ...typed("cloud"), words: 3 },
+    async (p) => {
+      const field = p.getByRole("textbox");
+      for (const word of ["sunny", "warm", "long"]) {
+        await field.fill(word);
+        await field.press("Enter");
+        await p.getByRole("button", { name: "Remove " + word }).waitFor();
+      }
+      await click(p, "Submit");
+    },
+    /1 response/,
+  ],
 ];
 
 const wide = (p: Page) =>

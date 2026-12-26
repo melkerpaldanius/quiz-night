@@ -47,6 +47,7 @@ type Words = ReturnType<typeof useWords>;
 
 function WordField({ state, limit }: { state: Words; limit: number }) {
   const { words, text, word, field, type, add } = state;
+  const full = words.length === limit;
   return (
     <form
       className="row several-words"
@@ -58,10 +59,12 @@ function WordField({ state, limit }: { state: Words; limit: number }) {
       <input
         ref={field}
         aria-label="Your word"
-        placeholder={`Word ${Math.min(words.length + 1, limit)} of ${limit}`}
+        placeholder={
+          full ? `All ${limit} added` : `Word ${words.length + 1} of ${limit}`
+        }
         enterKeyHint="enter"
         maxLength={40}
-        disabled={words.length === limit}
+        disabled={full}
         value={text}
         onChange={(e) => type(e.target.value)}
       />

@@ -373,13 +373,14 @@ test("a host who plays along on a phone gets from the lobby to the podium in two
 async function typedResults(
   t: TestContext,
   type: "cloud" | "text",
-  ...answers: string[]
+  ...answers: (string | string[])[]
 ) {
   const typed = question({
     type,
     prompt: "Who wrote the ninth symphony?",
     options: [],
     correct: type === "text" ? "Beethoven" : [],
+    ...(answers.some(Array.isArray) && { words: 3 }),
   });
   const quiz = draft({ samePoints: true, questions: [typed] });
   const game = await evening(t, browser, quiz);
@@ -390,7 +391,10 @@ async function typedResults(
   await page.getByText(answers.length + " joined").waitFor();
   await click(page, "Start quiz");
   for (const [i, phone] of phones.entries()) {
-    await phone.locator("input").fill(answers[i]);
+    for (const word of [answers[i]].flat()) {
+      await phone.locator("input").fill(word);
+      if (Array.isArray(answers[i])) await click(phone, "Add");
+    }
     await click(phone, "Submit");
   }
   await page
@@ -518,7 +522,7 @@ test("only hosts can hide and restore cloud words", async (t) => {
   const {
     page,
     phones: [phone],
-  } = await typedResults(t, "cloud", "Mint", "mint", "Tea");
+  } = await typedResults(t, "cloud", ["Mint", "Lime"], "mint", "Tea");
   const chip = page.getByRole("button", { name: "Hide mint ×2" });
   await chip.waitFor({ timeout: 5000 });
   const mint = phone.getByText("mint ×2");
@@ -527,6 +531,8 @@ test("only hosts can hide and restore cloud words", async (t) => {
   await chip.click();
   await mint.waitFor({ state: "detached" });
   await phone.getByText("tea ×1").waitFor();
+  // The other word of the same player stays.
+  await phone.getByText("lime ×1").waitFor();
   await page.getByRole("button", { name: "Show all", exact: true }).click();
   await mint.waitFor();
 });

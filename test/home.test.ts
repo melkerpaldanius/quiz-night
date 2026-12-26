@@ -70,6 +70,43 @@ test("a question photo is there in practice, in an assignment and in its report"
   await photo(page).first().waitFor();
 });
 
+test("several words go through practice, an assignment and its report", async (t) => {
+  const cloud = question({ type: "cloud", options: [], correct: [], words: 3 });
+  const quiz = draft({ questions: [cloud, question()] });
+  const { open } = await evening(t, browser, quiz);
+  const page = await open();
+  async function type(phone: typeof page, ...words: string[]) {
+    for (const word of words) {
+      await phone.getByRole("textbox", { name: "Your word" }).fill(word);
+      await phone.keyboard.press("Enter");
+    }
+    await click(phone, "Submit");
+  }
+  await pick(page, "Draft");
+  await click(page, "Practice");
+  await type(page, "Mint", "Tea");
+  await page.getByRole("heading", { name: "Open vote" }).waitFor();
+  await click(page, "Next");
+  await page.locator(".vote-tile").first().click();
+  await page.getByText("+1000 pts").waitFor();
+  await click(page, "Library");
+  await click(page, "Assign");
+  const link = await page.locator(".network div").innerText();
+  const phone = await open("/" + new URL(link).search);
+  await phone.getByLabel("Your name").fill("Alex");
+  await type(phone, "Mint", "Tea", "Ice");
+  await phone
+    .getByText("Answer saved for submission · Mint + Tea + Ice")
+    .waitFor();
+  await click(phone, "Next");
+  await phone.locator(".vote-tile").first().click();
+  await click(phone, "Submit assignment");
+  await phone.getByText("1000 points").waitFor();
+  await click(page, "Reports");
+  await page.getByText("1 vote · 0 skipped").click();
+  await page.getByText("Alex · Mint + Tea + Ice").waitFor();
+});
+
 test("a closed assignment takes no more answers", async (t) => {
   const { open, api } = await evening(t, browser, draft());
   const page = await open();

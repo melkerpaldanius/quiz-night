@@ -127,6 +127,7 @@ test("a player collects words with Enter and sends them together", async (t) => 
   await p.keyboard.press("Enter");
   await p.getByText("No words left. Submit to send them.").waitFor();
   assert.equal(await field.isDisabled(), true);
+  assert.equal(await field.getAttribute("placeholder"), "All 3 added");
   assert.equal(await focused(), "Submit");
   assert.equal(await p.evaluate("window.calls.length"), 0);
   await p.keyboard.press("Enter");
@@ -235,6 +236,15 @@ test("words that were added are not lost when the time runs out", async (t) => {
   await p.clock.runFor(21_000);
   await p.getByText("Time’s up.").waitFor();
   assert.equal((await votes()).length, 2);
+  // Words that are on their way are not sent again.
+  await show("question", { ...cloud(3), ...time(3) });
+  await p.getByRole("textbox").fill("Mint");
+  await p.keyboard.press("Enter");
+  await p.clock.runFor(16_000);
+  await p.evaluate("window.silent = true");
+  await p.getByRole("button", { name: "Submit" }).click();
+  await p.clock.runFor(3_500);
+  assert.equal((await votes()).length, 3);
 });
 
 test("above an open keyboard, adding words never moves the field or Submit", async (t) => {
