@@ -47,6 +47,35 @@ fn only_the_exact_answer_earns_points(
     );
 }
 
+/// guide.md: "Everyone who points inside the circle is right. A mark on the
+/// edge counts", and the circle is round on a photo of any shape.
+#[ephyra::test(tests = 20_000)]
+fn a_mark_is_right_inside_a_round_circle_only(
+    #[ephyra(gen = (gens::int(0i64..=10_000), gens::int(0i64..=10_000)))] middle: (i64, i64),
+    #[ephyra(gen = gens::int(500i64..=5000))] radius: i64,
+    #[ephyra(gen = gens::int(1i64..=10_000))] shorter: i64,
+    tall: bool,
+    #[ephyra(gen = (gens::int(-1i64..=10_001), gens::int(-1i64..=10_001)))] mark: (i64, i64),
+) {
+    let (width, height) = if tall {
+        (shorter, 10_000)
+    } else {
+        (10_000, shorter)
+    };
+    let question = json!({"type": "spot", "prompt": "?", "options": [], "seconds": 20,
+        "correct": [middle.0, middle.1, radius, width, height]});
+    let across = i128::from((mark.0 - middle.0) * width);
+    let down = i128::from((mark.1 - middle.1) * height);
+    let on_photo = [mark.0, mark.1].iter().all(|n| (0..=10_000).contains(n));
+    let inside = across * across + down * down <= i128::from(radius * 10_000).pow(2);
+    ephyra::cover(on_photo && inside, "the mark is right");
+    ephyra::cover(on_photo && !inside, "the mark is wrong");
+    assert_eq!(
+        score(question, json!([mark.0, mark.1]), 1.0),
+        if on_photo && inside { 1000 } else { 0 }
+    );
+}
+
 /// Letters that Nordic hosts and phones actually produce.
 fn word() -> impl Gen<Value = String> {
     let letters = "abzABZ019 -'.åäöÅÄÖéÉüñøæÆçšžßŁł🎲".chars().collect();

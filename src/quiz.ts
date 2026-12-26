@@ -5,7 +5,13 @@ import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { tuneNames, type Tune } from "./music.ts";
-import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
+import {
+  awardsPoints,
+  hasKey,
+  normalizeNumberKey,
+  validKey,
+} from "./scoring.ts";
+import { full } from "./spot.ts";
 import { spreadsheetRows, type Row } from "./spreadsheet.ts";
 import { maxWords, wordLimit } from "./words.ts";
 import * as z from "zod";
@@ -26,12 +32,14 @@ export const kindNames: Record<Kind, string> = {
   poll: "Poll",
   anonymous: "Anonymous poll",
   popular: "Popular vote",
+  favorites: "Favorites in order",
   text: "Text",
   number: "Number",
   order: "Ordering",
   rating: "Rating",
   cloud: "Word cloud",
   open: "Open answers",
+  spot: "Find the spot",
   title: "Title card",
 };
 
@@ -43,7 +51,9 @@ export function blank(type: Kind = "single"): Question {
   const values =
     type === "boolean"
       ? ["True", "False"]
-      : ["text", "number", "rating", "cloud", "open", "title"].includes(type)
+      : ["text", "number", "rating", "cloud", "open", "spot", "title"].includes(
+            type,
+          )
         ? []
         : ["", ""];
   return {
@@ -217,15 +227,9 @@ const schema = z.object({
           .array(z.object({ text: z.string().trim().max(120), image }))
           .max(maxAnswers),
         correct: z.union([
-          z
-            .array(
-              z
-                .number()
-                .int()
-                .min(0)
-                .max(maxAnswers - 1),
-            )
-            .max(maxAnswers),
+          // Places of answers, or the numbers of a circle. The key of each
+          // type is checked below.
+          z.array(z.number().int().min(0).max(full)).max(maxAnswers),
           z.string().trim().min(1).max(180),
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
@@ -257,6 +261,8 @@ function dropUnused(q: Question) {
   if (wordLimit(q) === 1) delete q.words;
   if (!q.named || q.type !== "open") delete q.named;
   if (!q.golden || !awardsPoints(q)) delete q.golden;
+  // Nobody can point at something in a blur.
+  if (q.type === "spot") delete q.stepPhoto;
 }
 
 export function checkSize(quiz: Quiz) {
@@ -289,6 +295,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     }
     dropUnused(q);
     if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
+    if (type === "spot" && !q.image) fail("Add a photo to point at.");
     if (q.accept && q.accept.length > maxSpellings)
       fail(`Accept up to ${maxSpellings} other spellings.`);
     const n = options.length;
@@ -303,13 +310,15 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
       if (type === "picture" && options.some((o) => !o.image))
         fail("Add a photo to each answer.");
     } else if (n) fail("Unexpected choices.");
-    if (hasKey(q) ? !valid(q, correct) : correct.length !== 0)
+    if (hasKey(q) ? !validKey(q) : correct.length !== 0)
       fail(
         type === "number"
           ? "Enter a decimal number, for example 1.25."
-          : type === "title"
-            ? "A title card has no answer."
-            : "Check the correct answers.",
+          : type === "spot"
+            ? "Place the circle on the photo."
+            : type === "title"
+              ? "A title card has no answer."
+              : "Check the correct answers.",
       );
   });
   return quiz;

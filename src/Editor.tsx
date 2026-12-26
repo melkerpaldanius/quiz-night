@@ -25,10 +25,12 @@ import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
 import { awardsPoints } from "./scoring.ts";
+import { SpotFields } from "./SpotFields.tsx";
 import { reward } from "./verdicts.ts";
 import { WordsPerPlayer } from "./Words.tsx";
 import {
   type DraftIssue,
+  changePhoto,
   changeTypeAgain,
   firstDraftIssue,
   isUntouched,
@@ -45,6 +47,8 @@ const hint: Partial<Record<Kind, string>> = {
   boolean: "Mark the correct answer.",
   poll: "A vote without points.",
   anonymous: "A vote without names or points.",
+  favorites:
+    "Players put all the answers in order, with their favorite first. The room gets one combined order. No points.",
   text: "Players type an answer. Capitals and quote styles are ignored. Accents count.",
   number: "Enter the exact number players should guess.",
   order:
@@ -52,6 +56,7 @@ const hint: Partial<Record<Kind, string>> = {
   rating: "Players rate from 1 to 5. No points.",
   cloud: "Players submit a word or short phrase. No points.",
   open: "Players write up to 180 characters, and the shared screen shows every answer. No points.",
+  spot: "Click the photo below to place a circle on the right spot. Drag it to move it. Players point at the photo, and everyone inside the circle is right.",
 };
 
 function hintFor(q: Question) {
@@ -746,9 +751,9 @@ function Timer({
 function QuestionPrompt({
   state,
 }: {
-  state: Pick<Draft, "q" | "update" | "feedback" | "run">;
+  state: Pick<Draft, "q" | "update" | "feedback" | "issue" | "run">;
 }) {
-  const { q, update, feedback, run } = state;
+  const { q, update, feedback, issue, run } = state;
   return (
     <>
       <div className="qe-line">
@@ -765,17 +770,16 @@ function QuestionPrompt({
         <Photo
           run={run}
           label="Question photo"
+          invalid={issue?.field === "photo"}
           value={q.image}
-          change={(image) =>
-            update({ image, stepPhoto: image ? q.stepPhoto : undefined })
-          }
+          change={(image) => update(changePhoto(q, image))}
         />
       </div>
       <small>
         Add a picture beside the question or any answer. Click the photo button,
         drop an image on it or focus it and paste.
       </small>
-      {q.image && (
+      {q.image && q.type !== "spot" && (
         <label>
           <input
             type="checkbox"
@@ -830,6 +834,7 @@ function Answers({ state }: { state: AnswerFields }) {
           Show names beside the answers
         </label>
       )}
+      {type === "spot" && <SpotFields state={state} />}
     </>
   );
 }

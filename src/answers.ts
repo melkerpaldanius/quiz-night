@@ -1,4 +1,6 @@
 import { withoutMeme } from "./meme.ts";
+import { describeSpot } from "./spot.ts";
+import { isRanked } from "./scoring.ts";
 import { readAs } from "./text.ts";
 import type { Answer, Question, Result } from "./types.ts";
 import { isHidden, isWords } from "./words.ts";
@@ -12,13 +14,14 @@ export const letterOf = (index: number) => "ABCDEF"[index];
 export function answerText(q: Question, answer: Answer): string {
   if (typeof answer === "string") return answer;
   if (isWords(answer)) return answer.join(" + ");
+  if (q.type === "spot") return describeSpot(answer);
   return answer
     .map((i) =>
       q.type === "rating"
         ? String(i)
         : q.options[i]?.text || "Picture " + letterOf(i),
     )
-    .join(q.type === "order" ? " → " : " + ");
+    .join(isRanked(q) ? " → " : " + ");
 }
 
 export function reportedAnswer(

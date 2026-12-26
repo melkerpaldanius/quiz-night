@@ -11,9 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ### Added
 
 - Play a sound clip with a question on the shared screen, for a music round or a famous voice. Version 1.1.0 and earlier open such a quiz without its sounds, and saving it there leaves them out.
+- Play in two to six teams with your own phones. Players choose their team in the lobby, and the average of its players counts. The teams stand first on the results, on the podium and in the report, and the standings file gets a column for them.
 - Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
 - Open a moderated question box for guests to ask the host questions and support each other's questions.
-
+- Ask the room to put its **Favorites in order**. The shared screen shows the combined order and how close it was, and each phone its player's own order beside it. Earlier versions cannot open a quiz with this question type.
 - Combine standings from several reports and download per-game scores and totals as CSV.
 - See who did best in an assignment. **Connect** has one table with everyone who answered, where the first attempt counts, and a CSV file of it.
 - Set a last date for an assignment. After that, the page says that it is closed. Move or remove the date at any time.
@@ -38,6 +39,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Download every answer of a game or assignment as a CSV file.
 - Suggest a fun nickname when someone joins.
 - Ask an open question and show what everyone wrote as notes on the shared screen, with or without names. Earlier versions cannot open a quiz with one.
+- Find the spot: ask players to point at the right place in a photo, such as a town on a map. The reveal shows every mark and the right spot. Earlier versions cannot open a quiz with one.
 - Give a quiz a cover picture. It stands behind the title in the library and in the lobby.
 - Quiet music in the lobby, and three tunes to choose from. Listen to them in the editor. Quizzes with music keep their tune.
 - Pick one of twelve night animals when you join. It stands beside your name in the lobby, on the leaderboard, at the reveal, on the podium and in the report.

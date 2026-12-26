@@ -10,12 +10,14 @@ export const kinds = [
   "poll",
   "anonymous",
   "popular",
+  "favorites",
   "text",
   "number",
   "order",
   "rating",
   "cloud",
   "open",
+  "spot",
 ] as const;
 // A title card stands between the questions and asks nothing. See src/cards.ts.
 export type Kind = (typeof kinds)[number] | "title";

@@ -27,7 +27,9 @@ import {
 } from "lucide-react";
 import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
+import { SpotPhoto } from "./Spot.tsx";
 import { Live, Vote } from "./Live.tsx";
+import { TeamReport } from "./Teams.tsx";
 import { Editor } from "./Editor.tsx";
 import { Assignments } from "./Assignments.tsx";
 import { dateText, type Assignment } from "./assignment.ts";
@@ -284,6 +286,7 @@ function ReportRound({
   number: number;
 }) {
   const { question } = round;
+  const spot = question.type === "spot";
   const { summary, label, answer, responses } = describeRound(round);
   return (
     <details>
@@ -291,10 +294,17 @@ function ReportRound({
         {number}. {question.prompt}
         <span className="stats">{summary}</span>
       </summary>
-      {question.image && (
+      {question.image && !spot && (
         <Picture className="sample" src={question.image} alt="Question" />
       )}
       {question.clip && <ClipButton src={question.clip} />}
+      {spot && (
+        <SpotPhoto
+          src={question.image}
+          area={question.correct}
+          marks={round.results.map(({ answer }) => answer)}
+        />
+      )}
       {question.options.map(
         (option, index) =>
           option.image && (
@@ -450,6 +460,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
           </summary>
           {open === r.id && (
             <>
+              {r.teams && <TeamReport teams={r.teams} />}
               <ol>
                 {r.ranks.map((p) => (
                   <li key={p.name} value={place(r.ranks, p.score)}>
@@ -461,7 +472,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
               <CsvDownload
                 name={"standings-" + r.id}
                 label="Download standings (CSV)"
-                csv={() => standingsCsv(r.ranks)}
+                csv={() => standingsCsv(r.ranks, r.teams)}
               />
               <ReportDetails id={r.id} />
             </>
@@ -510,7 +521,7 @@ function StudyAnswer({
       {Array.isArray(q.correct) &&
         q.correct.map(
           (i) =>
-            q.options[i].image && (
+            q.options[i]?.image && (
               <Picture key={i} className="sample" src={q.options[i].image} />
             ),
         )}
@@ -617,11 +628,13 @@ function StudyRound({ session }: { session: StudySession }) {
     assigned,
     name,
     rename,
+    answer,
     answered,
     cards,
     record,
     error,
   } = session;
+  const spot = q.type === "spot";
   return (
     <>
       <p>
@@ -642,7 +655,14 @@ function StudyRound({ session }: { session: StudySession }) {
         </p>
       )}
       <h1>{q.prompt}</h1>
-      {q.image && <Picture className="sample" src={q.image} />}
+      {q.image && !spot && <Picture className="sample" src={q.image} />}
+      {spot && (cards || answered) && (
+        <SpotPhoto
+          src={q.image}
+          area={answered ? q.correct : undefined}
+          mine={answer}
+        />
+      )}
       {q.clip && <ClipButton key={"clip" + index} src={q.clip} />}
       {!answered &&
         (cards ? (

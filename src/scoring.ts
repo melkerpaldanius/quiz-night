@@ -1,4 +1,5 @@
 import { isClosest, isComparable } from "./closest.ts";
+import { isArea, isInside, isSpot } from "./spot.ts";
 import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
 import { isWords, wordLimit, wordsOf } from "./words.ts";
@@ -9,11 +10,17 @@ export function hasKey(q: Question) {
     "poll",
     "anonymous",
     "popular",
+    "favorites",
     "cloud",
     "open",
     "rating",
     "title",
   ].includes(q.type);
+}
+
+// An answer that gives every option a place.
+export function isRanked(q: Question) {
+  return q.type === "order" || q.type === "favorites";
 }
 
 // Decided by comparing everyone's answers, once voting has closed.
@@ -77,6 +84,13 @@ export function validNumber(text: string) {
   );
 }
 
+// What the form sends for a number that a player typed. A phone's keyboard may
+// have only a comma, or type a longer minus. The server takes neither, so this
+// belongs before sending and never in the rules below.
+export function numberFromInput(text: string) {
+  return text.trim().replace(",", ".").replace("−", "-");
+}
+
 // Older quiz files allowed base-prefixed integers as answer keys. Player
 // input stays decimal, and BigInt avoids rounding a saved key to a float.
 export function normalizeNumberKey(text: string): string {
@@ -100,6 +114,7 @@ function decimal(text: string) {
 }
 
 export function valid(q: Question, a: unknown): a is Answer {
+  if (q.type === "spot") return isSpot(a);
   // Each of several words follows the rule for a single one.
   if (Array.isArray(a) && wordLimit(q) > 1)
     return (
@@ -121,9 +136,13 @@ export function valid(q: Question, a: unknown): a is Answer {
     a.some((i) => i < 0 || i >= q.options.length)
   )
     return false;
-  if (q.type === "order") return a.length === q.options.length;
+  if (isRanked(q)) return a.length === q.options.length;
   return q.type === "multi" || a.length === 1;
 }
+
+// A key looks like an answer, except that a circle is more than a position.
+export const validKey = (q: Question) =>
+  q.type === "spot" ? isArea(q.correct) : valid(q, q.correct);
 
 export function points(
   q: Question,
@@ -136,7 +155,8 @@ export function points(
       ? normalizeNumberKey(q.correct)
       : q.correct;
   let correct = false;
-  if (typeof a === "string" && typeof key === "string") {
+  if (q.type === "spot") correct = isInside(key, a);
+  else if (typeof a === "string" && typeof key === "string") {
     correct =
       q.type === "number"
         ? validNumber(key) && decimal(a) === decimal(key)

@@ -106,7 +106,7 @@ async function castVote(player, index, steps) {
   const answer =
     q.type === "rating"
       ? [Number(step)]
-      : !q.options.length
+      : !q.options.length && q.type !== "spot"
         ? step
         : picks(q, step);
   const reply = await player.socket

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { blank } from "../src/quiz.ts";
 import { teamNames } from "../src/teams.ts";
 import type { Question, State, Team } from "../src/types.ts";
 import { item } from "./question.ts";
@@ -229,6 +230,47 @@ test("the smaller team wins with the better average, and players keep their own 
     ],
   );
   assert.equal(game.phones[3].screen.state!.me!.score, 1000);
+});
+
+test("the arrows of the teams come and go with those of the players", async () => {
+  const card = { ...blank("title"), prompt: "Round two" };
+  const poll = item(4, "poll", []);
+  const questions = [card, item(), item(), card, poll, item(), card];
+  const game = teamParty(samePoints, questions, 2, { Ari: owls, Bo: foxes });
+  // What a screen says about places that were won or lost.
+  const arrows = ({ screen }: Screen) => {
+    const { ranks, teams } = screen.state!;
+    const moved = (list: object[]) => list.some((row) => "movement" in row);
+    return [moved(ranks), moved(teams!)];
+  };
+  const everywhere = (shown: boolean) => {
+    for (const screen of [game.host, ...game.phones])
+      assert.deepEqual(arrows(screen), [shown, shown], game.state().phase);
+  };
+  game.next();
+  assert.equal(game.state().phase, "card");
+  everywhere(false);
+  await game.play(right, wrong);
+  everywhere(false);
+  await game.play(wrong, right);
+  everywhere(true);
+  game.next();
+  assert.equal(game.state().phase, "card");
+  everywhere(false);
+  game.next();
+  await until(() => game.state().phase === "question");
+  everywhere(false);
+  arrive(game, { name: "Late" });
+  await until(() => game.state().ranks.length === 3);
+  everywhere(false);
+  game.next();
+  await until(() => game.state().phase === "results");
+  everywhere(false);
+  await game.play(right, wrong);
+  everywhere(true);
+  assert.equal(game.control("podium").error, undefined);
+  assert.equal(game.state().phase, "finished");
+  everywhere(true);
 });
 
 test("no team moves before the answer is out", async () => {

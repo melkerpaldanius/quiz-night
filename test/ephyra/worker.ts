@@ -107,10 +107,11 @@ class Device {
   }
 }
 
-// The tests name the answers of an ordering question by their place in the
-// saved quiz. Find the same words on the screen, where they are mixed.
+// The tests name the answers of an ordering and of favorites by their place in
+// the saved quiz. Find the same words on the screen, where they are mixed.
 function onScreen(question: Question | undefined, answer: Json): Json {
-  if (question?.type !== "order" || !Array.isArray(answer)) return answer;
+  if (!question || !scoring.isRanked(question) || !Array.isArray(answer))
+    return answer;
   const shown = question.options.map(({ text }) => text);
   return answer.map((i) => {
     const place = shown.indexOf("Option " + i);
