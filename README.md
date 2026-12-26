@@ -42,6 +42,12 @@ Add a photo and a quote to any question. When the results are up, it glides, pop
 
 ![An owl with a speech bubble moves across the results on the shared screen while the phone shows only the results](docs/screens/meme.png)
 
+### Name that tune
+
+Put a sound on a question and let the room listen. The phones stay silent and point to the shared screen, and the host can play it again.
+
+![A question with a sound on the shared screen, with buttons to stop it and set the volume, while the phone says to listen to the shared screen](docs/screens/sound.png)
+
 ### Votes where the room decides
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.

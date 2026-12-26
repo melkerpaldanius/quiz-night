@@ -4,6 +4,7 @@ import { chromium, firefox, webkit, type Locator, type Page } from "playwright";
 import { PNG } from "pngjs";
 import type { Question } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
+import { soundUrl, wav } from "./sound.ts";
 
 // Most guests bring an iPhone, and the other tests use Chrome. This one plays an
 // evening with the shared screen in Chrome and the phones in the engine of
@@ -75,7 +76,24 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
   [{ type: "poll", correct: [] }, tap(0), /1 response/],
   [typed("rating"), tap(3), /1 response/],
   [typed("cloud"), type("sunny"), /1 response/],
+  [
+    { prompt: "Which song?", clip: soundUrl("wav", wav(0.5)) },
+    async (p) => {
+      await p.getByText("Listen to the shared screen").waitFor();
+      await tile(p, 0).tap();
+    },
+    /Correct · \+1000 points/,
+  ],
 ];
+
+// A sound that a phone plays alone, in the engine of its own browser.
+async function listenAlone(phone: Page, id: string) {
+  await phone.goto(new URL("/?task=" + id, phone.url()).href);
+  await click(phone, "Play sound");
+  await phone.getByRole("button", { name: "Stop sound" }).waitFor();
+  await phone.getByRole("button", { name: "Play sound" }).waitFor();
+  assert.equal(await phone.getByText("could not play").count(), 0);
+}
 
 const wide = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -90,7 +108,12 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
     question({ prompt: `Question number ${i + 1}?`, seconds: 60, ...patch }),
   );
   const quiz = draft({ samePoints: true, questions });
-  const { host } = await evening(t, chrome, quiz);
+  const alone = draft({
+    id: "alone",
+    title: "Alone",
+    questions: questions.slice(-1),
+  });
+  const { api, host } = await evening(t, chrome, quiz, alone);
   const { page, pin } = await host("Draft");
   const context = await phones.newContext({
     viewport: { width: 390, height: 844 },
@@ -123,5 +146,6 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
     await click(page, i + 1 < rounds.length ? "Next question" : "Show podium");
   }
   await phone.getByText("Final scores").waitFor();
+  await listenAlone(phone, (await api("assign", { id: "alone" })).id);
   assert.deepEqual(errors, []);
 });
