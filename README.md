@@ -29,6 +29,7 @@ Free and open source, for macOS, Windows and Linux.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
 - **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
+- **Hear everyone out.** Ask an open question and put every answer on the big screen as notes, with or without names.
 - **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
 - **A cover of your own.** Put a photo of the birthday child or the summer cottage behind the title, in the library and in the lobby.
