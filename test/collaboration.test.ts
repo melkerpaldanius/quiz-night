@@ -9,6 +9,7 @@ import { PNG } from "pngjs";
 import { addresses, launch } from "../src/server.ts";
 import { starters } from "../src/starter.ts";
 import type { Quiz } from "../src/types.ts";
+import { confirmDialog } from "./dialog.ts";
 
 let browser: Browser;
 before(async () => {
@@ -148,16 +149,15 @@ test("apply timer to all rejects invalid times, respects cancellation and saves 
     assert.ok(await apply.isDisabled());
   }
   await seconds.fill("35");
-  host.once("dialog", (d) => d.dismiss());
-  await apply.click();
+  const message = `Set all ${starters[0].questions.length} questions to 35 seconds?`;
+  await confirmDialog(host, message, false, () => apply.click());
   const questions = host
     .getByRole("navigation", { name: "Questions" })
     .getByRole("button");
   await questions.nth(1).click();
   assert.equal(await seconds.inputValue(), "20");
   await questions.first().click();
-  host.once("dialog", (d) => d.accept());
-  await apply.click();
+  await confirmDialog(host, message, true, () => apply.click());
   assert.ok(await apply.isDisabled());
   await click(host, "Save quiz");
   await host.getByText("My quizzes").waitFor();
@@ -403,9 +403,11 @@ test("the empty library persists across reload and accepts a photo quiz export a
     initial.questions[0].options[1].image,
     initial.questions[0].image,
   );
-  host.on("dialog", (dialog) => dialog.accept());
   for (let n = starters.length + 1; n > 0; n--) {
-    await click(host, "Delete quiz");
+    const title = await host.locator(".feature h2").innerText();
+    await confirmDialog(host, `Delete “${title}”?`, true, () =>
+      click(host, "Delete quiz"),
+    );
     await host
       .locator(".pack")
       .nth(n - 1)

@@ -119,7 +119,7 @@ test("history and assignments share photo files, load only requested reports, an
   const { dir, data, post } = await fixture(t);
   await data("save", { quiz: photoQuiz });
   const { id } = await data("assign", { id: photoQuiz.id });
-  const [{ stamp }] = (await data("library")).quizzes;
+  const [{ stamp }] = (await data("library", { summaries: true })).quizzes;
   await data("delete", { id: photoQuiz.id, stamp });
   assert.equal((await data("task", { id })).questions[0].image, photo);
   for (const name of ["First", "Second"])
@@ -204,7 +204,7 @@ test("missing image isolates a damaged quiz and keeps the remaining library usab
   await data("save", { quiz: photoQuiz });
   const [file] = readdirSync(join(dir, "images"));
   renameSync(join(dir, "images", file), join(dir, "backup"));
-  const { quizzes, warnings } = await data("library");
+  const { quizzes, warnings } = await data("library", { summaries: true });
   assert.equal(quizzes.length, 7);
   assert.equal(warnings.length, 1);
   assert.ok(!warnings[0].includes(dir));
@@ -595,7 +595,7 @@ test("deleting a quiz again after a lost reply is no conflict", async (t) => {
       },
       body: JSON.stringify(body),
     });
-  const { quizzes } = await (await post("library")).json();
+  const { quizzes } = await (await post("library", { summaries: true })).json();
   const [{ id, stamp }] = quizzes;
   const { quiz, version } = await (await post("quiz", { id })).json();
   const gone = { id, stamp };

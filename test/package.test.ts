@@ -134,7 +134,7 @@ async function checkSavedLibrary(url: string, firstStart: boolean) {
       })
     ).json();
   const { token } = await post("bootstrap");
-  const { quizzes } = await post("library", {}, token);
+  const { quizzes } = await post("library", { summaries: true }, token);
   const { quiz } = await post("quiz", { id: quizzes[0].id }, token);
   assert.equal(quizzes.length, firstStart ? 7 : 8);
   if (firstStart)

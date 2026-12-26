@@ -55,6 +55,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - **Start quiz** stays in view however many have joined and however long the title is.
 - **End game** works even if the game moves on while the host decides.
 - The library opens quickly and at any size, also with many large photos. Opening it during a game no longer delays answers or the clock.
+- A library tab left open during an update can still use its editor and save its draft. Refresh the tab to use the faster library.
 - Saving or deleting a quiz again after a lost reply no longer reports a conflict.
 - A draft on the host computer can be saved after the server has restarted, and the browser asks before a reload would lose it.
 - Going through the question types with the arrow keys no longer wipes the choices.

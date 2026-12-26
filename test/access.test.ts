@@ -29,7 +29,8 @@ async function serve(
       },
       body: JSON.stringify(body),
     });
-  const library = async () => (await post("library")).json();
+  const library = async () =>
+    (await post("library", { summaries: true })).json();
   const whole = async (id: string) => (await post("quiz", { id })).json();
   function connect(token?: string) {
     const socket = io(app.url, {
