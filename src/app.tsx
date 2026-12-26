@@ -26,6 +26,7 @@ import {
   ArrowLeft,
   RefreshCw,
 } from "lucide-react";
+import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
@@ -305,6 +306,7 @@ function ReportRound({
       {question.image && (
         <Picture className="sample" src={question.image} alt="Question" />
       )}
+      {question.clip && <ClipButton src={question.clip} />}
       {question.options.map(
         (option, index) =>
           option.image && (
@@ -650,6 +652,7 @@ function StudyRound({ session }: { session: StudySession }) {
       )}
       <h1>{q.prompt}</h1>
       {q.image && <Picture className="sample" src={q.image} />}
+      {q.clip && <ClipButton key={"clip" + index} src={q.clip} />}
       {!answered &&
         (cards ? (
           <button onClick={() => record([])}>Show answer</button>

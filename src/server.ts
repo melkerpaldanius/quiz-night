@@ -52,7 +52,7 @@ function createApp() {
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "no-store",
       "Content-Security-Policy":
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'",
+        "default-src 'self'; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'",
     });
     if (
       req.headers.origin &&

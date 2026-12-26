@@ -170,6 +170,11 @@
   display: block;
   margin-top: 12px;
 }
+.qe-clip {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
 .qe-meme {
   display: grid;
   gap: 10px;

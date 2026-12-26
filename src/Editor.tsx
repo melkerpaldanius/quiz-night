@@ -10,6 +10,7 @@ import {
   hasChoiceKey,
 } from "./quiz.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
+import { ClipFields } from "./ClipFields.tsx";
 import { MemeFields } from "./MemeFields.tsx";
 import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
@@ -165,6 +166,7 @@ export function Editor({
           <div className="qe-panel" key={index}>
             <QuestionSettings state={state} />
             <QuestionPrompt state={state} />
+            <ClipFields state={state} />
             <Answers state={state} />
             <MemeFields state={state} />
             <QuestionActions state={state} />
