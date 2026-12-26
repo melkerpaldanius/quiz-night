@@ -286,12 +286,14 @@ function session({ quizzes: list, steps }: { quizzes: Quiz[]; steps: Json[] }) {
 // --- The real server with a real database in a temporary folder ------------
 
 type SavedQuiz = { id: string; version?: string; old?: string };
+// With the questions as a phone got them while the assignment was open.
+type OpenTask = { id: string; questions: Question[] };
 type Post = (action: string, body: Json, auth?: boolean) => Promise<Json>;
 
 async function quizAction(
   step: Json,
   saved: SavedQuiz[],
-  tasks: string[],
+  tasks: OpenTask[],
   post: Post,
 ) {
   let reply: Json = null;
@@ -324,12 +326,22 @@ async function quizAction(
     case "assign":
       if (!slot) break;
       reply = await post("assign", { id: slot.id });
-      if (reply.status === 200) tasks.push(reply.body.id);
+      if (reply.status === 200) {
+        const { id } = reply.body;
+        const { questions } = (await post("task", { id }, false)).body;
+        tasks.push({ id, questions });
+      }
+      break;
+    case "lastDate":
+      if (!tasks.length) break;
+      reply = await post("lastDate", {
+        id: tasks[step.slot % tasks.length].id,
+        until: step.until,
+      });
       break;
     case "submit":
       if (!tasks.length) break;
-      const id = tasks[step.slot % tasks.length];
-      const { questions } = (await post("task", { id }, false)).body;
+      const { id, questions } = tasks[step.slot % tasks.length];
       reply = await post(
         "submit",
         {
@@ -359,7 +371,7 @@ function interruptPhoto(dir: string, step: Json) {
 async function snapshot(
   post: Post,
   saved: SavedQuiz[],
-  tasks: string[],
+  tasks: OpenTask[],
   reply: Json,
 ) {
   const library = (await post("library", {})).body;
@@ -371,7 +383,8 @@ async function snapshot(
     whole.map(({ quiz, version }) => [quiz.id, version]),
   );
   const open: Json[] = [];
-  for (const id of tasks) open.push((await post("task", { id }, false)).body);
+  for (const { id } of tasks)
+    open.push((await post("task", { id }, false)).body);
   return {
     reply,
     slots: saved.map((s) => s.id),
@@ -406,7 +419,7 @@ async function storage({ steps }: { steps: Json[] }) {
       await post("delete", { id: q.id, stamp: q.stamp });
 
     const saved: SavedQuiz[] = [];
-    const tasks: string[] = [];
+    const tasks: OpenTask[] = [];
     for (const step of steps) {
       let reply: Json = null;
 

@@ -341,6 +341,146 @@ fn saved_work_is_never_lost_or_overwritten(steps: Vec<Step>) {
     ephyra::cover(!reports.is_empty(), "an assignment was submitted");
 }
 
+/// People who answer one assignment. The first two are the same person.
+const PEOPLE: [&str; 5] = ["Åsa", " åsa ", "Asa", "🎲", " "];
+/// Last dates long before and long after any run of this test.
+const PAST: i64 = 1_000;
+const FUTURE: i64 = 32_503_680_000_000;
+
+/// What happens to an assignment while it is in the list.
+#[derive(Clone, Debug, PartialEq, Arbitrary)]
+enum Event {
+    Answer {
+        #[ephyra(gen = gens::int(0usize..=4))]
+        name: usize,
+        /// Which of the two questions are answered correctly, as bits.
+        #[ephyra(gen = gens::int(0u8..=3))]
+        right: u8,
+        /// 0 sends no attempt ID. The others repeat, as a retry does.
+        #[ephyra(gen = repeated_id())]
+        attempt: u8,
+    },
+    /// 0 removes the last date.
+    LastDate(#[ephyra(gen = gens::int(0u8..=2))] u8),
+    Restart,
+}
+
+fn events() -> impl Gen<Value = Vec<Event>> {
+    gens::vec(ephyra::any::<Event>()).len(1..=14)
+}
+
+/// guide.md: "Each person has one row, and the first attempt counts." After the
+/// last date "nobody can open it or send in answers", except that "an attempt
+/// that was saved in time still gets its score".
+#[ephyra::test(gen = events(), tests = 200)]
+fn an_assignment_has_one_table_until_its_last_date(events: Vec<Event>) {
+    let questions = [
+        Item::of(Kind::Single),
+        Item {
+            golden: true,
+            ..Item::of(Kind::Boolean)
+        },
+    ];
+    let mut steps = vec![
+        json!({"do": "create", "quiz": quiz_json("", "Shared", &questions)}),
+        json!({"do": "assign", "slot": 0}),
+    ];
+    let mut until: Option<i64> = None;
+    // Name, first score and number of attempts, as they came.
+    let mut table: Vec<(String, i64, i64)> = Vec::new();
+    let mut receipts: BTreeMap<u8, (String, u8, i64)> = BTreeMap::new();
+    let mut attempts = 0;
+    let mut expected = Vec::new();
+    let mut late = 0;
+    for event in &events {
+        let mut status = 200;
+        let mut score = None;
+        match event {
+            Event::Restart => steps.push(json!({"do": "restart"})),
+            Event::LastDate(date) => {
+                until = [None, Some(PAST), Some(FUTURE)][usize::from(*date)];
+                steps.push(json!({"do": "lastDate", "slot": 0, "until": until}));
+            }
+            Event::Answer {
+                name,
+                right,
+                attempt,
+            } => {
+                let hit = |i: usize| right >> i & 1 == 1;
+                let answers: Vec<Value> = questions
+                    .iter()
+                    .enumerate()
+                    .map(|(i, q)| if hit(i) { q.right() } else { q.wrong() })
+                    .collect();
+                let mut step =
+                    json!({"do": "submit", "slot": 0, "name": PEOPLE[*name], "answers": answers});
+                if *attempt > 0 {
+                    step["attempt"] = json!(format!("{attempt:032x}"));
+                }
+                steps.push(step);
+                let name = PEOPLE[*name].trim().to_string();
+                let points = 1000 * i64::from(hit(0)) + 2000 * i64::from(hit(1));
+                let details = (name.clone(), *right, points);
+                let known = receipts.get(attempt).filter(|_| *attempt > 0);
+                if until == Some(PAST) && known.is_none() {
+                    status = 410;
+                    late += 1;
+                } else if name.is_empty() {
+                    status = 400;
+                } else if known.is_some_and(|first| *first != details) {
+                    status = 409;
+                } else {
+                    score = Some(points);
+                    if known.is_none() {
+                        attempts += 1;
+                        receipts.insert(*attempt, details);
+                        let same = |row: &&mut (String, i64, i64)| {
+                            row.0.to_lowercase() == name.to_lowercase()
+                        };
+                        match table.iter_mut().find(same) {
+                            Some(row) => row.2 += 1,
+                            None => table.push((name, points, 1)),
+                        }
+                    }
+                }
+            }
+        }
+        expected.push((status, score, until, table.clone(), attempts));
+    }
+
+    let log = ask(&json!({"do": "storage", "steps": steps}));
+    for (i, (status, score, until, table, attempts)) in expected.iter().enumerate() {
+        let shot = &log[i + 2];
+        if !matches!(events[i], Event::Restart) {
+            assert_eq!(shot["reply"]["status"], json!(status), "event {i}");
+        }
+        if score.is_some() {
+            assert_eq!(shot["reply"]["body"], json!({ "score": score }));
+        }
+        let closed = *until == Some(PAST);
+        let mut rows = table.clone();
+        rows.sort_by_key(|(_, score, _)| -score);
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|(name, score, n)| json!({"name": name, "score": score, "attempts": n}))
+            .collect();
+        let task = &shot["library"]["tasks"][0];
+        assert_eq!(task["table"], json!(rows), "event {i}: the table");
+        assert_eq!(task["closed"], json!(closed), "event {i}");
+        assert_eq!(task["until"], json!(until), "event {i}: the last date");
+        let reports = shot["library"]["reports"].as_array().unwrap();
+        assert_eq!(reports.len(), *attempts, "event {i}: one report each");
+        let phone = &shot["tasks"][0];
+        assert_eq!(phone["error"].is_string(), closed, "event {i}: {phone}");
+        assert!(phone["table"].is_null(), "a phone sees who answered");
+    }
+    ephyra::cover(late > 0, "an answer came after the last date");
+    ephyra::cover(
+        table.iter().any(|row| row.2 > 1),
+        "somebody answered more than once",
+    );
+}
+
 /// Picture data that the import accepts, not only what the editor produces.
 #[ephyra::generator]
 fn photos() -> impl Gen<Value = String> {
@@ -397,7 +537,7 @@ fn a_save_can_be_retried_after_a_full_disk(picture: usize, bytes: usize) {
     );
 }
 
-const ACTIONS: [&str; 15] = [
+const ACTIONS: [&str; 16] = [
     "bootstrap",
     "redeem",
     "task",
@@ -413,12 +553,13 @@ const ACTIONS: [&str; 15] = [
     "stop",
     "unknown",
     "..%2fsave",
+    "lastDate",
 ];
 
 /// No request from the network makes the server fail, and without a host's
 /// token none changes the library.
 #[ephyra::test(
-    gen = gens::vec((gens::int(0usize..=14), ephyra::any::<Junk>(), gens::bool())).len(1..=8),
+    gen = gens::vec((gens::int(0usize..=15), ephyra::any::<Junk>(), gens::bool())).len(1..=8),
     tests = 400
 )]
 fn no_request_breaks_the_server(requests: Vec<(usize, Junk, bool)>) {
