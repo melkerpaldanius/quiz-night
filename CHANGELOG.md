@@ -10,9 +10,10 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Added
 
+- Play in two to six teams with your own phones. Players choose their team in the lobby, and the average of its players counts. The teams stand first on the results, on the podium and in the report, and the standings file gets a column for them.
 - Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
 - Open a moderated question box for guests to ask the host questions and support each other's questions.
-
+- Ask the room to put its **Favorites in order**. The shared screen shows the combined order and how close it was, and each phone its player's own order beside it. Earlier versions cannot open a quiz with this question type.
 - Combine standings from several reports and download per-game scores and totals as CSV.
 - See who did best in an assignment. **Connect** has one table with everyone who answered, where the first attempt counts, and a CSV file of it.
 - Set a last date for an assignment. After that, the page says that it is closed. Move or remove the date at any time.

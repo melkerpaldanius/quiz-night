@@ -28,6 +28,7 @@ import {
 import { Picture } from "./Picture.tsx";
 import { SpotPhoto } from "./Spot.tsx";
 import { Live, Vote } from "./Live.tsx";
+import { TeamReport } from "./Teams.tsx";
 import { Editor } from "./Editor.tsx";
 import { Assignments } from "./Assignments.tsx";
 import { dateText, type Assignment } from "./assignment.ts";
@@ -457,6 +458,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
           </summary>
           {open === r.id && (
             <>
+              {r.teams && <TeamReport teams={r.teams} />}
               <ol>
                 {r.ranks.map((p) => (
                   <li key={p.name} value={place(r.ranks, p.score)}>
@@ -468,7 +470,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
               <CsvDownload
                 name={"standings-" + r.id}
                 label="Download standings (CSV)"
-                csv={() => standingsCsv(r.ranks)}
+                csv={() => standingsCsv(r.ranks, r.teams)}
               />
               <ReportDetails id={r.id} />
             </>

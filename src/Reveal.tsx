@@ -149,6 +149,7 @@ const voteNames: Partial<Record<Question["type"], string>> = {
   anonymous: "Anonymous poll",
   rating: "Room average",
   cloud: "Word cloud",
+  favorites: "The room’s favorite",
   open: "Open answers",
 };
 

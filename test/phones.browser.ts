@@ -70,6 +70,14 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     },
     /Correct · \+1000 points/,
   ],
+  [
+    { type: "favorites", options: texts("Tea", "Coffee"), correct: [] },
+    async (p) => {
+      for (const i of [1, 0]) await tile(p, i).tap();
+      await click(p, "Submit");
+    },
+    /1 response/,
+  ],
   [typed("text", "Malmö"), type("malmö"), /Correct · \+1000 points/],
   [typed("number", "3.5"), type("3,5"), /Correct · \+1000 points/],
   [{ type: "popular", correct: [] }, tap(1), /Most votes · \+1000 points/],
@@ -112,6 +120,28 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
 const wide = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
+// The longest name of a team, and as many teams as there can be.
+async function joinTeam(tv: Page, phone: Page) {
+  await tv.getByRole("combobox", { name: "Teams" }).selectOption("6");
+  await phone.getByRole("button", { name: /^Hedgehogs/ }).tap();
+  await phone.getByText("You are in the Hedgehogs").waitFor();
+  assert.equal(await wide(phone), false, "the choice of a team is too wide");
+}
+
+async function checkPodium(phone: Page) {
+  await phone.getByText("Final scores").waitFor();
+  const team = phone.locator(".my-team", { hasText: "Hedgehogs" });
+  assert.match(await team.innerText(), /8,000 pts\s+#1 of 1/);
+  for (const [view, winner] of [
+    ["Players", ".critter:not(.team-mark *)"],
+    ["Teams", ".team-mark"],
+  ]) {
+    await phone.getByRole("button", { name: view, exact: true }).tap();
+    await phone.locator(".live-podium " + winner).waitFor();
+    assert.equal(await wide(phone), false, `the podium of ${view} is too wide`);
+  }
+}
+
 test(`phones with ${name} play every kind of question to the podium`, async (t) => {
   const chrome = await chromium.launch({ channel: "chrome" });
   const phones = await engines[name].launch(
@@ -143,6 +173,7 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
   await phone.getByRole("radio", { name: "Frog" }).check();
   await click(phone, "Join game");
   await page.getByText("1 joined").waitFor();
+  await joinTeam(page, phone);
   await click(page, "Start quiz");
   await phone.getByRole("heading", { name: heading }).waitFor();
   assert.equal(await wide(phone), false, "the title card is too wide");
@@ -168,6 +199,6 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
     assert.equal(await wide(phone), false, `results ${i + 1} are too wide`);
     await click(page, i + 1 < rounds.length ? "Next question" : "Show podium");
   }
-  await phone.getByText("Final scores").waitFor();
+  await checkPodium(phone);
   assert.deepEqual(errors, []);
 });

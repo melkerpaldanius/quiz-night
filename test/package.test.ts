@@ -209,7 +209,7 @@ test("the optional phone rehearsal imports every question type and includes pict
       ),
     ),
   );
-  assert.equal(sample.questions.length, 16);
+  assert.equal(sample.questions.length, 17);
   assert.deepEqual(
     new Set(sample.questions.map((q) => q.type)),
     new Set(kinds),
@@ -417,6 +417,23 @@ test("phone worksheet matches the scoring rules for every group size from one th
       assert.equal(row.displayed, Math.min(size, 8));
     }
   }
+});
+
+test("the worksheet keeps the expected counts in view beside the longest answers", async (t) => {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+  });
+  await page.setContent(
+    readFileSync("release/Quiz Night/Phone test/Run the check.html", "utf8"),
+  );
+  await page.getByRole("button", { name: "Eight phones" }).click();
+  const hidden = await page
+    .locator(".scroll")
+    .evaluate((table) => table.scrollWidth - table.clientWidth);
+  assert.equal(hidden, 0);
 });
 
 test("Bash launcher finds a compatible Node after an older one on PATH", () => {

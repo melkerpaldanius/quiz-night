@@ -1,5 +1,6 @@
 import { withoutMeme } from "./meme.ts";
 import { describeSpot } from "./spot.ts";
+import { isRanked } from "./scoring.ts";
 import { readAs } from "./text.ts";
 import type { Answer, Question, Result } from "./types.ts";
 import { isHidden, isWords } from "./words.ts";
@@ -20,7 +21,7 @@ export function answerText(q: Question, answer: Answer): string {
         ? String(i)
         : q.options[i]?.text || "Picture " + letterOf(i),
     )
-    .join(q.type === "order" ? " → " : " + ");
+    .join(isRanked(q) ? " → " : " + ");
 }
 
 export function reportedAnswer(

@@ -31,6 +31,7 @@ export const kindNames: Record<Kind, string> = {
   poll: "Poll",
   anonymous: "Anonymous poll",
   popular: "Popular vote",
+  favorites: "Favorites in order",
   text: "Text",
   number: "Number",
   order: "Ordering",

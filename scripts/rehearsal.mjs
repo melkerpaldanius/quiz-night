@@ -114,6 +114,14 @@ export const rounds = [
     5,
   ],
   [
+    "favorites",
+    "Put the snacks in order, best first",
+    ["Nuts", "Fruit", "Cake"],
+    [],
+    "Cake,Nuts,Fruit Cake,Nuts,Fruit Cake,Fruit,Nuts Nuts,Cake,Fruit Cake,Nuts,Fruit Fruit,Cake,Nuts Nuts,Fruit,Cake -",
+    null,
+  ],
+  [
     "open",
     "What would you bring to a desert island?",
     [],
@@ -143,11 +151,12 @@ export const rounds = [
 const places = { beak: [5000, 6500], ear: [1600, 1200] };
 
 // The places of the buttons that a cell of the worksheet stands for. Letters
-// name a button by its place. Every game mixes the answers of an ordering
-// question, so its cells name the answers instead.
+// name a button by its place. Every game mixes the answers of an ordering and
+// of favorites, so their cells name the answers instead.
 export function picks({ type, options }, step) {
   if (type === "spot") return places[step];
-  if (type !== "order") return Array.from(step, (c) => "ABCD".indexOf(c));
+  if (type !== "order" && type !== "favorites")
+    return Array.from(step, (c) => "ABCD".indexOf(c));
   const shown = options.map(({ text }) => text);
   return step.split(",").map((text) => shown.indexOf(text));
 }
@@ -193,7 +202,10 @@ export function writeRehearsal(out) {
   );
   const rows = rounds
     .map(({ question: q, steps, right }, i) => {
-      const cells = steps.map((a) => "<td>" + a + "</td>").join("");
+      // A long order may continue on the next line.
+      const cells = steps
+        .map((a) => "<td>" + a.replaceAll(",", ",<wbr>") + "</td>")
+        .join("");
       return (
         '<tr data-right="' +
         (isGraded(q, right) ? right : "poll") +

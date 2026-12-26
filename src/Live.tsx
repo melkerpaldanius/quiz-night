@@ -17,12 +17,14 @@ import {
   Dices,
 } from "lucide-react";
 import type { Socket } from "socket.io-client";
-import type { Answer, Question, Result, State } from "./types.ts";
+import type { Answer, Question, Rank, Result, State } from "./types.ts";
 import {
   answerLimit,
   awardsPoints,
   breakdown,
+  isRanked,
   isScored,
+  numberFromInput,
   valid,
   place,
   wordCounts,
@@ -39,6 +41,13 @@ import { SpotResult, SpotVote } from "./Spot.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
 import {
+  MyTeam,
+  Standings,
+  TeamCount,
+  TeamPicker,
+  TeamRoster,
+} from "./Teams.tsx";
+import {
   Door,
   EndGame,
   FullScreen,
@@ -49,6 +58,7 @@ import {
   RemovableNames,
   TypedAnswers,
 } from "./HostTools.tsx";
+import { Favorites } from "./Favorites.tsx";
 import { LiveMeme } from "./Meme.tsx";
 import { Notes } from "./Notes.tsx";
 import { TitleCard } from "./TitleCard.tsx";
@@ -87,6 +97,7 @@ const instructions = {
   multi: "Choose all that apply.",
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
+  favorites: "Tap your favorite first, then the next. Tap again to remove.",
   poll: "Poll",
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
@@ -144,7 +155,7 @@ function TypedAnswer({
 }) {
   const numeric = q.type === "number";
   const answer = numeric
-    ? text.trim().replace(",", ".").replace("−", "-")
+    ? numberFromInput(text)
     : text.trim().replace(/\s+/g, " ");
   const ready = valid(q, answer);
   const wrong = !!answer && answer !== "-" && !ready;
@@ -248,7 +259,7 @@ export function Vote({
 }) {
   const [choice, select] = useState<number[]>([]);
   const [text, write] = useState("");
-  const order = q.type === "order",
+  const order = isRanked(q),
     many = q.type === "multi" || order,
     rating = q.type === "rating";
   const options = tiles(q);
@@ -489,14 +500,22 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
             <h2>Answer · {correct}</h2>
           )}
           {q.type === "spot" && <SpotResult s={s} q={q} />}
-          {options.map((option) => (
-            <Bar
-              key={option.index}
+          {q.type === "favorites" ? (
+            <Favorites
               q={q}
-              option={option}
-              responses={responses}
+              results={responses}
+              mine={s.me && responses.find((r) => r.name === s.me?.name)}
             />
-          ))}
+          ) : (
+            options.map((option) => (
+              <Bar
+                key={option.index}
+                q={q}
+                option={option}
+                responses={responses}
+              />
+            ))
+          )}
           <Words session={session} s={s} q={q} />
         </div>
         {s.secret ? (
@@ -504,12 +523,14 @@ function Results({ session, s, q }: StageProps & { q: Question }) {
         ) : (
           <div>
             <h2>Leaderboard</h2>
-            <Board
-              ranks={s.ranks}
-              finished={false}
-              me={s.me}
-              previousOrder={s.previousOrder}
-            />
+            <Standings teams={s.teams} me={s.me?.name}>
+              <Board
+                ranks={s.ranks}
+                finished={false}
+                me={s.me}
+                previousOrder={s.previousOrder}
+              />
+            </Standings>
           </div>
         )}
       </div>
@@ -1195,6 +1216,7 @@ function LiveHeader({ session, s }: StageProps) {
           )}
         </strong>
       )}
+      <MyTeam s={s} hidden={isShow(s)} />
       {host && <SoundControls session={session} s={s} />}
       {host && <HighContrast {...session.contrast} />}
       {host && <CheerSwitch session={session} s={s} />}
@@ -1254,13 +1276,44 @@ function StartControls({
   );
 }
 
+// Who has joined, and in which team if there are any.
+function Roster({ session, s }: StageProps) {
+  const { host, online } = session;
+  const waiting = session.busy || !online;
+  const names = (ranks: Rank[]) =>
+    host ? (
+      <RemovableNames
+        ranks={ranks}
+        disabled={waiting}
+        remove={(name) => session.request("remove", { ...expected(s), name })}
+      />
+    ) : (
+      ranks.map(({ name, animal }) => (
+        <span key={name}>
+          <Critter animal={animal} />
+          {name}
+        </span>
+      ))
+    );
+  if (!s.teams) return <div className="live-roster">{names(s.ranks)}</div>;
+  if (host) return <TeamRoster teams={s.teams} ranks={s.ranks} names={names} />;
+  return (
+    <TeamPicker
+      teams={s.teams}
+      me={s.me?.name}
+      waiting={waiting}
+      choose={(team) => session.request("team", { pin: s.pin, team })}
+    />
+  );
+}
+
 function Lobby({
   session,
   s,
   network,
   next,
 }: StageProps & { network: Props["network"]; next: () => void }) {
-  const { host, busy, online } = session;
+  const { host } = session;
   return (
     <div className="live-lobby">
       {s.cover && <Cover src={s.cover} />}
@@ -1282,27 +1335,21 @@ function Lobby({
         {lobbyRules(s).map((rule) => (
           <p key={rule}>{rule}</p>
         ))}
-        <h2 className="row">
-          <Users /> {s.ranks.length} joined
-        </h2>
-        <div className="live-roster">
-          {host ? (
-            <RemovableNames
-              ranks={s.ranks}
-              disabled={busy || !online}
-              remove={(name) =>
-                session.request("remove", { ...expected(s), name })
+        <div className="row">
+          <h2 className="row">
+            <Users /> {s.ranks.length} joined
+          </h2>
+          {host && (
+            <TeamCount
+              count={s.teams?.length}
+              disabled={!session.online}
+              change={(count) =>
+                session.request("teams", { ...expected(s), count })
               }
             />
-          ) : (
-            s.ranks.map(({ name, animal }) => (
-              <span key={name}>
-                <Critter animal={animal} />
-                {name}
-              </span>
-            ))
           )}
         </div>
+        <Roster session={session} s={s} />
         {host && <StartControls session={session} s={s} next={next} />}
       </div>
     </div>
@@ -1501,7 +1548,9 @@ function Stage({
     return (
       <div className="live-final">
         <h1>Final scores</h1>
-        <Board ranks={s.ranks} finished me={s.me} />
+        <Standings teams={s.teams} me={s.me?.name} finished>
+          <Board ranks={s.ranks} finished me={s.me} />
+        </Standings>
       </div>
     );
   if (s.phase === "results" && !q) return <h1>Question skipped</h1>;

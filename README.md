@@ -28,6 +28,7 @@ Free and open source, for macOS, Windows and Linux.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.
 - **A secret finish.** Keep the standings hidden until the podium, so that nobody gives up.
 - **A leaderboard that moves.** Players climb and fall after every round, ties share a place, and the evening ends with a podium and confetti.
+- **Couples, tables or the whole family in teams.** Everyone answers on their own phone, and the average of the team counts, so two can beat ten.
 - **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
 - **Point at it.** Where on the map is Lisbon? Who is the baby in this photo? Everyone taps the photo on their phone, and the reveal shows where the whole room pointed.
 - **Hear everyone out.** Ask an open question and put every answer on the big screen as notes, with or without names.
@@ -40,6 +41,16 @@ Free and open source, for macOS, Windows and Linux.
 - **Bright room?** Turn on high contrast for solid answer colors and thicker borders. Each phone follows its own contrast setting.
 - **Room for a crowd.** Large rooms get several pages of standings, and each phone opens on its own.
 
+### Play in teams
+
+Choose two to six teams in the lobby, and let everyone tap the one they want. The Owls against the Foxes, or the bride's side against the groom's. The shared screen shows how the teams climb, and nobody has to be last alone. The players' own places are one press away.
+
+![Three teams with their players in the lobby on the shared screen, while a phone has chosen the Owls](docs/screens/teams.png)
+
+![The teams' places and points on the shared screen, and on a phone the place of its team under the player's own](docs/screens/team-results.png)
+
+Only one phone per table? Join with the name of the team instead. The guide explains [both ways to play in teams](docs/guide.md#playing-in-teams).
+
 ### Memes, starring your friends
 
 Add a photo and a quote to any question. When the results are up, it glides, pops or bounces across the shared screen. Just make sure that the star of the photo is fine with it.
@@ -49,6 +60,10 @@ Add a photo and a quote to any question. When the results are up, it glides, pop
 ### Votes where the room decides
 
 In a **Popular vote** there is no right answer. Guess what most people will pick, and win 1,000 points if you are with the crowd.
+
+Pizza or popcorn? With **Favorites in order**, everyone ranks the options on their phone. The shared screen shows what the whole room likes best, and how close it was.
+
+![The shared screen shows the combined order of four holiday ideas while a phone shows its player's own order beside it](docs/screens/favorites.png)
 
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
@@ -119,6 +134,7 @@ Mix quick choices with typed answers, photos and votes, so that no two rounds fe
 | **Ordering** | Put the answers in the right order. They are mixed for you | 500–1,000 |
 | **Find the spot** | Tap the right place in a photo. Everyone inside the circle is right | 500–1,000 |
 | **Popular vote** | Vote for the answer that most people will pick. Ties all win. Live games only | 1,000 |
+| **Favorites in order** | Put all the answers in order, favorite first, and see what the room likes best | None |
 | **Poll** | Vote and compare opinions | None |
 | **Anonymous poll** | Vote without names. Live games only | None |
 | **Rating** | Give 1 to 5 | None |
@@ -190,7 +206,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Join on a phone | Host lobby and waiting room |
 | --- | --- |
-| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for new players and for the pace, and a phone waiting for the start](docs/screens/lobby.png) |
+| <img src="docs/screens/join.png" width="180" alt="Phone join screen with PIN and nickname fields, a button that suggests a name and twelve night animals"> | ![Host lobby with four names that can be removed, choices for teams, new players and the pace, and a phone waiting for the start](docs/screens/lobby.png) |
 
 ![Host and phone views of a geography question with four lettered answers](docs/screens/question.png)
 
@@ -238,7 +254,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 A quiz night should not stop halfway. Every change is tested automatically, from single scoring rules to full games.
 
-- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 16 rounds with 20 simulated phones.
+- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 17 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.
