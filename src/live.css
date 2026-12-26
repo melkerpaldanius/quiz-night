@@ -448,6 +448,10 @@ button[data-waiting] {
 .vote input {
   flex: 1;
 }
+.vote textarea {
+  width: 100%;
+  resize: none;
+}
 .vote-grid,
 .vote-stars {
   display: grid;
@@ -541,6 +545,32 @@ button[data-waiting] {
 .vote-submit {
   margin-top: 20px;
   width: 100%;
+}
+.several-words {
+  flex-wrap: nowrap;
+}
+.several-words + .vote-submit {
+  margin-top: 12px;
+}
+.vote .words-left {
+  margin: 12px 0;
+  text-align: left;
+}
+.my-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-words button {
+  border-radius: 100px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.my-words svg {
+  flex: none;
 }
 .live-summary {
   text-align: center;

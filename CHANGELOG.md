@@ -22,6 +22,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Turn on high contrast for live questions in a bright room.
 - Choose a local voice to read questions and answer choices aloud on the shared screen.
 - Hide a word on every screen and restore the whole word cloud with **Show all**.
+- Let each player send up to three words to a word cloud, so that a small group fills it too. One word stays the default.
 - Skip an open question without awarding points or breaking streaks.
 - Let the game move on by itself, so that the host can play too.
 - Play without a time limit. A question ends when everyone has answered, and every correct answer earns 1,000 points.
@@ -74,6 +75,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - A damaged report or assignment no longer keeps the whole library from opening.
 - A name or answer cannot hide a formula behind a semicolon in a downloaded CSV file.
 - The reveal fits a host's own phone without breaking words.
+- A phone whose number keyboard has no minus sign, such as an iPhone, can answer below zero with the **±** button.
+- The buttons on a co-host's phone cover less of the results when a question has a meme.
 
 ## 1.1.0 - 2026-12-25
 

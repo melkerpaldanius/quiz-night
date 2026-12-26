@@ -113,7 +113,7 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 
 ### Which fixture to use
 
-- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`.
+- `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`. Wait for a step with `untilPhase` or `untilPhaseEnds`, never with a loop of your own. They give up in time and tell which phase they saw last.
 - `test/access.test.ts` asks the real server what a phone may do. Add every new API action and host message to its lists.
 - `test/stage.ts` shows the real screens with states that the test makes up. Use it for layout, wording and what a button sends. A made-up state can be one that the server never sends, so never test a rule with it.
 - `test/evening.ts` gives a real server and a page per person. Use it for a flow, and add a step to an existing one before starting another.
@@ -175,7 +175,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/award.ts` works out the standings after a round, always from the standings before it, and what changes when a host approves a typed answer.
 - `src/popular.ts` decides who wins a popular vote, and `src/closest.ts` who made the closest guess.
 - `src/teams.ts` scores teams beside the players, always from the rounds so far. No total of a team is kept anywhere. While the standings are secret, screens get `teamRoster`, which knows no scores.
-- `src/mix.ts` changes the order of questions and answers. A game, an assignment and a practice each use one mixed copy from start to end.
+- `src/mix.ts` changes the order of questions, of their answers and of votes without names. A game, an assignment and a practice each use one mixed copy from start to end. For the votes, `src/game.ts` passes in the draws of `node:crypto`, which `src/mix.ts` cannot import because phones load it.
 - `src/secrecy.ts` holds what the screens get while the standings are secret. `withoutAnswer` in `src/answers.ts` strips a question before its answer is out. Add every new field that gives something away to the matching one.
 - `src/cards.ts` holds the rules of title cards, which stand between the questions and ask nothing. Count and number questions with it, never by their place in the quiz. `src/TitleCard.tsx` shows a card and `src/CardFields.tsx` edits it.
 - `src/spot.ts` holds the rules of Find the spot. Positions are whole shares of the photo, and the key is a circle that knows the shape of its photo. `src/Spot.tsx` and `src/spot.css` point at a photo and show the marks, and `src/SpotFields.tsx` draws the circle.
@@ -186,6 +186,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/notes.ts` divides open answers into pages and columns for the shared screen. `src/Notes.tsx` shows them, and `src/notes.css` follows its numbers. `src/Pages.tsx` has the arrows of every list with pages.
 - `src/animals.ts` lists the animals that players can be, and `src/Critter.tsx` draws them beside a name.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
+- `src/words.ts` holds the rules of word clouds where a player sends several words, and `src/Words.tsx` the phone's fields and the editor's choice. Several words are one answer, a list of texts. One word alone stays a plain text. Pass a result through `shownResult` before it goes to a screen, so that hidden words stay on the host computer.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/Cheers.tsx` draws cheers on phones and the shared screen. `src/Reader.tsx` reads questions aloud on the host computer. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.
 - `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion. `src/Cover.tsx` shows the cover of a quiz, which is its `image`.

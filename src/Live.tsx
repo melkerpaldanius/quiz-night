@@ -69,6 +69,8 @@ import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
 import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
+import { cloudTask, isWords, wordLimit } from "./words.ts";
+import { SeveralWords } from "./Words.tsx";
 
 function tiles(q: Question) {
   return q.type === "rating"
@@ -86,7 +88,6 @@ const instructions = {
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
   poll: "Poll",
-  cloud: "Add to the word cloud",
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",
   rating: "Rate from 1 to 5",
@@ -97,12 +98,38 @@ const instructions = {
   spot: "Tap the spot. Drag your mark to adjust.",
   title: "",
 };
-const instructionFor = (q: Question) =>
-  q.type === "open" && q.named
+function instructionFor(q: Question) {
+  if (q.type === "cloud") return cloudTask(wordLimit(q));
+  return q.type === "open" && q.named
     ? "Write what you think. Your name stands beside it."
     : instructions[q.type];
+}
 
 type CastVote = (answer: Answer) => void;
+
+// The number keyboard of an iPhone has no minus sign.
+function ChangeSign({
+  text,
+  write,
+}: {
+  text: string;
+  write: (text: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="secondary change-sign"
+      aria-label="Change the sign"
+      onClick={(e) => {
+        write(/^\s*[-−]/.test(text) ? text.replace(/[-−]/, "") : "-" + text);
+        // Keep the keyboard open.
+        e.currentTarget.form?.querySelector("input")?.focus();
+      }}
+    >
+      ±
+    </button>
+  );
+}
 
 function TypedAnswer({
   q,
@@ -120,6 +147,7 @@ function TypedAnswer({
     ? text.trim().replace(",", ".").replace("−", "-")
     : text.trim().replace(/\s+/g, " ");
   const ready = valid(q, answer);
+  const wrong = !!answer && answer !== "-" && !ready;
   const field = {
     "aria-label": "Your answer",
     placeholder: "Your answer",
@@ -140,17 +168,16 @@ function TypedAnswer({
         <input
           {...field}
           inputMode={numeric ? "decimal" : "text"}
-          aria-invalid={!!answer && !ready}
+          aria-invalid={wrong}
           onChange={(e) => write(e.target.value)}
         />
       )}
+      {numeric && <ChangeSign text={text} write={write} />}
       <button disabled={!ready}>
         <Send size={18} />
         Submit
       </button>
-      {answer && !ready && (
-        <p role="alert">Enter a number such as 7 or −3.5.</p>
-      )}
+      {wrong && <p role="alert">Enter a number such as 7 or −3.5.</p>}
     </form>
   );
 }
@@ -212,9 +239,11 @@ function ChoiceGrid({
 }
 export function Vote({
   question: q,
+  timeLeft,
   onVote,
 }: {
   question: Question;
+  timeLeft?: number;
   onVote?: (answer: Answer) => void;
 }) {
   const [choice, select] = useState<number[]>([]);
@@ -252,10 +281,10 @@ export function Vote({
         />
       ) : q.type === "spot" ? (
         onVote && <SpotVote src={q.image} onVote={onVote} />
+      ) : !onVote ? null : wordLimit(q) > 1 ? (
+        <SeveralWords q={q} timeLeft={timeLeft} onVote={onVote} />
       ) : (
-        onVote && (
-          <TypedAnswer q={q} text={text} write={write} onVote={onVote} />
-        )
+        <TypedAnswer q={q} text={text} write={write} onVote={onVote} />
       )}
       {many && onVote && (
         <button
@@ -331,7 +360,8 @@ function Bar({
   responses: Result[];
 }) {
   const count = responses.filter(
-    ({ answer }) => Array.isArray(answer) && answer.includes(index),
+    ({ answer }) =>
+      Array.isArray(answer) && !isWords(answer) && answer.includes(index),
   ).length;
   const position = Array.isArray(q.correct) ? q.correct.indexOf(index) : -1;
   const order = q.type === "order";
@@ -1279,14 +1309,13 @@ function Lobby({
   );
 }
 
+const timeLeft = (s: State) => s.deadline - (s.serverTime ?? Date.now());
+
 function QuestionPhoto({ s, q }: { s: State; q: Question }) {
   if (!q.stepPhoto || s.phase !== "question" || s.untimed)
     return <Picture src={q.image} alt="Question" />;
   const total = q.seconds * 1000;
-  const sharpness = photoSharpness(
-    s.deadline - (s.serverTime ?? Date.now()),
-    total,
-  );
+  const sharpness = photoSharpness(timeLeft(s), total);
   const duration = total * 0.75;
   return (
     <Picture
@@ -1326,10 +1355,9 @@ function QuestionPrompt({
   );
 }
 
-function Round({ session, s, q }: StageProps & { q: Question }) {
-  const { host, update, setExpired, expired, busy, online } = session;
-  const asking = s.phase === "question";
-  const rule = voteRule(q);
+// What a player can do while the question is open.
+function Asking({ session, s, q }: StageProps & { q: Question }) {
+  const { host, update, expired, busy, online } = session;
   function vote(answer: Answer) {
     session.request("vote", { index: s.index, answer }, (ack) =>
       update((prev) =>
@@ -1343,11 +1371,28 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
       ),
     );
   }
+  if (s.voted) return <Receipt s={s} q={q} />;
+  if (expired) return <p role="status">Time’s up. Waiting for results…</p>;
+  return (
+    <fieldset disabled={busy || !online}>
+      <Vote
+        key={s.index}
+        question={q}
+        timeLeft={s.deadline && timeLeft(s)}
+        onVote={host ? undefined : vote}
+      />
+    </fieldset>
+  );
+}
+
+function Round({ session, s, q }: StageProps & { q: Question }) {
+  const asking = s.phase === "question";
+  const rule = voteRule(q);
   return (
     <>
       {asking && (
         <div className="row live-progress">
-          {!s.untimed && <Clock state={s} onExpired={setExpired} />}
+          {!s.untimed && <Clock state={s} onExpired={session.setExpired} />}
           {s.count} / {s.ranks.length} answered
         </div>
       )}
@@ -1360,15 +1405,7 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
         </p>
       )}
       {asking ? (
-        s.voted ? (
-          <Receipt s={s} q={q} />
-        ) : expired ? (
-          <p role="status">Time’s up. Waiting for results…</p>
-        ) : (
-          <fieldset disabled={busy || !online}>
-            <Vote key={s.index} question={q} onVote={host ? undefined : vote} />
-          </fieldset>
-        )
+        <Asking session={session} s={s} q={q} />
       ) : q.type === "open" ? (
         <OpenAnswers session={session} s={s} />
       ) : (
@@ -1402,11 +1439,11 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
     <footer className="row">
       <span>PIN {s.pin}</span>
       {!finished && <GameDoor session={session} s={s} />}
-      {s.phase === "results" && s.question?.meme && (
-        <LiveMeme key={s.index} meme={s.question.meme} />
-      )}
       {!!s.auto && ["results", "loading", "card"].includes(s.phase) && (
         <UpNext s={s} session={session} />
+      )}
+      {s.phase === "results" && s.question?.meme && (
+        <LiveMeme key={s.index} meme={s.question.meme} />
       )}
       {asking && (
         <SteadyButton

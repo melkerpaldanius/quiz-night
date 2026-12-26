@@ -48,7 +48,7 @@ const NAMES: [&str; 9] = [
 enum Pick {
     Right,
     Wrong,
-    Garbage(#[ephyra(gen = gens::int(0u8..=5))] u8),
+    Garbage(#[ephyra(gen = gens::int(0u8..=6))] u8),
 }
 
 fn host() -> impl Gen<Value = u8> {
@@ -187,7 +187,7 @@ fn step(g: &mut Source) -> Step {
             let pick = match g.int(0u32..=9) {
                 0..=5 => Pick::Right,
                 6..=8 => Pick::Wrong,
-                _ => Pick::Garbage(g.int(0u8..=5)),
+                _ => Pick::Garbage(g.int(0u8..=6)),
             };
             Step::Vote {
                 dev,
@@ -919,6 +919,8 @@ impl Model {
                         json!(""),
                         json!(null),
                         json!([0, 0]),
+                        // More words than any cloud takes.
+                        json!(["a", "b", "c", "d"]),
                     ][n as usize]
                         .clone(),
                     _ => json!([0]),
@@ -1220,7 +1222,7 @@ impl Model {
         let right = item.scored() && pick == Pick::Right;
         let elapsed = (item.scored() && !same).then_some(total - left);
         g.players[player].vote = Some(Vote {
-            answer: answer.clone(),
+            answer: item.kept(answer),
             points: if right { worth } else { 0 },
             elapsed,
             worth,
@@ -1324,6 +1326,7 @@ fn words(q: &Value) -> Value {
         q["type"],
         q["prompt"],
         q["seconds"],
+        q["words"],
         q["options"]
             .as_array()
             .map(|o| o.iter().map(|o| o["text"].clone()).collect::<Vec<_>>())
@@ -2007,16 +2010,17 @@ fn the_order_of_anonymous_votes_gives_nobody_away(choices: Vec<usize>) {
     let out = ask(
         &json!({"do": "session", "quizzes": [quiz_json("a", "Friday", &vec![poll; rounds])], "steps": steps}),
     );
-    let votes: Vec<Value> = choices.iter().map(|c| json!([c])).collect();
-    let mut shuffled = false;
+    let mut orders = BTreeSet::new();
     for at in reveals {
         let results = out["log"][at]["views"][0][1]["results"]
             .as_array()
             .expect("the reveal");
-        assert_eq!(results.len(), votes.len());
-        shuffled |= results.iter().zip(&votes).any(|(r, v)| r["answer"] != *v);
+        assert_eq!(results.len(), choices.len());
+        let order: Vec<&Value> = results.iter().map(|r| &r["answer"]).collect();
+        orders.insert(json!(order).to_string());
     }
-    assert!(shuffled, "votes were shown in the order the players joined");
+    // Any fixed order gives them away, not only the one they joined in.
+    assert!(orders.len() > 1, "every round showed the votes as {orders:?}");
 }
 
 fn person() -> impl Gen<Value = String> {

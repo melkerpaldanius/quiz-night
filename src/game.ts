@@ -7,7 +7,7 @@ import { withoutAnswer } from "./answers.ts";
 import { award, withApproved, type Standing } from "./award.ts";
 import { asked, cardsUpTo, isCard, onlyCards } from "./cards.ts";
 import { memeTime, withoutMeme } from "./meme.ts";
-import { mixOrderings, mixQuiz } from "./mix.ts";
+import { mixOrderings, mixQuiz, shuffle } from "./mix.ts";
 import { isClosest, nearest } from "./closest.ts";
 import { favorites, popularPoints, popularScore } from "./popular.ts";
 import {
@@ -28,6 +28,7 @@ import {
 } from "./teams.ts";
 import { readAs, seenAs } from "./text.ts";
 import { questionBox } from "./questionBox.ts";
+import { eachOnce, hasWord, hideWord, shownResult } from "./words.ts";
 
 type Player = {
   cheerAfter?: number;
@@ -194,7 +195,9 @@ function describe(g: Session): State {
   if (phase === "locked") state.participants = latest(g).participants;
   if (phase === "results" || phase === "spotlight") {
     state.question = g.displayed;
-    state.results = latest(g).results.filter((result) => !result.hidden);
+    state.results = latest(g).results.flatMap(
+      (result) => shownResult(result) ?? [],
+    );
     state.participants = latest(g).participants;
   }
   return state;
@@ -218,7 +221,10 @@ function publish(g: Session, only?: Socket) {
             ...forPlayer(
               state,
               player.rank,
-              player.vote?.hidden ? undefined : player.vote,
+              // Hidden words stay hidden from the one who sent them, too.
+              player.vote?.hidden
+                ? state.results?.find(({ name }) => name === player.rank.name)
+                : player.vote,
             ),
             question,
             ...voteStatus(g, player),
@@ -327,11 +333,9 @@ function moderate(g: Session, { word }: Message): Reply {
   } else {
     if (typeof word !== "string" || word.length > 720)
       return { error: "Invalid message" };
-    const matches = results.filter(
-      (result) => readAs(String(result.answer)) === word,
-    );
+    const matches = results.filter(({ answer }) => hasWord(answer, word));
     if (!matches.length) return { error: "Nobody gave that answer." };
-    for (const result of matches) result.hidden = true;
+    for (const result of matches) result.hidden = hideWord(result, word);
   }
   publish(g);
   return {};
@@ -361,15 +365,10 @@ function settlePopularVote(g: Session, question: Question, results: Result[]) {
 
 function recordRound(g: Session, players: Player[]) {
   let question = g.quiz.questions[g.index];
-  const results: Result[] = [];
+  let results: Result[] = [];
   for (const player of players) if (player.vote) results.push(player.vote);
-  if (isNameless(question)) {
-    // Registration order could link an anonymous choice back to its author.
-    for (let i = results.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
-      [results[i], results[j]] = [results[j], results[i]];
-    }
-  }
+  // Registration order could link an anonymous choice back to its author.
+  if (isNameless(question)) results = shuffle(results, randomInt);
   if (question.type === "popular")
     question = settlePopularVote(g, question, results);
   if (isClosest(question)) settleClosest(question, results);
@@ -861,7 +860,10 @@ function castVote(
   if (!valid(q, answer)) return { error: "Invalid answer" };
   const { samePoints } = g.quiz;
   const left = samePoints ? 1 : (g.deadline - now) / timeFor(g);
-  const vote: Result = { answer, points: points(q, answer, left) };
+  const vote: Result = {
+    answer: eachOnce(answer),
+    points: points(q, answer, left),
+  };
   if (!isNameless(q)) vote.name = player.rank.name;
   // Without a time there is nothing to compare, on screen or in the report.
   if (isScored(q) && !samePoints)

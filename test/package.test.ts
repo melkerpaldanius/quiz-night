@@ -241,6 +241,8 @@ test("the optional phone rehearsal imports every question type and includes pict
   );
   for (const q of sample.questions) assert.ok(guide.includes(q.prompt));
   assert.match(guide, /Round 11[^<]*owl[^<]*B/i);
+  const last = `After round ${sample.questions.length} choose <b>Show podium`;
+  assert.ok(guide.includes(last), last);
   assert.doesNotMatch(guide, /https?:\/\//i);
 });
 test("the guide includes groups of 20 and 100 with a selectable group size", () => {
