@@ -58,7 +58,9 @@ function recall(storage: () => Storage, key: string) {
 function keep(storage: () => Storage, key: string, value: string) {
   try {
     storage().setItem(key, value);
-  } catch {}
+  } catch {
+    // Storage may be blocked. The choice then lasts until a reload.
+  }
 }
 
 function useVolume(sound: HTMLAudioElement, muted: boolean) {

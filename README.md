@@ -275,7 +275,8 @@ A quiz night should not stop halfway. Every change is tested automatically, from
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.
-- **Code quality** is checked on every branch push and pull request. Run `npm run quality` locally to check both requirements. We require a [Fallow](https://github.com/fallow-rs/fallow) score of at least **90/100**. Our goal is **above 95/100**. Every measured function must be **60 lines or fewer**, including in tests.
+- **Code quality** is checked on every branch push and pull request. Run `npm run quality` locally to check the requirements. We require a [Fallow](https://github.com/fallow-rs/fallow) score of at least **90/100**. Our goal is **above 95/100**. Every measured function must be **60 lines or fewer**, including in tests. The rules of the game stay **apart from screens, network and storage**, and the check stops an import that mixes them.
+- **Hidden errors** and forgotten promises in the code are found by [oxlint](https://oxc.rs) on every branch push. Run `npm run lint` locally.
 
 The tests use simulated phones in Google Chrome. Try your own phones and Wi-Fi before a big evening.
 

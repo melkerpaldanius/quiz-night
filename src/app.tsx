@@ -35,6 +35,7 @@ import { Editor } from "./Editor.tsx";
 import { Assignments } from "./Assignments.tsx";
 import { dateText, type Assignment } from "./assignment.ts";
 import { CsvDownload } from "./CsvDownload.tsx";
+import { downloadFile } from "./download.ts";
 import {
   answersCsv,
   combinedStandings,
@@ -817,7 +818,7 @@ function useHome(initial: Library) {
   function nav(page: string) {
     show(page);
     share("");
-    run(refresh);
+    void run(refresh);
   }
   return {
     ...library,
@@ -1320,8 +1321,8 @@ function QuizActions({
       <button
         onClick={() =>
           withQuiz(q.id, async ({ quiz }, wanted) => {
-            const { exportQuiz } = await import("./quiz.ts");
-            if (wanted()) exportQuiz(quiz);
+            const { quizFile } = await import("./quiz.ts");
+            if (wanted()) downloadFile(quiz.title + ".json", quizFile(quiz));
           })
         }
       >
@@ -1332,7 +1333,7 @@ function QuizActions({
         aria-label="Delete quiz"
         onClick={() => {
           if (confirm("Delete “" + q.title + "”?"))
-            run(async (request) => {
+            void run(async (request) => {
               await api("delete", { id: q.id, stamp: q.stamp });
               await refresh(request);
             });

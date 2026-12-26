@@ -2,7 +2,7 @@ import { kinds, type Kind } from "../src/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { duplicateQuiz } from "../src/draft.ts";
-import { parsePaste, validate, blank } from "../src/quiz.ts";
+import { parsePaste, quizFile, validate, blank } from "../src/quiz.ts";
 import { starters } from "../src/starter.ts";
 
 const image =
@@ -368,4 +368,18 @@ test("only an open question keeps the choice to show names", () => {
   assert.throws(() => read("open", { named: "yes" }));
   assert.throws(() => read("open", { correct: "A knife" }), /correct answers/);
   assert.throws(() => read("open", { options: [{ text: "A" }] }), /Unexpected/);
+});
+
+test("the file of a quiz reads back as the same quiz, and a broken one gives none", async () => {
+  const quiz = {
+    id: "first",
+    title: "Paris",
+    theme: "#5f35f2",
+    music: true,
+    questions: parsePaste(pasted),
+  };
+  const file = quizFile(quiz);
+  assert.equal(file.type, "application/json");
+  assert.deepEqual(validate(JSON.parse(await file.text())), quiz);
+  assert.throws(() => quizFile({ ...quiz, title: "" }));
 });

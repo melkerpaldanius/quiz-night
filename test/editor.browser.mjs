@@ -10,7 +10,8 @@ const compiled = await build({
  import React from 'react';
  import {createRoot} from 'react-dom/client';
  import {Editor} from './src/Editor.tsx';
- import {exportQuiz} from './src/quiz.ts';
+ import {downloadFile} from './src/download.ts';
+ import {quizFile} from './src/quiz.ts';
  const quiz={title:"",id:"one",music:false,theme:"#5436B8",questions:[]};
  createRoot(document.getElementById("editor")).render(<Editor quiz={quiz} generate={async(settings)=>{
    window.request=settings;
@@ -18,7 +19,7 @@ const compiled = await build({
      {type:"single",prompt:"2 + 2?",options:[{text:"4"},{text:"5"}],correct:[0],seconds:20},
      {type:"text",prompt:"3 + 3?",options:[],correct:"6",seconds:20},
    ];
- }} onSave={async q=>exportQuiz(q)} onCancel={()=>{}}/>)
+ }} onSave={async q=>downloadFile(q.title+".json",quizFile(q))} onCancel={()=>{}}/>)
  `,
     resolveDir: process.cwd(),
     loader: "tsx",

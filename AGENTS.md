@@ -41,7 +41,7 @@ Identify coverage gaps before adding tests. Check which failures could still pas
 
 | When | Run |
 | --- | --- |
-| Every change | The new and affected tests, then `npm run test:unit` |
+| Every change | The new and affected tests, `npm run lint`, then `npm run test:unit` |
 | Before a pull request | `npm run test:integration`, and the browser tests for a changed screen |
 | Before a release | `npm test` and the release rehearsal |
 | Every week, automatically | Mutation testing and the Ephyra property tests |
@@ -137,8 +137,20 @@ When closing a gap, verify that the test detects the missing or incorrect behavi
 The key words MUST, MUST NOT, SHOULD and MAY in this section are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
 - The [fallow](https://github.com/fallow-rs/fallow) health score MUST stay at or above 90. Aim for a score above 95. Scores from 90 through 95 pass the score check. Functions MUST be 60 lines or fewer, including in tests. `npm run quality` enforces both checks. It leaves out the penalty for files that change often, which a plain `fallow health` includes.
+- Every import MUST stay within its layer, and there MUST be no circular import at run time. `npm run quality` enforces both. `.fallowrc.json` holds the layers and `scripts/layers.json` what the rules must not import:
+
+  | Layer | Files in `src/` | May import |
+  | --- | --- | --- |
+  | Rules | Every `.ts` file that no other layer names | Only rules. Not React, Socket.IO, Express or modules of Node.js |
+  | Server | The files under `server`, such as `store.ts` and `game.ts` | Server and rules |
+  | Browser | Every `.tsx` file, and the files under `browser`, such as `download.ts` | Browser and rules. From the server only types |
+
+- A new `.ts` file belongs to the rules. Name it under `server` or `browser` only when that is where it runs, never to silence the check. The check follows imports, so it does not notice a rule that uses `document` or `fetch`.
+- `npm run lint` MUST pass. [oxlint](https://oxc.rs) checks `src/` with the few rules in `.oxlintrc.json`, above all for errors that disappear in an empty `catch` and for promises that nobody waits for. It takes a second, so run it for every change in `src/`.
+- Write `void` before a promise only when it handles its own errors. An empty `catch` MUST say in a comment why the error does not matter.
+- Keep the rules of oxlint few. Add one only after a mistake that it would have found.
 - You SHOULD run `npm run quality` for larger changes, such as a new module, a refactoring or a feature that touches several files. You MAY skip it for small ones.
-- Branch pushes and pull requests run both checks. Fix failures before merging.
+- Branch pushes and pull requests run these checks. Fix failures before merging.
 - You MUST NOT raise the score by excluding files, suppressing findings or splitting code that belongs together. A standalone script that nothing imports SHOULD be listed under `entry` in `.fallowrc.json`.
 - You SHOULD check each finding before acting on it. Fallow estimates test coverage from imports, so it can call tested code untested.
 - When you split a large function, the rules in it SHOULD move to a pure module with unit tests.
@@ -149,9 +161,9 @@ Every dependency MUST be on its latest stable version. Check this before each pu
 
 | Where | How to check and update |
 | --- | --- |
-| `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages |
+| `package.json` and `package-lock.json` | `npm outdated` MUST print nothing. Raise a new major version by hand, then run `npm update` to refresh indirect packages. `oxlint-tsgolint` follows the version of TypeScript, so raise them together |
 | `.github/workflows/` | Compare the major version of each `uses:` line with `git ls-remote --tags https://github.com/<owner>/<action>` |
-| `scripts/quality.ts` | `npm view fallow version`. The version appears twice |
+| `scripts/quality.ts` | `npm view fallow version` |
 | `test/ephyra/` and `ephyra-cli` in `properties.yml` | `cargo update --manifest-path test/ephyra/Cargo.toml`, and `cargo search` for the pinned versions |
 
 - You MUST read the release notes of a new major version and run `npm test` after updating. A browser test covers what types and unit tests miss.
@@ -193,7 +205,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/text.ts` handles written text. Use `readAnswer` for grading and grouping typed answers. Nicknames and word clouds use `readAs` or `seenAs`.
 - `src/words.ts` holds the rules of word clouds where a player sends several words, and `src/Words.tsx` the phone's fields and the editor's choice. Several words are one answer, a list of texts. One word alone stays a plain text. Pass a result through `shownResult` before it goes to a screen, so that hidden words stay on the host computer.
 - `src/choices.ts` holds the rules for answers to choose from: the marks of the host, the taps of a player and the votes on a screen.
-- `src/draft.ts` contains editor rules. `src/quizDraft.ts` builds questions and reads pasted text. `src/quiz.ts` validates quizzes and handles JSON export, and the browser loads it only for host actions that need it. Keep saved quizzes and exports compatible with existing files.
+- `src/draft.ts` contains editor rules. `src/quizDraft.ts` builds questions and reads pasted text. `src/quiz.ts` validates quizzes and writes the JSON file, which the screen downloads, and the browser loads it only for host actions that need it. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/Cheers.tsx` draws cheers on phones and the shared screen. `src/Reader.tsx` reads questions aloud on the host computer. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.
 - `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion. `src/Cover.tsx` shows the cover of a quiz, which is its `image`.
 - `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. The library lists quizzes without photos. Ask for one with `quiz` when its questions are needed, because all photos together can hold up a running game. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses, `src/qr.ts` draws the QR code in a file that phones never load and `src/generate.ts` talks to the local AI. `src/submissions.ts` stores assignments with their attempts and last date, and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
@@ -209,6 +221,7 @@ Run the relevant checks from the repository root. Browser tests use Playwright w
 | Check | Command |
 | --- | --- |
 | Type checking and build | `npm run build` |
+| Hidden errors and forgotten promises in `src/` | `npm run lint` |
 | Fast unit tests without a browser, database or server | `npm run test:unit` |
 | Build, game, server and storage integration | `npm run test:integration` |
 | Weekly mutation analysis of pure modules, not for every change | `npm run test:mutation` |

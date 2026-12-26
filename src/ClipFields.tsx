@@ -18,7 +18,7 @@ export function ClipFields({ state }: Props) {
   const input = useRef<HTMLInputElement>(null);
   function accept(file?: File) {
     if (!file || input.current?.matches(":disabled")) return;
-    run("Preparing sound…", async () =>
+    void run("Preparing sound…", async () =>
       update({ clip: await prepareClip(file) }),
     );
   }

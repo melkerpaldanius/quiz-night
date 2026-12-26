@@ -826,7 +826,9 @@ function request(
           )
             localStorage.removeItem("player-" + activeCode.current);
           sessionStorage.removeItem("current-game");
-        } catch {}
+        } catch {
+          // Storage may be blocked. Then there is nothing to forget.
+        }
         activeCode.current = "";
         update(undefined);
       }
@@ -880,7 +882,9 @@ function resume(session: Connection) {
   else {
     try {
       activeCode.current ||= sessionStorage.getItem("current-game") || "";
-    } catch {}
+    } catch {
+      // Storage may be blocked. The player types the PIN instead.
+    }
     const code = activeCode.current;
     if (!code) return;
     identity.current ??= identityFor(code);
@@ -897,7 +901,9 @@ function forgetPlayer({ activeCode, identity, update }: Connection) {
   try {
     sessionStorage.removeItem("current-game");
     localStorage.removeItem("player-" + activeCode.current);
-  } catch {}
+  } catch {
+    // Storage may be blocked. Then there is nothing to forget.
+  }
   identity.current = undefined;
   activeCode.current = "";
   update(undefined);
