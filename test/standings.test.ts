@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answersCsv, standingsCsv } from "../src/standings.ts";
+import {
+  answersCsv,
+  combinedStandings,
+  combinedStandingsCsv,
+  standingsCsv,
+} from "../src/standings.ts";
 import type { Answer, Report } from "../src/types.ts";
 import { item } from "./question.ts";
 
@@ -137,4 +142,38 @@ test("questions, names and answers cannot start a formula or break a row", () =>
     ]).join("\r\n"),
     `"'=SUM(1)\n""quoted""","'@Bo","'+1\r\n2",0,\r\n"'=SUM(1)\n""quoted""","Å","a,b",0,`,
   );
+});
+
+test("combines names across games, preserves ties and distinguishes absence from zero", () => {
+  const games = [
+    {
+      title: "First",
+      date: "2026-01-01",
+      ranks: [
+        { name: "Åsa", score: 600 },
+        { name: "Bo", score: 1000 },
+      ],
+    },
+    {
+      title: "=Second",
+      date: "2026-01-02",
+      ranks: [
+        { name: "ÅSA", score: 400 },
+        { name: "Cy", score: 0 },
+      ],
+    },
+  ];
+  const before = structuredClone(games);
+  const rows = combinedStandings(games);
+  assert.deepEqual(rows, [
+    { name: "Åsa", score: 1000, games: 2, scores: [600, 400] },
+    { name: "Bo", score: 1000, games: 1, scores: [1000, null] },
+    { name: "Cy", score: 0, games: 1, scores: [null, 0] },
+  ]);
+  assert.equal(
+    combinedStandingsCsv(games, rows),
+    `\uFEFFPlace,Player,"First · 2026-01-01","'=Second · 2026-01-02",Games,Total\r\n` +
+      '1,"Åsa",600,400,2,1000\r\n1,"Bo",1000,,1,1000\r\n3,"Cy",,0,1,0\r\n',
+  );
+  assert.deepEqual(games, before);
 });
