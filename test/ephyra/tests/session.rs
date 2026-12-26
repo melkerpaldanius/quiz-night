@@ -637,7 +637,7 @@ impl Game {
         if self.item().card {
             self.phase = Phase::Card;
             self.deadline = 0;
-        } else if self.item().image.is_some() || self.item().kind == Kind::Picture {
+        } else if self.item().photo().is_some() || self.item().kind == Kind::Picture {
             self.phase = Phase::Loading;
             self.waiting = self
                 .seats
@@ -914,6 +914,8 @@ impl Model {
                     }
                     (Pick::Right, Some(i)) => i.right(),
                     (Pick::Wrong, Some(i)) => i.wrong(),
+                    // Two zeros are a corner of the photo.
+                    (Pick::Garbage(5), Some(i)) if i.kind == Kind::Spot => json!([0, 0, 0]),
                     (Pick::Garbage(n), _) => [
                         json!([]),
                         json!([9]),

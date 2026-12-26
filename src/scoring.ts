@@ -1,4 +1,5 @@
 import { isClosest, isComparable } from "./closest.ts";
+import { isArea, isInside, isSpot } from "./spot.ts";
 import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
 import { isWords, wordLimit, wordsOf } from "./words.ts";
@@ -113,6 +114,7 @@ function decimal(text: string) {
 }
 
 export function valid(q: Question, a: unknown): a is Answer {
+  if (q.type === "spot") return isSpot(a);
   // Each of several words follows the rule for a single one.
   if (Array.isArray(a) && wordLimit(q) > 1)
     return (
@@ -138,6 +140,10 @@ export function valid(q: Question, a: unknown): a is Answer {
   return q.type === "multi" || a.length === 1;
 }
 
+// A key looks like an answer, except that a circle is more than a position.
+export const validKey = (q: Question) =>
+  q.type === "spot" ? isArea(q.correct) : valid(q, q.correct);
+
 export function points(
   q: Question,
   a: Answer,
@@ -149,7 +155,8 @@ export function points(
       ? normalizeNumberKey(q.correct)
       : q.correct;
   let correct = false;
-  if (typeof a === "string" && typeof key === "string") {
+  if (q.type === "spot") correct = isInside(key, a);
+  else if (typeof a === "string" && typeof key === "string") {
     correct =
       q.type === "number"
         ? validNumber(key) && decimal(a) === decimal(key)
