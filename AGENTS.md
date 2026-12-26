@@ -83,7 +83,8 @@ Every confirmed bug gets a regression test, whether it came from Ephyra, mutatio
   | Scoring, validation, drafts, text or CSV | Unit | A pure module's test file, listed in `test:unit` |
   | Saved quizzes, photos or reports | Integration | A test that opens `Store` on a temporary folder, as in `test/photo-storage.test.ts` |
   | Joining, voting, phases or reconnects | Integration | A test that calls `games()` directly, as in `test/game-rules.test.ts`. Use sockets only when the network matters |
-  | HTTP access, versions or assignments | Integration | `test/server.test.ts` |
+  | HTTP access or versions | Integration | `test/server.test.ts` |
+  | The table, the last date or the retries of an assignment | Integration | `test/assignments.test.ts`. Pass your own clock to `launch()` |
   | Layout, focus or browser behavior | Browser | The matching Playwright test |
 
 - List new integration test files in `test:integration`.
@@ -180,6 +181,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/spot.ts` holds the rules of Find the spot. Positions are whole shares of the photo, and the key is a circle that knows the shape of its photo. `src/Spot.tsx` and `src/spot.css` point at a photo and show the marks, and `src/SpotFields.tsx` draws the circle.
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
 - `src/practice.ts` scores practice and counts streaks.
+- `src/assignment.ts` ranks the people who answered an assignment and decides when its last date has passed. `src/Assignments.tsx` and `src/assignments.css` show both under **Connect**. What a phone gets must never hold the table.
 - `src/music.ts` decides what the shared screen plays at each step, and `src/playMusic.ts` plays it.
 - `src/notes.ts` divides open answers into pages and columns for the shared screen. `src/Notes.tsx` shows them, and `src/notes.css` follows its numbers. `src/Pages.tsx` has the arrows of every list with pages.
 - `src/animals.ts` lists the animals that players can be, and `src/Critter.tsx` draws them beside a name.
@@ -187,7 +189,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/Cheers.tsx` draws cheers on phones and the shared screen. `src/Reader.tsx` reads questions aloud on the host computer. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.
 - `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion. `src/Cover.tsx` shows the cover of a quiz, which is its `image`.
-- `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. The library lists quizzes without photos. Ask for one with `quiz` when its questions are needed, because all photos together can hold up a running game. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses, `src/qr.ts` draws the QR code in a file that phones never load and `src/generate.ts` talks to the local AI. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
+- `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. The library lists quizzes without photos. Ask for one with `quiz` when its questions are needed, because all photos together can hold up a running game. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses, `src/qr.ts` draws the QR code in a file that phones never load and `src/generate.ts` talks to the local AI. `src/submissions.ts` stores assignments with their attempts and last date, and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
 ## Verification
 
@@ -222,7 +224,7 @@ For UI changes, check phone and desktop layouts. For edits to saved data, verify
 
 ## Documentation and releases
 
-`README.md` is there to highlight every feature. Keep the list complete and the tone inviting, and only promise what the app does. Limits and details belong in `docs/guide.md`. Describe Quiz Night on its own terms in documentation, issues and pull requests, without naming other quiz products or comparing it with them. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture them from the built app with `npm run screens`, which uses sample data. Extend `scripts/screens.mjs` for a new picture. It captures every picture again, so commit only those that your change affects. The pictures of **Connect**, practice, flashcards and assignments are not in it yet. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
+`README.md` is there to highlight every feature. Keep the list complete and the tone inviting, and only promise what the app does. Limits and details belong in `docs/guide.md`. Describe Quiz Night on its own terms in documentation, issues and pull requests, without naming other quiz products or comparing it with them. Update `README.md`, `docs/guide.md` and affected images in `docs/screens/` when the visible workflow changes. Capture them from the built app with `npm run screens`, which uses sample data. Extend `scripts/screens.mjs` for a new picture. It captures every picture again, so commit only those that your change affects. The pictures of practice, flashcards and an assignment on a phone are not in it yet. See [development and testing](docs/guide.md#development-and-testing) for LAN checks and release prerequisites. Keep generated `dist/`, `release/`, dependencies and local databases out of Git.
 
 ### Versions and releases
 
