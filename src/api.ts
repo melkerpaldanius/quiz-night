@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
+import { isMoment, isOver } from "./assignment.ts";
 import { asked, onlyCards } from "./cards.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate, generateDraft } from "./generate.ts";
@@ -9,7 +10,14 @@ import { mixOrderings } from "./mix.ts";
 import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
 import { UnreadableSnapshot, type Store } from "./store.ts";
-import { assignmentWriter } from "./submissions.ts";
+import {
+  addAssignment,
+  assignmentWriter,
+  lastDate,
+  listAssignments,
+  setLastDate,
+} from "./submissions.ts";
+import { seenAs } from "./text.ts";
 import type { Answer, Quiz, Report } from "./types.ts";
 
 type Call = {
@@ -63,6 +71,7 @@ type ApiOptions = {
   hosts: Set<string>;
   secret: string;
   port: () => number;
+  now: () => number;
 };
 
 function pairingActions(secret: string, hosts: Set<string>) {
@@ -146,18 +155,23 @@ function refusing(work: () => Reply): Reply {
   }
 }
 
-function assignmentActions({ db, store, save }: ApiOptions) {
-  const submit = assignmentWriter(db, save);
+function assignmentActions({ db, store, save, now }: ApiOptions) {
+  const { submit, isSaved } = assignmentWriter(db, save);
+  const isClosed = (id: string) => isOver(lastDate(db, id), now());
+  const closed = () =>
+    fail("Assignment closed. The last date has passed.", 410);
   function assignment(id: string) {
     const row = db.prepare("SELECT body FROM tasks WHERE id=?").get(id);
     return row && store.decode<Quiz>(String(row.body));
   }
 
   function task({ id }: Call) {
+    if (isClosed(id)) return closed();
     const quiz = assignment(id);
     if (!quiz) return fail("Assignment closed.", 404);
     return large({
       ...quiz,
+      until: lastDate(db, id),
       questions: quiz.questions.map(withoutAnswer),
     });
   }
@@ -169,8 +183,10 @@ function assignmentActions({ db, store, save }: ApiOptions) {
     const { answers, attemptId } = body;
     if (attemptId !== undefined && !validOperationId(attemptId))
       return fail("Invalid assignment attempt ID.");
+    // The reply to an attempt in time may have been lost. It still has a score.
+    if (isClosed(id) && !isSaved(id, attemptId)) return closed();
     if (
-      !name ||
+      !seenAs(name) ||
       !Array.isArray(answers) ||
       answers.length !== quiz.questions.length ||
       quiz.questions.some((q, i) => !valid(q, answers[i]))
@@ -201,8 +217,17 @@ function assign(db: DatabaseSync, store: Store, id: string) {
   // Answers are graded by their place, so mix once for everyone.
   // The cover is for the library and the lobby.
   const copy = mixOrderings({ ...quiz, questions, image: undefined });
-  db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(copy));
+  addAssignment(db, key, store.encode(copy));
   return reply({ id: key });
+}
+
+// Without a moment, the assignment stays open until the host closes it.
+function changeLastDate(db: DatabaseSync, { id, body: { until } }: Call) {
+  if (until !== null && !isMoment(until))
+    return fail("Choose a last date and a time.");
+  return setLastDate(db, id, until)
+    ? reply({})
+    : fail("Assignment closed.", 404);
 }
 
 function report(db: DatabaseSync, store: Store, id: string) {
@@ -235,7 +260,7 @@ function libraryQuizzes(store: Store, warnings: string[], summaries: boolean) {
   };
 }
 
-function library({ db, store, port }: ApiOptions, { body, laptop }: Call) {
+function library({ db, store, port, now }: ApiOptions, { body, laptop }: Call) {
   const warnings: string[] = [];
   const shelf = libraryQuizzes(store, warnings, body.summaries === true);
   warnings.push(...damaged(db));
@@ -255,11 +280,7 @@ function library({ db, store, port }: ApiOptions, { body, laptop }: Call) {
         ranks: JSON.parse(String(r.ranks)),
         ...(teams && { teams: JSON.parse(String(teams)) }),
       })),
-    tasks: db
-      .prepare(
-        "SELECT id,json_extract(body,'$.title') AS title FROM tasks WHERE json_valid(body)",
-      )
-      .all(),
+    tasks: listAssignments(db, now()),
   });
 }
 
@@ -308,6 +329,7 @@ export function createApi(options: ApiOptions) {
         return reply({});
       },
     ],
+    ["lastDate", (call) => changeLastDate(db, call)],
     ["generate", generateQuestions],
   ]);
 
