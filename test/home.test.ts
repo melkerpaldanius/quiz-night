@@ -219,3 +219,88 @@ test("an exported quiz carries its title in the file name", async (t) => {
   const file = await downloading;
   assert.equal(file.suggestedFilename(), "Friday trivia.json");
 });
+
+async function playComparisonGames(
+  host: Awaited<ReturnType<typeof evening>>["host"],
+  player: Awaited<ReturnType<typeof evening>>["player"],
+) {
+  for (const [title, name] of [
+    ["Friday", "Ari"],
+    ["Saturday", "ARI"],
+  ]) {
+    const { page, pin } = await host(title);
+    const phone = await player(pin, name);
+    await page.getByText("1 joined").waitFor();
+    await click(page, "Start quiz");
+    await phone.locator("button.vote-tile").first().click();
+    await page.getByText("1 / 1 answered").waitFor();
+    await click(page, "Reveal answers");
+    await click(page, "Show podium");
+    await page.getByText("Final scores").waitFor();
+    await click(page, "Finish");
+  }
+}
+
+async function checkCombinedDownload(page: Page) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(page, "Download combined standings (CSV)"),
+  ]);
+  assert.equal(
+    download.suggestedFilename(),
+    "quiz-night-combined-standings.csv",
+  );
+  const stream = await download.createReadStream();
+  const csv = await new Response(stream as unknown as BodyInit).text();
+  assert.match(csv, /1,"ARI",1000,1000,2,2000/);
+}
+
+test("selected game reports combine on a phone and export the same totals", async (t) => {
+  const { host, player, open, api } = await evening(
+    t,
+    browser,
+    draft({ title: "Friday", samePoints: true }),
+    draft({ id: "b", title: "Saturday", samePoints: true }),
+  );
+  await playComparisonGames(host, player);
+  const task = await api("assign", { id: "a" });
+  await api("submit", { id: task.id, name: "Ari", answers: [[0]] });
+  const before = (await api("library")).reports;
+  const page = await open();
+  await click(page, "Reports");
+  await page.getByText("Compare reports", { exact: true }).click();
+  const combine = page.getByRole("button", { name: "Combine standings" });
+  assert.equal(await combine.isDisabled(), true);
+  assert.equal(
+    await page.getByRole("checkbox", { name: /^Assignment · Friday/ }).count(),
+    0,
+  );
+  await page.getByRole("checkbox", { name: /^Friday ·/ }).check();
+  assert.equal(await combine.isDisabled(), true);
+  await page.getByRole("checkbox", { name: /^Saturday ·/ }).check();
+  await combine.click();
+  const row = page
+    .getByRole("table", { name: "Combined standings" })
+    .locator("tbody tr");
+  assert.deepEqual(await row.locator("th, td").allTextContents(), [
+    "1",
+    "ARI",
+    "1000",
+    "1000",
+    "2",
+    "2000",
+  ]);
+  await checkCombinedDownload(page);
+  await page.getByRole("checkbox", { name: "Include assignments" }).check();
+  await page.getByRole("checkbox", { name: /^Assignment · Friday/ }).check();
+  await combine.click();
+  assert.deepEqual(await row.locator("td").allTextContents(), [
+    "1",
+    "1000",
+    "1000",
+    "1000",
+    "3",
+    "3000",
+  ]);
+  assert.deepEqual((await api("library")).reports, before);
+});

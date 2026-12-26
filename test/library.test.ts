@@ -217,7 +217,7 @@ test("reports fetch rounds on expansion, show participation counts and recover f
   );
   await page.getByText(/0 votes · 3 skipped/).waitFor();
   assert.deepEqual(reads, ["First"]);
-  await page.getByText(/Second ·/).click();
+  await page.locator("summary").filter({ hasText: /Second ·/ }).click();
   await page.getByText(/Missing image/).waitFor();
   await click("Retry");
   // The error disappears before the new request is sent, so wait for its rounds.

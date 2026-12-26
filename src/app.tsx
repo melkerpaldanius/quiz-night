@@ -30,7 +30,12 @@ import { Picture } from "./Picture.tsx";
 import { Live, Vote } from "./Live.tsx";
 import { Editor } from "./Editor.tsx";
 import { downloadFile } from "./download.ts";
-import { answersCsv, standingsCsv } from "./standings.ts";
+import {
+  answersCsv,
+  combinedStandings,
+  combinedStandingsCsv,
+  standingsCsv,
+} from "./standings.ts";
 import { duplicateQuiz } from "./draft.ts";
 import { blank, exportQuiz } from "./quiz.ts";
 import { mixOrderings } from "./mix.ts";
@@ -330,6 +335,109 @@ function ReportRound({
   );
 }
 
+function CombinedTable({ reports }: { reports: Library["reports"] }) {
+  const ranks = combinedStandings(reports);
+  return (
+    <section className="sheet" aria-label="Combined standings">
+      <div
+        className="combined-table"
+        tabIndex={0}
+        role="region"
+        aria-label="Scores by game"
+      >
+        <table>
+          <caption>Combined standings</caption>
+          <thead>
+            <tr>
+              <th scope="col">Place</th>
+              <th scope="col">Player</th>
+              {reports.map((r) => (
+                <th scope="col" key={r.id}>
+                  {r.title} · {new Date(r.date).toLocaleString()}
+                </th>
+              ))}
+              <th scope="col">Games</th>
+              <th scope="col">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ranks.map((rank) => (
+              <tr key={rank.name}>
+                <td>{place(ranks, rank.score)}</td>
+                <th scope="row">{rank.name}</th>
+                {rank.scores.map((score, i) => (
+                  <td key={reports[i].id}>{score ?? "—"}</td>
+                ))}
+                <td>{rank.games}</td>
+                <td>{rank.score}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <CsvDownload
+        name="combined-standings"
+        label="Download combined standings (CSV)"
+        csv={() => combinedStandingsCsv(reports, ranks)}
+      />
+    </section>
+  );
+}
+
+function CombineReports({ reports }: { reports: Library["reports"] }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [showAssignments, setShowAssignments] = useState(false);
+  const [combined, setCombined] = useState<string[]>([]);
+  const visible = reports.filter(
+    (r) => showAssignments || !r.title.startsWith("Assignment · "),
+  );
+  const selected = visible.filter((r) => picked.includes(r.id));
+  const displayed = visible.filter((r) => combined.includes(r.id));
+  return (
+    <details className="sheet">
+      <summary>Compare reports</summary>
+      <p>
+        Use the same player name each time. Capitals do not matter. Longer games
+        can award more points.
+      </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={showAssignments}
+          onChange={(e) => setShowAssignments(e.target.checked)}
+        />
+        Include assignments
+      </label>
+      <fieldset>
+        <legend>Choose two or more reports</legend>
+        {visible.map((r) => (
+          <label className="report-choice" key={r.id}>
+            <input
+              type="checkbox"
+              checked={picked.includes(r.id)}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setPicked((ids) =>
+                  checked ? [...ids, r.id] : ids.filter((id) => id !== r.id),
+                );
+              }}
+            />
+            {r.title} · {new Date(r.date).toLocaleString()}
+          </label>
+        ))}
+      </fieldset>
+      <button
+        className="secondary"
+        disabled={selected.length < 2}
+        onClick={() => setCombined(selected.map((r) => r.id))}
+      >
+        Combine standings
+      </button>
+      {displayed.length >= 2 && <CombinedTable reports={displayed} />}
+    </details>
+  );
+}
+
 function Reports({ reports }: { reports: Library["reports"] }) {
   const [expanded, setExpanded] = useState<string | null>();
   const open = expanded === undefined ? reports[0]?.id : expanded;
@@ -339,6 +447,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
       {!reports.length && (
         <p>Finish a live quiz or an assignment to see results here.</p>
       )}
+      {reports.length >= 2 && <CombineReports reports={reports} />}
       {reports.map((r) => (
         <details className="sheet" key={r.id} open={open === r.id}>
           <summary

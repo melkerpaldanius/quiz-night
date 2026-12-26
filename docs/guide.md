@@ -67,6 +67,8 @@ In the lobby or during a question, use **Read aloud** on the shared screen to pi
 
 To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls say **Anonymous** and are sorted by answer, so neither file tells who voted for what. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
 
+In **Reports**, open **Compare reports**, select at least two reports and choose **Combine standings**. The table and its CSV give each player’s points per report, number of games and total. A dash in the table or a blank in the CSV means the player was absent. Use the same nickname each time. Capitals and differences in spacing are ignored. Longer quizzes can award more points. Select **Include assignments** to add assignment reports.
+
 One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the server. This ends unfinished games and revokes paired access. After a restart, pages that are open on the host computer go on by themselves, also with a draft in the editor. Paired devices have to pair again. Saved quizzes, assignments and reports survive a restart.
 
 ### Good to know
