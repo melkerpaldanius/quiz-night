@@ -140,6 +140,7 @@ Quiz Night serves plain HTTP inside the VPN. Keep host and pairing links private
 
 Select **Create quiz** to add questions, set timers, mark correct choices and choose a theme and music. Each quiz can contain 1–100 questions and up to 8 MB including encoded images.
 
+- Choose **Cover** beside the theme to give the quiz a picture of its own. It stands behind the title in the library and fills the lobby on the shared screen, darkened so that the words can be read. Phones and assignments do without it, and **High contrast** hides it. It follows a copy and an export, and counts towards the 8 MB. Without a cover, the night sky stays.
 - Select **Music** and choose between **Night owl**, **Moonlight** and **Fireflies**. **Listen** plays the tune once. It plays on the shared screen during the questions, and slower and quieter in the lobby. The reveal has sounds of its own, and the results are silent. Browsers play nothing before a click on the page, so after a reload the music starts with your first click.
 - Choose **Faster answers earn more** or **Same points for everyone** beside the theme and the music. The second suits a room where children and grandparents play together. Choose **Standings secret until the podium** to keep everyone in the game to the end.
 - Select **Edit quiz** in the library to change any quiz, including the ready-made ones. The bin deletes the selected quiz for good after you confirm. A deleted ready-made quiz does not come back, so choose **Export** first if you may want it again.

@@ -33,6 +33,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Up to six answers for choice questions, polls, popular votes and ordering. Earlier versions cannot open a quiz with more than four.
 - Download every answer of a game or assignment as a CSV file.
 - Suggest a fun nickname when someone joins.
+- Give a quiz a cover picture. It stands behind the title in the library and in the lobby.
 - Quiet music in the lobby, and three tunes to choose from. Listen to them in the editor. Quizzes with music keep their tune.
 - Pick one of twelve night animals when you join. It stands beside your name in the lobby, on the leaderboard, at the reveal, on the podium and in the report.
 - Show the quiz in full screen.

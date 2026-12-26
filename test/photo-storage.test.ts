@@ -175,3 +175,29 @@ test("a cover is stored as a file, and the library can fetch it alone", (t) => {
   assert.match(warnings.join(), /^Quiz photo is unavailable/);
   assert.throws(() => store.cover("photo"), /backup/);
 });
+
+test("a cover can be fetched alone, and stays at home when a quiz is assigned", async (t) => {
+  const cover = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const { dir, store, quiz } = setup(t, cover);
+  store.save({ ...quiz, image: cover });
+  const app = await launch(dir, 0);
+  t.after(() => app.close());
+  const post = async (action: string, id: string, token = app.secret) => {
+    const response = await fetch(app.url + "/api/" + action, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token && { authorization: "Bearer " + token }),
+      },
+      body: JSON.stringify({ id }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  assert.deepEqual((await post("cover", "photo")).body, { image: cover });
+  assert.deepEqual((await post("cover", "nowhere")).body, {});
+  assert.equal((await post("cover", "photo", "")).status, 403);
+  const { id } = (await post("assign", "photo")).body;
+  const task = (await post("task", id, "")).body;
+  assert.equal(task.questions[0].image, cover);
+  assert.ok(!("image" in task), "guests at home would only wait for it");
+});

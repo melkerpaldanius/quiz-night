@@ -605,6 +605,8 @@ test("the cover fills the lobby, and the title can be read on a white picture", 
   await p.getByRole("button", { name: "Start quiz" }).click();
   // White words need a background darker than this for a contrast of 4.5.
   assert.ok((await brightest(p, ".live-lobby h1")) <= 1.05 / 4.5 - 0.05);
+  await p.getByRole("button", { name: "High contrast" }).click();
+  assert.equal(await image.isVisible(), false, "nothing behind the words");
   await show("question", { cover }, true);
   assert.equal(await image.count(), 0);
 });
