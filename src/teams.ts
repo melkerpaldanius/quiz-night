@@ -130,3 +130,30 @@ export function smallestTeam(names: string[], members: { team?: string }[]) {
     members.filter(({ team }) => team === name).length;
   return names.reduce((best, name) => (size(name) < size(best) ? name : best));
 }
+
+// How a team's average is written. Whole points, unless another team would then
+// seem to have as many while it has a place of its own.
+export function teamPoints(score: number, teams: Team[], useGrouping = true) {
+  const seemsLevel = (digits: number) =>
+    teams.some(
+      (team) =>
+        team.score !== score &&
+        team.score.toFixed(digits) === score.toFixed(digits),
+    );
+  let digits = 0;
+  while (digits < 6 && seemsLevel(digits)) digits++;
+  return score.toLocaleString(undefined, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    useGrouping,
+  });
+}
+
+// Who is in a team, in a few words however many they are.
+export function crewOf(members: string[]) {
+  if (members.length < 2) return members.join();
+  const names = members.slice(0, members.length > 3 ? 2 : 3);
+  const others = members.length - names.length;
+  const last = others ? others + " more" : names.pop();
+  return names.join(", ") + " and " + last;
+}
