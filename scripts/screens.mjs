@@ -311,6 +311,44 @@ async function captureReports(host) {
     .screenshot({ path: file("combined-standings") });
 }
 
+// A game of its own, after everything else, so that the other pictures stay as
+// they are. It leaves no report.
+async function captureTeams(host) {
+  await click(host, "Library");
+  await host.locator(".pack").filter({ hasText: party.title }).click();
+  await click(host, "Start game");
+  const pin = await host.locator(".live-ticket strong").innerText();
+  await host.getByRole("combobox", { name: "Teams" }).selectOption("3");
+  const guests = [
+    ["Ari", "Hedgehog", "Owls"],
+    ["Bo", "Fox", "Owls"],
+    ["Cleo", "Frog", "Foxes"],
+    ["Dani", "Badger", "Foxes"],
+    ["Ed", "Wolf", "Foxes"],
+    ["Freja", "Cat", "Bats"],
+    ["Gustav", "Hare"],
+  ];
+  const phones = [];
+  for (const [i, [name, pet, team]] of guests.entries()) {
+    const phone = await open("/?pin=" + pin.replace(/\D/g, ""), 375, 750);
+    phones.push(phone);
+    await phone.getByRole("radio", { name: pet }).check();
+    await phone.getByLabel("Nickname").fill(name);
+    await click(phone, "Join game");
+    await host.getByText(i + 1 + " joined").waitFor();
+    if (!team) continue;
+    await phone.getByRole("button", { name: new RegExp("^" + team) }).click();
+    await phone.getByText("You are in the " + team).waitFor();
+  }
+  const [ari] = phones;
+  await ari.getByText("7 joined").waitFor();
+  await pair("teams", host, ari);
+  await click(host, "Start quiz");
+  await answer(host, phones, [1, 1, 1, 0, 1, 2, 1]);
+  await reveal(host, ari);
+  await pair("team-results", host, ari);
+}
+
 const post = (action, body) =>
   fetch(server.url + "/api/" + action, {
     method: "POST",
@@ -379,6 +417,7 @@ try {
   await captureGame(host);
   await captureReports(host);
   await captureConnect(host);
+  await captureTeams(host);
   await captureWorksheet();
 } finally {
   await browser.close();
