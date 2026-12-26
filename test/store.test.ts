@@ -33,7 +33,21 @@ test("image deduplication, restart, export, reimport, deletion", (t) => {
   reopened.save({ ...copy, id: "second" });
   reopened.delete("first");
   assert.equal(reopened.get("first"), undefined);
-  assert.deepEqual(reopened.list(), [{ ...q, id: "second" }]);
+  assert.deepEqual(reopened.get("second"), { ...q, id: "second" });
+  const { title, theme } = q;
+  assert.deepEqual(reopened.list(), [
+    {
+      id: "second",
+      title,
+      theme,
+      questions: 1,
+      stamp: reopened.stamp("second"),
+    },
+  ]);
+  const before = reopened.stamp("second");
+  reopened.save({ ...q, id: "second", title: "Rome" });
+  assert.notEqual(reopened.stamp("second"), before);
+  assert.equal(reopened.stamp("first"), undefined);
   reopened.close();
 });
 

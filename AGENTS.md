@@ -4,8 +4,9 @@ Quiz Night runs on a host computer. Players join over the local network using th
 
 ## How to work
 
-- Prioritize high user value for low implementation effort. Finish one feature at a time, verify it, then suggest one next feature.
+- Prioritize high user value for low implementation effort. Finish and verify one feature at a time in each branch. When working in parallel, choose issues with independent changes and start each in its own worktree from the current remote `main`.
 - For documentation changes, check the instructions, links and screenshots against the app.
+- When starting work on a GitHub issue, check for an active pull request or an `in progress` label. Add the label for your work, link the pull request to the issue and clear the label when you finish or hand it back. Record completed items on an issue that stays open.
 - Preserve unrelated work. Keep changes ready for review and leave committing and pushing to the user's instructions.
 - Delete a branch once its pull request is merged. First check that `main` holds all of its changes. Keep a branch that has an open pull request or unmerged work, and say so.
 
@@ -47,7 +48,8 @@ Slow checks slow down development. Keep CI, tests and builds as fast as possible
 - Test at the lowest level of the pyramid. Add a step to an existing browser flow before starting a new one.
 - Wait for a condition, never for a fixed time. Pass in short timings or a controlled clock when a rule depends on time.
 - Run fast checks on every push. Keep slow checks, and jobs that queue for scarce runners, from holding up a branch.
-- When something is slow, measure queue time and run time for each job and test first, then fix the largest one.
+- When something is slow, measure queue time and run time for each job and test first, then fix the largest one. Keep the scenarios that give the test its coverage when reducing repeated work.
+- When authorized to merge, refresh remote `main` and check for overlap with changes merged since testing. Wait for every applicable workflow on the pull request’s current head, including the release rehearsal when it runs on push. If a merge changes how independently tested features interact, test the combined tree before merging. After the merge, fetch `main` and verify that it contains the tested change.
 - Say so when a change makes a suite noticeably slower, and why it is worth it. Never gain speed by skipping, weakening or retrying a test.
 
 ### Avoid flaky tests
@@ -170,7 +172,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.
 - `src/game.ts`, `src/scoring.ts`, `src/Live.tsx`, `src/Board.tsx` and `src/Reveal.tsx` cover live play. `src/Cheers.tsx` draws cheers on phones and the shared screen. `src/Reader.tsx` reads questions aloud on the host computer. `src/HostTools.tsx` has the host's buttons beside the next question. Use `src/SteadyButton.tsx` for a button that can be busy or that takes the place of another one. It keeps the keyboard's place and ignores the second half of a double-click.
 - `src/photoFile.ts` prepares photos for a quiz. Show them with `src/Picture.tsx`, which keeps a GIF still for those who want less motion.
-- `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses and `src/generate.ts` talks to the local AI. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
+- `src/server.ts` serves the app and its connections. `src/api.ts` has one function per API action and decides which ones need host access. The library lists quizzes without photos. Ask for one with `quiz` when its questions are needed, because all photos together can hold up a running game. `src/store.ts` handles persistence, `src/network.ts` finds the host's addresses and `src/generate.ts` talks to the local AI. `src/submissions.ts` records assignment reports and protects retries. Use a temporary `QUIZ_DIR` for server tests. Keep real quizzes, photos, reports, PINs and pairing links out of fixtures and screenshots.
 
 ## Verification
 
