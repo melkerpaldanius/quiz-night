@@ -114,9 +114,10 @@ pub enum Kind {
     Favorites,
     Open,
     Spot,
+    Ends,
 }
 
-pub const KINDS: [Kind; 15] = [
+pub const KINDS: [Kind; 16] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
@@ -125,6 +126,7 @@ pub const KINDS: [Kind; 15] = [
     Kind::Anonymous,
     Kind::Popular,
     Kind::Favorites,
+    Kind::Ends,
     Kind::Text,
     Kind::Number,
     Kind::Order,
@@ -152,12 +154,13 @@ impl Kind {
             Kind::Cloud => "cloud",
             Kind::Open => "open",
             Kind::Spot => "spot",
+            Kind::Ends => "ends",
         }
     }
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
-    /// polls, favorites in order, ratings, word clouds and open answers. They
-    /// award no points and preserve streaks." A popular vote has no key either.
-    /// The room decides.
+    /// polls, favorites in order, two ends, ratings, word clouds and open
+    /// answers. They award no points and preserve streaks." A popular vote has no
+    /// key either. The room decides.
     pub fn has_key(self) -> bool {
         !matches!(
             self,
@@ -168,6 +171,7 @@ impl Kind {
                 | Kind::Rating
                 | Kind::Cloud
                 | Kind::Open
+                | Kind::Ends
         )
     }
 }
@@ -286,6 +290,11 @@ pub fn permutation(len: usize, mut n: usize) -> Vec<usize> {
 fn subset(len: usize, n: usize) -> Vec<usize> {
     let mask = 1 + n % ((1 << len) - 1);
     (0..len).filter(|i| mask >> i & 1 == 1).collect()
+}
+
+/// guide.md: "Everyone gives each thing one of eleven steps", from 0 to 10.
+fn steps(things: usize, n: usize) -> Vec<usize> {
+    (0..things).map(|thing| (n + 3 * thing) % 11).collect()
 }
 
 impl Item {
@@ -423,6 +432,7 @@ impl Item {
             Kind::Open => json!("a knife"),
             // guide.md: "A mark on the edge counts."
             Kind::Spot => self.mark(500),
+            Kind::Ends => json!(steps(n, self.key)),
             _ => json!([self.key % n]),
         }
     }
@@ -439,6 +449,7 @@ impl Item {
             Kind::Cloud => json!("sunny"),
             Kind::Open => json!("🏝️".repeat(60)),
             Kind::Spot => self.mark(501),
+            Kind::Ends => json!(steps(n, self.key + 1)),
             _ => json!([(self.key + 1) % n]),
         }
     }
@@ -492,6 +503,9 @@ impl Item {
         }
         if self.is_closest() {
             q["closest"] = json!(true);
+        }
+        if self.kind == Kind::Ends {
+            q["ends"] = json!(["Left", "Right"]);
         }
         if self.named && self.kind == Kind::Open {
             q["named"] = json!(true);

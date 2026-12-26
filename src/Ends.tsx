@@ -149,13 +149,15 @@ function Slider({
   q: Question;
   index: number;
   step?: number;
-  place: (step: number) => void;
+  place: (step?: number) => void;
 }) {
-  const moved = useRef(false);
-  // A tap on the grip moves nothing, and some phones ignore one beside it. Both
-  // mean the step under the finger.
-  function tap({ clientX, currentTarget }: MouseEvent) {
-    if (moved.current) return;
+  // What the finger does until it lets go, and the step from before.
+  const held = useRef<{ moved: boolean; before?: number }>({ moved: false });
+  // A touch of the grip moves nothing, and some phones ignore one beside it. Both
+  // mean the step under the finger. A screen reader may send only a click.
+  function letGo({ clientX, currentTarget }: MouseEvent) {
+    if (held.current.moved || currentTarget.matches(":disabled")) return;
+    held.current.moved = true;
     const { left, width } = currentTarget.getBoundingClientRect();
     place(stepAt(clientX - left, width, grip));
   }
@@ -173,12 +175,15 @@ function Slider({
         aria-valuetext={
           step === undefined ? "Not placed yet" : describeStep(step, q.ends)
         }
-        onPointerDown={() => (moved.current = false)}
+        onPointerDown={() => (held.current = { moved: false, before: step })}
         onChange={(e) => {
-          moved.current = true;
+          held.current.moved = true;
           place(Number(e.target.value));
         }}
-        onClick={tap}
+        onPointerUp={letGo}
+        onClick={letGo}
+        // The finger only scrolls the page, but may have moved the grip already.
+        onPointerCancel={() => place(held.current.before)}
       />
     </li>
   );

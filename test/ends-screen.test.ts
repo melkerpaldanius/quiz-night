@@ -121,22 +121,47 @@ test("a phone that ignores a tap beside the grip still gets the step under the f
   }
 });
 
+type Point = { x: number; y: number };
+
+// A finger that lands on a point, moves along a path and lets go. Without a path
+// it is a tap. A mouse sends other events, so it proves nothing about phones.
+async function finger(p: Page) {
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const touch = (type: string, touchPoints: Point[]) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type: type as "touchMove",
+      touchPoints,
+    });
+  return async (from: Point, ...path: [number, number][]) => {
+    await touch("touchStart", [from]);
+    for (const [dx, dy] of path)
+      await touch("touchMove", [{ x: from.x + dx, y: from.y + dy }]);
+    await touch("touchEnd", []);
+  };
+}
+
+test("a finger that touches the grip or the line puts the mark there", async (t) => {
+  const { p, show, votes, slider, submit } = await screen(t);
+  const touch = await finger(p);
+  await show("question", { question: ask() });
+  for (const [name, ...steps] of [
+    ["Swimming", 5],
+    ["Hiking", 0, 5],
+    ["Reading", 10, 8],
+  ] as [string, ...number[]][])
+    for (const step of steps) {
+      await touch(await pointOf(slider(name), step));
+      assert.match((await said(slider(name)))!, RegExp(`^${step} of 10`));
+    }
+  await submit.click();
+  assert.deepEqual(await votes(), [{ index: 0, answer: [5, 5, 8] }]);
+});
+
 for (const viewport of phones)
   test(`a finger drags six sliders on ${viewport.width} × ${viewport.height} and the page stays put`, async (t) => {
     const { p, show, votes, slider, submit } = await screen(t, viewport);
-    const cdp = await p.context().newCDPSession(p);
-    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-    async function drag(from: Point, ...path: [number, number][]) {
-      const touch = (type: string, touchPoints: Point[]) =>
-        cdp.send("Input.dispatchTouchEvent", {
-          type: type as "touchMove",
-          touchPoints,
-        });
-      await touch("touchStart", [from]);
-      for (const [dx, dy] of path)
-        await touch("touchMove", [{ x: from.x + dx, y: from.y + dy }]);
-      await touch("touchEnd", []);
-    }
+    const drag = await finger(p);
     await show("question", { question: ask(six) });
     assert.equal(await sideways(p), 0);
     for (const [i, name] of six.entries()) {
@@ -163,24 +188,26 @@ for (const viewport of phones)
     await submit.click();
     assert.deepEqual(await votes(), [{ index: 0, answer: [9, 2, 9, 2, 9, 2] }]);
   });
-type Point = { x: number; y: number };
 
-test("a swipe up the page places nothing", async (t) => {
+test("a swipe up the page places nothing and moves no mark, wherever it starts", async (t) => {
   const { p, show, slider } = await screen(t);
-  const cdp = await p.context().newCDPSession(p);
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const swipe = await finger(p);
+  const up = Array.from({ length: 10 }, (_, i): [number, number] => [
+    0,
+    -15 * (i + 1),
+  ]);
   await show("question", { question: ask(six) });
-  const { x, y } = await pointOf(slider("Thursday"), 5);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", up?: number) =>
-    cdp.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: up === undefined ? [] : [{ x, y: y - up }],
-    });
-  await touch("touchStart", 0);
-  for (let i = 1; i <= 10; i++) await touch("touchMove", 15 * i);
-  await touch("touchEnd");
+  for (const step of [5, 1, 9]) {
+    await p.evaluate(() => scrollTo(0, 0));
+    await swipe(await pointOf(slider("Thursday"), step), ...up);
+    await p.waitForFunction(() => scrollY > 40);
+    assert.equal(await p.getByText("Not placed yet").count(), 6, `at ${step}`);
+  }
+  await p.evaluate(() => scrollTo(0, 0));
+  await slider("Thursday").fill("3");
+  await swipe(await pointOf(slider("Thursday"), 9), ...up);
   await p.waitForFunction(() => scrollY > 40);
-  assert.equal(await p.getByText("Not placed yet").count(), 6);
+  assert.equal(await slider("Thursday").inputValue(), "3");
   // The names of the ends stay in view beside the last thing.
   await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
   const { y: top } = await boxOf(p.getByText("Mountains"));
@@ -197,7 +224,11 @@ test("the next question starts untouched, and nothing moves while an answer is o
   await p.evaluate(() => ((window as any).silent = true));
   await p.getByRole("button", { name: "Submit" }).click();
   assert.equal(await slider("Swimming").isDisabled(), true);
-  await p.getByText("Swimming").click();
+  const { x, y } = await pointOf(slider("Swimming"), 1);
+  await p.mouse.click(x, y);
+  await (
+    await finger(p)
+  )({ x, y });
   assert.equal(await slider("Swimming").inputValue(), "7");
 });
 
