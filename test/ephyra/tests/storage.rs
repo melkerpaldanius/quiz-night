@@ -370,8 +370,8 @@ fn events() -> impl Gen<Value = Vec<Event>> {
 }
 
 /// guide.md: "Each person has one row, and the first attempt counts." After the
-/// last date "nobody can open it or send in answers", except that "an attempt
-/// that was saved in time still gets its score".
+/// last date "nobody can open the assignment or send in answers", except that
+/// "an attempt that was saved in time still gets its score".
 #[ephyra::test(gen = events(), tests = 200)]
 fn an_assignment_has_one_table_until_its_last_date(events: Vec<Event>) {
     let questions = [

@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright";
 import QRCode from "qrcode";
 import { launch } from "../src/server.ts";
+import { starters } from "../src/starter.ts";
 import { rounds } from "./rehearsal.mjs";
 
 const folder = new URL("../docs/screens/", import.meta.url).pathname;
@@ -291,6 +292,56 @@ async function captureReports(host) {
     .screenshot({ path: file("combined-standings") });
 }
 
+const post = (action, body) =>
+  fetch(server.url + "/api/" + action, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      authorization: "Bearer " + server.secret,
+    },
+    body: JSON.stringify(body),
+  });
+
+// Comes after the reports, because each answer to an assignment adds one.
+async function captureConnect(host) {
+  const save = async (name) => {
+    await host.locator(".network img").waitFor();
+    writeFileSync(file(name), await shoot(host, { full: true }));
+  };
+  await click(host, "Connect");
+  await save("connect");
+  await click(host, "Pair device");
+  await host.getByText("Pair a trusted device").waitFor();
+  await save("pair");
+  const quiz = "Around the world";
+  await click(host, "Library");
+  await host.locator(".pack").filter({ hasText: quiz }).click();
+  await click(host, "Assign");
+  const link = await host.locator(".network div").innerText();
+  const id = new URL(link).searchParams.get("task");
+  const { questions } = starters.find(({ title }) => title === quiz);
+  for (const [name, right] of [
+    ["Bo", 14],
+    ["Ari", 12],
+    ["Cleo", 14],
+    ["Dani", 9],
+    ["Ari", 15],
+  ])
+    await post("submit", {
+      id,
+      name,
+      answers: questions.map(({ correct }, i) =>
+        i < right ? correct : [(correct[0] + 1) % 2],
+      ),
+    });
+  const year = new Date().getFullYear() + 1;
+  await host.getByLabel("Last date").fill(year + "-03-12");
+  await host.getByLabel("Time").fill("20:00");
+  await click(host, "Save date");
+  await host.getByText("4 people have answered.").waitFor();
+  await save("assign");
+}
+
 async function captureWorksheet() {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 720 },
@@ -303,18 +354,12 @@ async function captureWorksheet() {
 
 try {
   addSampleReport();
-  await fetch(server.url + "/api/save", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      authorization: "Bearer " + server.secret,
-    },
-    body: JSON.stringify({ quiz: party }),
-  });
+  await post("save", { quiz: party });
   const host = await open("/", 1280, 720);
   await captureEditor(host);
   await captureGame(host);
   await captureReports(host);
+  await captureConnect(host);
   await captureWorksheet();
 } finally {
   await browser.close();

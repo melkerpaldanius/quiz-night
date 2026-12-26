@@ -203,8 +203,20 @@ Select **Generate**. The model may miss instructions or give fewer usable questi
 ### Other ways to play
 
 - **Practice** gives immediate feedback. **Flashcards** reveal answers on demand.
-- **Assign** shares a self-paced copy by QR code. Each attempt creates one report. If the connection drops during submission, retry from the same page. Reopening the assignment starts a separate attempt. Practice and assignments award 1,000 points per correct answer. Anonymous polls, popular votes and **Closest wins** need a room of players, so they are live only. Practice gives no points for them. Use **Connect** to reshare or close an assignment.
+- **Assign** shares a self-paced copy by QR code. See [assignments](#assignments). Practice and assignments award 1,000 points per correct answer. Anonymous polls, popular votes and **Closest wins** need a room of players, so they are live only. Practice gives no points for them.
 - **Connect → Pair device** gives a co-host full administrative access. Share the invitation privately, off the TV. It works once within two minutes. If two editors change the same quiz, copy your draft before refreshing. Changes are not merged automatically.
+
+### Assignments
+
+Select **Assign** in the library to share a quiz that people answer in their own time. **Connect** then shows its QR code, with your assignments below it. The newest comes first. Select the title of an assignment to see its code again. The host’s computer has to be on, with Quiz Night running, for anyone to answer.
+
+- **One table** shows everyone who has answered. Each person has one row, and the first attempt counts, because people see their score after it. The row says how many attempts there were if there was more than one. Equal points share a place. Select the arrows beside **Assignments** to fetch new answers, and **Download standings (CSV)** to save places, names and points.
+- **Names** that differ only in capitals or spacing belong to the same person, as in a game. Two people with the same name therefore share a row, with the points of whoever answered first. Ask them to add an initial.
+- **Last date** is optional. Choose a day and a time in your own time zone and select **Save date**, straight away or later. Phones show the same moment in theirs. The clock of the host’s computer decides. From that moment, nobody can open the assignment or send in answers, and the page says that it is closed. You still see the table. Save a later date or select **Remove date** to open it again. To stop at once and keep the table, choose a time that has passed.
+- **Reports** has every attempt as well. Each attempt creates one report. If the connection drops during submission, retry from the same page. An attempt that was saved in time still gets its score after the last date. Opening the link again starts a new attempt.
+- **Close assignment** asks first, because the link stops working and the table goes away. The reports stay. Download the standings first if you want to keep the table.
+
+The table of an assignment from version 1.1 or earlier starts with the answers that arrive after the update, and a note says so. Earlier answers are only in **Reports**.
 
 ### Settings
 
@@ -243,7 +255,7 @@ The terminal prints the data directory. To back up quizzes, photos and reports, 
 
 Set `QUIZ_DIR` to use a separate data directory.
 
-The server adds a `submission_receipts` table to `sessions.sqlite` for retries. Closing an assignment removes its receipts and keeps its reports. Before upgrading, stop the server and back up the data directory. To roll back, stop the new server and reopen the same directory with the earlier build. Earlier builds ignore the additional table and do not deduplicate retries.
+The server adds three tables to `sessions.sqlite` for assignments: `submission_receipts` for retries, `assignment_attempts` for the table of results and `assignment_details` for the last date. Closing an assignment removes its rows from all three and keeps its reports. Before upgrading, stop the server and back up the data directory. To roll back, stop the new server and reopen the same directory with the earlier build. Earlier builds ignore the tables that they do not know. They take answers after the last date, and those answers are only in **Reports**. Version 1.0 does not deduplicate retries.
 
 ## Development and testing
 

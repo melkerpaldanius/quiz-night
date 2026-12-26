@@ -73,7 +73,7 @@ Say which question is worth twice as much, and let the owl do the rest.
 
 - **Practice** alone with immediate feedback and streaks.
 - **Flashcards** for learning something by heart.
-- **Assignments** that people do in their own time. Share a QR code, collect the answers as reports and close it when you are done.
+- **Assignments** that people do in their own time. Share a QR code, set a last date if you like, and see who did best in one table.
 
 ### Made for the real evening
 
@@ -212,7 +212,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 | Share a quiz | Answer and submit |
 | --- | --- |
-| ![Host sharing a self-paced assignment through the Connect page](docs/screens/assign.png) | ![Phone views of the first assignment question and the final submission receipt](docs/screens/assignment.png) |
+| ![Host sharing a self-paced assignment through the Connect page, with a last date and a table of everyone who has answered](docs/screens/assign.png) | ![Phone views of the first assignment question and the final submission receipt](docs/screens/assignment.png) |
 
 </details>
 
