@@ -3,6 +3,7 @@ import { isCard, nameAt } from "./cards.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
+import { tuneNames, type Tune } from "./music.ts";
 import { awardsPoints, hasKey, valid, normalizeNumberKey } from "./scoring.ts";
 import { spreadsheetRows, type Row } from "./spreadsheet.ts";
 import * as z from "zod";
@@ -190,6 +191,7 @@ const schema = z.object({
   title: z.string().trim().min(1).max(100),
   theme: z.string().regex(/^#[0-9a-f]{6}$/i),
   music: z.boolean(),
+  tune: z.enum(Object.keys(tuneNames) as Tune[]).optional(),
   samePoints: z.boolean().optional(),
   secret: z.boolean().optional(),
   questions: z
@@ -256,6 +258,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     throw Error(path + " · " + issue.message);
   }
   const quiz = result.data;
+  if (!quiz.music || !quiz.tune || quiz.tune === "owl") delete quiz.tune;
   if (!quiz.samePoints) delete quiz.samePoints;
   if (!quiz.secret) delete quiz.secret;
   checkSize(quiz);

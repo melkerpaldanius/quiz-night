@@ -151,13 +151,14 @@ function describe(g: Session): State {
     pin,
     phase,
     deadline,
-    quiz: { title, theme, music, samePoints },
+    quiz: { title, theme, music, tune, samePoints },
   } = g;
   const state: State = {
     pin,
     title,
     theme,
     music,
+    tune,
     samePoints,
     ...progress(g),
     phase,

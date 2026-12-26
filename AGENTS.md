@@ -179,6 +179,7 @@ Use Node.js 24 or newer. From the repository root, run `npm ci`, `npm run build`
 - `src/cards.ts` holds the rules of title cards, which stand between the questions and ask nothing. Count and number questions with it, never by their place in the quiz. `src/TitleCard.tsx` shows a card and `src/CardFields.tsx` edits it.
 - `src/meme.ts` holds the rules of memes, `src/Meme.tsx` and `src/meme.css` play them and `src/MemeFields.tsx` edits them. Pass a question through `withoutMeme` before it goes anywhere but the shared screen.
 - `src/practice.ts` scores practice and counts streaks.
+- `src/music.ts` decides what the shared screen plays at each step, and `src/playMusic.ts` plays it.
 - `src/animals.ts` lists the animals that players can be, and `src/Critter.tsx` draws them beside a name.
 - `src/text.ts` decides when two typed texts are the same. Scoring, nicknames and word clouds share it.
 - `src/draft.ts` contains editor rules. `src/quiz.ts` handles validation and import/export. Keep saved quizzes and exports compatible with existing files.

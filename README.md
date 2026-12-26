@@ -31,6 +31,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Cheer from your phone.** Send hearts, stars and hoots across the shared screen after a round or on the podium.
 - **Read aloud.** Pick a voice on the host computer to read each question and its choices to the room.
 - **An owl with opinions.** The mascot reacts to how the room did, with music and sound effects that you can mute.
+- **Music from the first guest.** Quiet music plays in the lobby while people find their phones. Choose between three tunes, and listen to them first.
 - **New every time.** Mix the questions and the answers when you start, and play a favorite quiz again.
 - **Nothing but the quiz.** Go full screen with one button, from the lobby to the podium.
 - **Bright room?** Turn on high contrast for solid answer colors and thicker borders. Each phone follows its own contrast setting.

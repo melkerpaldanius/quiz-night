@@ -1,3 +1,4 @@
+import type { Tune } from "./music.ts";
 import type { QuestionBoxView } from "./questionBox.ts";
 import type { Animal } from "./animals.ts";
 
@@ -44,6 +45,8 @@ export type Quiz = {
   title: string;
   theme: string;
   music: boolean;
+  // Which one, if it is not the first.
+  tune?: Tune;
   // Every correct answer earns the same, however fast it was.
   samePoints?: boolean;
   // Nobody sees totals or places before the podium.
@@ -102,6 +105,7 @@ export type State = {
   title: string;
   theme: string;
   music: boolean;
+  tune?: Tune;
   samePoints?: boolean;
   secret?: boolean;
   phase:
