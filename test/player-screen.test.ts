@@ -231,7 +231,9 @@ test("a lost connection or a failed vote keeps the words of a player", async (t)
 
 test("words that were added are not lost when the time runs out", async (t) => {
   const { p, show } = await screen(t);
+  // Only the test moves the time, however slow the computer is.
   await p.clock.install({ time: 0 });
+  await p.clock.pauseAt(1_000);
   const votes = () =>
     p.evaluate(() =>
       (window as any).calls
