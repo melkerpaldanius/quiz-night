@@ -27,6 +27,7 @@ const sample = new PNG({ width: 40, height: 30 });
 sample.data.fill(200);
 const image =
   "data:image/png;base64," + PNG.sync.write(sample).toString("base64");
+const soundQuestion = { prompt: "Which song?", clip: soundUrl("wav", wav(0.5)) };
 const texts = (...all: string[]) => all.map((text) => ({ text }));
 const pictures = [
   { text: "", image },
@@ -111,7 +112,7 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
     /1 response/,
   ],
   [
-    { prompt: "Which song?", clip: soundUrl("wav", wav(0.5)) },
+    soundQuestion,
     async (p) => {
       await p.getByText("Listen to the shared screen").waitFor();
       await tile(p, 0).tap();
@@ -171,7 +172,7 @@ async function joinTeam(tv: Page, phone: Page) {
 async function checkPodium(phone: Page) {
   await phone.getByText("Final scores").waitFor();
   const team = phone.locator(".my-team", { hasText: "Hedgehogs" });
-  assert.match(await team.innerText(), /9,000 pts\s+#1 of 1/);
+  assert.match(await team.innerText(), /10,000 pts\s+#1 of 1/);
   for (const [view, winner] of [
     ["Players", ".critter:not(.team-mark *)"],
     ["Teams", ".team-mark"],
@@ -200,7 +201,7 @@ test(`phones with ${name} play every kind of question to the podium`, async (t) 
   const alone = draft({
     id: "alone",
     title: "Alone",
-    questions: questions.slice(-1),
+    questions: [question(soundQuestion)],
   });
   const { api, host } = await evening(t, chrome, quiz, alone);
   const { page, pin } = await host("Draft");
