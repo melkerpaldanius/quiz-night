@@ -25,6 +25,7 @@ import { Photo } from "./Photo.tsx";
 import { otherQuizzes, QuestionPicker } from "./QuestionPicker.tsx";
 import { awardsPoints } from "./scoring.ts";
 import { reward } from "./verdicts.ts";
+import { WordsPerPlayer } from "./Words.tsx";
 import {
   type DraftIssue,
   changeTypeAgain,
@@ -816,6 +817,7 @@ function Answers({ state }: { state: AnswerFields }) {
           </button>
         )}
       {typeof q.correct === "string" && <TypedKey state={state} />}
+      {type === "cloud" && <WordsPerPlayer q={q} update={update} />}
       {type === "open" && (
         <label>
           <input
