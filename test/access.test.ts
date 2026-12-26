@@ -29,7 +29,8 @@ async function serve(
       },
       body: JSON.stringify(body),
     });
-  const library = async () => (await post("library")).json();
+  const library = async () =>
+    (await post("library", { summaries: true })).json();
   const whole = async (id: string) => (await post("quiz", { id })).json();
   function connect(token?: string) {
     const socket = io(app.url, {
@@ -54,6 +55,7 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
     network: {},
     library: {},
     quiz: { id: quiz.id },
+    cover: { id: quiz.id },
     report: { id: "1" },
     save: { quiz: { ...quiz, title: "Taken" }, version },
     delete: { id: quiz.id, stamp: quizzes[0].stamp },
@@ -86,6 +88,7 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
       remove: { ...screen, name: "Ari" },
       door: { ...screen, closed: true },
       allowCheers: { ...screen, enabled: false },
+      questionBox: { ...screen, action: "open" },
       pace: { ...screen, seconds: 5 },
       teams: { ...screen, count: 2 },
       pause: { ...screen, paused: true },

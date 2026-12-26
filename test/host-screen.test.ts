@@ -1,5 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import type { Page } from "playwright";
+import { PNG } from "pngjs";
 import { party, room } from "./room.ts";
 import { setup } from "./stage.ts";
 
@@ -563,6 +565,50 @@ test("question position is shown between the lobby and the podium", async (t) =>
     );
     assert.equal(await position.count(), phase === "question" ? 1 : 0, phase);
   }
+});
+
+// How bright the lightest pixel behind an element's words is, from 0 to 1.
+async function brightest(page: Page, selector: string) {
+  await page.addStyleTag({
+    content: selector + "{color:transparent!important}",
+  });
+  const { data } = PNG.sync.read(await page.locator(selector).screenshot());
+  let most = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [0, 1, 2].map((c) => {
+      const part = data[i + c] / 255;
+      return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    most = Math.max(most, 0.2126 * r + 0.7152 * g + 0.0722 * b);
+  }
+  return most;
+}
+
+test("the cover fills the lobby, and the title can be read on a white picture", async (t) => {
+  const p = await setup(t);
+  const show = (phase: string, patch: object, host: boolean) =>
+    p.evaluate(
+      ([phase, patch, host]) => (window as any).tv(phase, patch, host),
+      [phase, patch, host] as const,
+    );
+  await p.setViewportSize({ width: 1280, height: 720 });
+  const cover =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='40'%3E%3Crect width='60' height='40' fill='white'/%3E%3C/svg%3E";
+  const image = p.locator(".live-lobby .cover-photo img");
+  await show("lobby", {}, true);
+  assert.equal(await image.count(), 0);
+  await show("lobby", { cover }, true);
+  await image.evaluate((el: HTMLImageElement) => el.decode());
+  const box = (await image.boundingBox())!;
+  assert.ok(box.width >= 1280 && box.height >= 600, "the picture is large");
+  assert.ok(await p.evaluate(() => document.body.scrollHeight <= 720));
+  await p.getByRole("button", { name: "Start quiz" }).click();
+  // White words need a background darker than this for a contrast of 4.5.
+  assert.ok((await brightest(p, ".live-lobby h1")) <= 1.05 / 4.5 - 0.05);
+  await p.getByRole("button", { name: "High contrast" }).click();
+  assert.equal(await image.isVisible(), false, "nothing behind the words");
+  await show("question", { cover }, true);
+  assert.equal(await image.count(), 0);
 });
 
 test("lobby names can only be removed while the host is online", async (t) => {

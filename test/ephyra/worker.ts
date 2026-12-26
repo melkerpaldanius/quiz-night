@@ -9,6 +9,7 @@ import * as scoring from "../../src/scoring.ts";
 import * as quizzes from "../../src/quiz.ts";
 import * as drafts from "../../src/draft.ts";
 import { nearest } from "../../src/closest.ts";
+import { questionBox } from "../../src/questionBox.ts";
 import { standingsCsv } from "../../src/standings.ts";
 import { games } from "../../src/game.ts";
 import { LivePhotos } from "../../src/photos.ts";
@@ -224,6 +225,7 @@ class SessionDriver {
           pin,
           name: step.name,
           joinKey: step.joinKey,
+          animal: step.animal,
         });
         if (ack.token && !tokens.includes(ack.token)) tokens.push(ack.token);
         break;
@@ -368,7 +370,7 @@ async function snapshot(
   tasks: string[],
   reply: Json,
 ) {
-  const library = (await post("library", {})).body;
+  const library = (await post("library", { summaries: true })).body;
   const whole: Json[] = [];
   for (const { id } of library.quizzes)
     whole.push((await post("quiz", { id })).body);
@@ -407,7 +409,7 @@ async function storage({ steps }: { steps: Json[] }) {
   const log: Json[] = [];
   try {
     // Remove the starters so that the model begins with an empty library.
-    const first = await post("library", {});
+    const first = await post("library", { summaries: true });
     for (const q of first.body.quizzes)
       await post("delete", { id: q.id, stamp: q.stamp });
 
@@ -486,6 +488,23 @@ function draft(quiz: Quiz, steps: Json[]) {
   };
 }
 
+function questionsForHost(steps: [number, number, number][]) {
+  const box = questionBox<number>();
+  return steps.map(([action, player, entry]) => {
+    if (action === 0) box.moderate("open", undefined);
+    if (action === 1) box.moderate("close", undefined);
+    if (action === 2) box.submit(player, "Question " + entry);
+    if (action === 3) box.moderate("approve", entry);
+    if (action === 4) box.moderate("reject", entry);
+    if (action === 5) box.support(player, entry);
+    return [0, 1, 2].map((guest) => ({
+      ids:
+        box.view(guest)?.entries.map(({ id, support }) => [id, support]) ?? [],
+      remaining: box.view(guest)?.remaining ?? 3,
+    }));
+  });
+}
+
 async function answer(r: Json): Promise<unknown> {
   switch (r.do) {
     case "points":
@@ -497,6 +516,8 @@ async function answer(r: Json): Promise<unknown> {
       return attempt(() => quizzes.validate(r.quiz, { fromFile: r.fromFile }));
     case "paste":
       return attempt(() => quizzes.parsePaste(r.text));
+    case "questionBox":
+      return questionsForHost(r.steps);
     case "nearest":
       return nearest(r.key, r.guesses);
     case "csv":
