@@ -141,7 +141,7 @@ enum Step {
     /// A phone that sends a host's messages.
     Sneak(
         #[ephyra(gen = phone())] u8,
-        #[ephyra(gen = gens::int(0u8..=9))] u8,
+        #[ephyra(gen = gens::int(0u8..=10))] u8,
     ),
 }
 
@@ -218,7 +218,7 @@ fn step(g: &mut Source) -> Step {
                 dev: g.draw(&host()),
                 seconds: *g.pick(&[0, 5, 10, 60]),
             },
-            _ => Step::Sneak(dev, g.int(0..=9)),
+            _ => Step::Sneak(dev, g.int(0..=10)),
         },
     }
 }
@@ -910,7 +910,7 @@ impl Model {
             Step::Sneak(dev, what) => {
                 let what = [
                     "next", "end", "start", "resume", "podium", "remove", "door", "pace", "pause",
-                    "approve",
+                    "approve", "skip",
                 ][what as usize];
                 (
                     json!({"do": what, "dev": dev, "index": index, "phase": phase.name(), "id": "a", "name": "Al", "closed": true, "seconds": 5, "paused": true, "answer": "something else", "approved": true}),
@@ -1595,6 +1595,7 @@ fn events() -> impl Gen<Value = &'static str> {
         "vote",
         "picturesReady",
         "next",
+        "skip",
         "end",
         "start",
         "resume",

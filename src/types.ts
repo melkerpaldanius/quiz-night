@@ -61,7 +61,12 @@ export type Report = {
   title: string;
   date: string;
   ranks: Rank[];
-  rounds: { question: Question; results: Result[]; participants?: number }[];
+  rounds: {
+    question: Question;
+    results: Result[];
+    participants?: number;
+    skipped?: true;
+  }[];
 };
 export type State = {
   cheersOff?: boolean;

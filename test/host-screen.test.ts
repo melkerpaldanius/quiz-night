@@ -107,6 +107,39 @@ test("an approved answer can be taken back, and nothing is offered without wrong
   assert.equal(await hint.count(), 0);
 });
 
+test("skipping asks first and identifies the confirmed question", async (t) => {
+  const page = await setup(t);
+  await page.evaluate(() => (window as any).tv("question"));
+  const skip = page.getByRole("button", { name: "Skip question" });
+  for (const accept of [false, true]) {
+    const prompt = new Promise<string>((resolve) =>
+      page.once("dialog", async (dialog) => {
+        const message = dialog.message();
+        await (accept ? dialog.accept() : dialog.dismiss());
+        resolve(message);
+      }),
+    );
+    await skip.click();
+    assert.match(await prompt, /Skip this question\?/);
+    const calls = await page.evaluate(
+      "window.calls.filter(call => call.event === 'skip')",
+    );
+    assert.deepEqual(
+      calls,
+      accept
+        ? [
+            {
+              event: "skip",
+              params: { pin: "123456", index: 0, phase: "question" },
+            },
+          ]
+        : [],
+    );
+  }
+  await page.evaluate(() => (window as any).tv("results"));
+  assert.equal(await skip.count(), 0);
+});
+
 test("approving an answer does not play the meme again", async (t) => {
   const p = await setup(t);
   const round = typedRound(["Bethoven"]);
