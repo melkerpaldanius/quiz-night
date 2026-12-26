@@ -206,11 +206,9 @@ test("an assignment holds no circle, refuses what is no position and counts the 
   await close();
   // The quiz, the assignment and the report are still whole after a restart.
   const again = await serve(t, dir);
-  const { quizzes, reports } = await again.data("library");
-  assert.deepEqual(
-    quizzes.find((q: Quiz) => q.id === id).questions,
-    quiz.questions,
-  );
+  const { reports } = await again.data("library");
+  const saved = await again.data("quiz", { id });
+  assert.deepEqual(saved.quiz.questions, quiz.questions);
   const { rounds } = await again.data("report", { id: reports[0].id });
   assert.deepEqual(rounds[1].question, quiz.questions[1]);
   assert.deepEqual(rounds[0].results, [

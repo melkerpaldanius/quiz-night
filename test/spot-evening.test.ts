@@ -2,7 +2,7 @@ import { after, before, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, type Browser, type Page } from "playwright";
-import type { Question, Quiz } from "../src/types.ts";
+import type { Question } from "../src/types.ts";
 import { click, draft, evening, question } from "./evening.ts";
 import { tall, wide } from "./photo.ts";
 
@@ -42,7 +42,7 @@ function near(actual: unknown, expected: number[]) {
 }
 
 async function editor(t: TestContext, questions: Question[]) {
-  const { api, open } = await evening(t, browser, draft({ questions }));
+  const { saved, open } = await evening(t, browser, draft({ questions }));
   const page = await open("/", 1100);
   const edit = async () => {
     await page.locator(".pack").filter({ hasText: "Draft" }).click();
@@ -51,8 +51,7 @@ async function editor(t: TestContext, questions: Question[]) {
   const save = async () => {
     await click(page, "Save quiz");
     await page.getByRole("heading", { name: "My quizzes" }).waitFor();
-    const { quizzes } = await api("library");
-    return quizzes.find((q: Quiz) => q.id === "a").questions[0] as Question;
+    return (await saved()).find((q) => q.id === "a")!.questions[0];
   };
   await edit();
   const circle = page.getByRole("slider", { name: "Right spot" });
