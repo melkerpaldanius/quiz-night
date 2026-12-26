@@ -2,7 +2,7 @@ import type { Kind, Question, Quiz } from "./types.ts";
 import { maxSpellings, otherSpellings } from "./answers.ts";
 import { blank, checkSize, hasChoiceKey } from "./quiz.ts";
 import { isEmptyMeme } from "./meme.ts";
-import { awardsPoints, hasKey, valid } from "./scoring.ts";
+import { awardsPoints, hasKey, valid, validKey } from "./scoring.ts";
 
 export function duplicateQuiz(source: Quiz): Quiz {
   // The title input counts UTF-16 code units. Drop a partial surrogate pair.
@@ -41,13 +41,18 @@ const hasChoices = ({ type, options }: Question) =>
 
 // Someone who goes through the types one by one, as with the arrow keys, passes
 // some that cannot hold the choices. Take them back from an earlier version of
-// the question, newest first. Other settings belong to their own type only.
+// the question, newest first. So does a circle, as long as the photo is the same.
+// Other settings belong to their own type only.
 export function changeTypeAgain(
   q: Question,
   next: Kind,
   earlier: Question[],
 ): Question {
   const changed = changeQuestionType(q, next);
+  if (next === "spot") {
+    const old = earlier.find((e) => e.type === next && e.image === q.image);
+    return old ? { ...changed, correct: old.correct } : changed;
+  }
   if (next === "boolean" || !changed.options.length || hasChoices(changed))
     return changed;
   const old = earlier.find(hasChoices);
@@ -55,6 +60,15 @@ export function changeTypeAgain(
   const { options, correct } =
     old.type === next ? old : changeQuestionType(old, next);
   return { ...changed, options, correct };
+}
+
+// A circle marks something in one photo and would be wrong on any other.
+export function changePhoto(q: Question, image?: string): Partial<Question> {
+  return {
+    image,
+    stepPhoto: image ? q.stepPhoto : undefined,
+    ...(q.type === "spot" && image !== q.image && { correct: [] }),
+  };
 }
 
 export function copyQuestion(questions: Question[], index: number) {
@@ -94,6 +108,12 @@ export function withTimer(questions: Question[], seconds: number) {
   return questions.map((item) => ({ ...item, seconds }));
 }
 
+const missingKeys: Partial<Record<Kind, string>> = {
+  number: "Enter a number, for example 1.25.",
+  text: "Enter the correct answer.",
+  spot: "Place the circle on the photo.",
+};
+
 export type DraftIssue = { index?: number; field: string; message: string };
 
 // Only locate editable fields after validation rejects a draft. Import, storage
@@ -116,14 +136,12 @@ export function firstDraftIssue(draft: Quiz): DraftIssue | undefined {
       if (!option.text.trim() && !option.image)
         return issue("option-" + i, `Add text or a photo to answer ${i + 1}.`);
     }
-    if (hasKey(q) && !valid(q, q.correct))
+    if (q.type === "spot" && !q.image)
+      return issue("photo", "Add a photo to point at.");
+    if (hasKey(q) && !validKey(q))
       return issue(
         "correct",
-        q.type === "number"
-          ? "Enter a number, for example 1.25."
-          : q.type === "text"
-            ? "Enter the correct answer."
-            : "Select a correct answer.",
+        missingKeys[q.type] ?? "Select a correct answer.",
       );
     const spellings = q.type === "text" ? otherSpellings(q) : [];
     if (spellings.length > maxSpellings)

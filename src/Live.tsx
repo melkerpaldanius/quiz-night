@@ -81,6 +81,7 @@ const instructions = {
   picture: "Pick one picture",
   boolean: "True or false?",
   single: "Choose one answer",
+  spot: "Tap the spot. Drag your mark to adjust.",
 };
 
 type CastVote = (answer: Answer) => void;

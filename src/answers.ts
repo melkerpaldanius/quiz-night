@@ -1,4 +1,5 @@
 import { withoutMeme } from "./meme.ts";
+import { describeSpot } from "./spot.ts";
 import { readAs } from "./text.ts";
 import type { Answer, Question } from "./types.ts";
 
@@ -10,6 +11,7 @@ export const letterOf = (index: number) => "ABCDEF"[index];
 // the correct order. Letters alone would refer to the old positions.
 export function answerText(q: Question, answer: Answer): string {
   if (typeof answer === "string") return answer;
+  if (q.type === "spot") return describeSpot(answer);
   return answer
     .map((i) =>
       q.type === "rating"

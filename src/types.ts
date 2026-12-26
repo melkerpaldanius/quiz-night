@@ -11,6 +11,7 @@ export const kinds = [
   "order",
   "rating",
   "cloud",
+  "spot",
 ] as const;
 export type Kind = (typeof kinds)[number];
 export type Answer = number[] | string;
