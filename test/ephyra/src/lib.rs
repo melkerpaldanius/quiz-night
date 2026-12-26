@@ -116,7 +116,7 @@ pub enum Kind {
     Spot,
 }
 
-pub const KINDS: [Kind; 14] = [
+pub const KINDS: [Kind; 15] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
