@@ -731,6 +731,25 @@ function castVote(
   return { myCorrect: voteStatus(g, player).myCorrect };
 }
 
+function skipQuestion(room: Room, g: Session): Reply {
+  if (g.phase !== "question" || Date.now() >= endOfVoting(g, room.timings))
+    return { error: "The question is no longer open." };
+  clearTimeout(g.timer);
+  g.deadline = 0;
+  g.rounds[g.index] = {
+    question: g.quiz.questions[g.index],
+    results: [],
+    skipped: true,
+  };
+  for (const player of g.players.values()) delete player.vote;
+  // If loading or saving fails, the host can retry from the skipped round.
+  g.displayed = undefined;
+  g.phase = "results";
+  const reply = goOn(room, g);
+  if (reply.error) publish(g);
+  return reply;
+}
+
 function advance(room: Room, g: Session, socket: Socket): Reply {
   if (g.pendingHostId === socket.id) delete g.pendingHostId;
   return goOn(room, g);
@@ -850,6 +869,7 @@ function cheer(g: Session | undefined, socket: Socket, body: Message) {
 
 export type HostEvent =
   | "next"
+  | "skip"
   | "end"
   | "podium"
   | "remove"
@@ -895,6 +915,7 @@ function hostControls(room: Room, socket: Socket) {
   control("moderate", moderate);
   control("approve", (g, body) => approve(room, g, body));
   control("next", (g) => advance(room, g, socket));
+  control("skip", (g) => skipQuestion(room, g));
   // Ends the evening early. Only results have been counted and recorded.
   control("podium", (g) =>
     g.phase === "results"
