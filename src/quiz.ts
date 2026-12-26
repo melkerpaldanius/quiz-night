@@ -2,6 +2,7 @@ import { maxAnswers, maxSpellings, otherSpellings } from "./answers.ts";
 import { isCard, nameAt } from "./cards.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
+import { maxEnd } from "./ends.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
 import { tuneNames, type Tune } from "./music.ts";
 import {
@@ -32,6 +33,7 @@ export const kindNames: Record<Kind, string> = {
   anonymous: "Anonymous poll",
   popular: "Popular vote",
   favorites: "Favorites in order",
+  ends: "Between two ends",
   text: "Text",
   number: "Number",
   order: "Ordering",
@@ -46,6 +48,10 @@ export function hasChoiceKey(type: Kind) {
   return ["single", "multi", "picture", "boolean"].includes(type);
 }
 
+// How many answers a question with answers needs. One thing can stand alone
+// between two ends.
+export const fewestAnswers = (type: Kind) => (type === "ends" ? 1 : 2);
+
 export function blank(type: Kind = "single"): Question {
   const values =
     type === "boolean"
@@ -54,10 +60,11 @@ export function blank(type: Kind = "single"): Question {
             type,
           )
         ? []
-        : ["", ""];
+        : Array<string>(fewestAnswers(type)).fill("");
   return {
     type,
     prompt: "",
+    ...(type === "ends" && { ends: ["", ""] }),
     options: values.map((text) => ({ text })),
     seconds: 20,
     correct:
@@ -193,6 +200,7 @@ const image = z
   }, "Unsupported photo data")
   .transform(usualEncoding)
   .optional();
+const end = z.string().trim().max(maxEnd);
 const meme = z.object({
   image,
   text: z.string().trim().max(120),
@@ -226,6 +234,7 @@ const schema = z.object({
         ]),
         accept: z.array(z.string().trim().max(180)).optional(),
         closest: z.boolean().optional(),
+        ends: z.tuple([end, end]).optional(),
         named: z.boolean().optional(),
         golden: z.boolean().optional(),
         words: z.number().int().min(1).max(maxWords).optional(),
@@ -249,6 +258,7 @@ function dropUnused(q: Question) {
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
   if (!isClosest(q)) delete q.closest;
+  if (q.type !== "ends") delete q.ends;
   if (wordLimit(q) === 1) delete q.words;
   if (!q.named || q.type !== "open") delete q.named;
   if (!q.golden || !awardsPoints(q)) delete q.golden;
@@ -285,12 +295,15 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
     dropUnused(q);
     if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
     if (type === "spot" && !q.image) fail("Add a photo to point at.");
+    if (type === "ends" && !(q.ends?.[0] && q.ends[1])) fail("Name both ends.");
     if (q.accept && q.accept.length > maxSpellings)
       fail(`Accept up to ${maxSpellings} other spellings.`);
     const n = options.length;
     if (blank(type).options.length) {
-      if (n < 2 || options.some((o) => !o.text && !o.image))
-        fail("Enter 2–6 answers. Each needs text or a photo.");
+      const least = fewestAnswers(type);
+      const what = type === "ends" ? "things" : "answers";
+      if (n < least || options.some((o) => !o.text && !o.image))
+        fail(`Enter ${least}–6 ${what}. Each needs text or a photo.`);
       if (
         type === "boolean" &&
         (n !== 2 || options[0].text !== "True" || options[1].text !== "False")

@@ -105,6 +105,7 @@ const instructions = {
   anonymous: "Anonymous poll",
   popular: "Vote for the answer you think most people will pick.",
   favorites: "Tap your favorite first, then the next. Tap again to remove.",
+  ends: "Place each one. Nothing is right or wrong.",
   poll: "Poll",
   text: "Type your answer",
   number: "Use a decimal point or comma. No thousands separators.",

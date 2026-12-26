@@ -11,6 +11,7 @@ export const kinds = [
   "anonymous",
   "popular",
   "favorites",
+  "ends",
   "text",
   "number",
   "order",
@@ -41,6 +42,8 @@ export type Question = {
   accept?: string[];
   // A number where the nearest guess wins, instead of only the exact one.
   closest?: boolean;
+  // What stands at the left and at the right of Between two ends.
+  ends?: [string, string];
   // How many words of a cloud each player may send, when it is more than one.
   words?: number;
   // Shows who wrote each open answer.

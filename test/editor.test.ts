@@ -63,12 +63,13 @@ test("validate scoring keys, count and images", () => {
     );
 });
 
-test("all fifteen question types round-trip with appropriate answer keys", () => {
+test("all sixteen question types round-trip with appropriate answer keys", () => {
   const questions = kinds.map((type) => {
     const q = blank(type);
     q.prompt = type;
     if (type === "text") q.correct = "text";
     if (type === "number") q.correct = "12";
+    if (type === "ends") q.ends = ["Left", "Right"];
     if (type === "spot")
       Object.assign(q, { image, correct: [1, 2, 500, 10_000, 1] });
     if (type === "picture") q.options.forEach((o) => (o.image = image));
@@ -83,7 +84,7 @@ test("all fifteen question types round-trip with appropriate answer keys", () =>
     theme: "#141748",
     questions,
   };
-  assert.equal(questions.length, 15);
+  assert.equal(questions.length, 16);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(quiz))), quiz);
 });
 

@@ -1,4 +1,5 @@
 import { isClosest, isComparable } from "./closest.ts";
+import { isPlacing } from "./ends.ts";
 import { isArea, isInside, isSpot } from "./spot.ts";
 import { readAs } from "./text.ts";
 import type { Question, Answer, Result, Rank } from "./types.ts";
@@ -11,6 +12,7 @@ export function hasKey(q: Question) {
     "anonymous",
     "popular",
     "favorites",
+    "ends",
     "cloud",
     "open",
     "rating",
@@ -115,6 +117,7 @@ function decimal(text: string) {
 
 export function valid(q: Question, a: unknown): a is Answer {
   if (q.type === "spot") return isSpot(a);
+  if (q.type === "ends") return isPlacing(a, q.options.length);
   // Each of several words follows the rule for a single one.
   if (Array.isArray(a) && wordLimit(q) > 1)
     return (

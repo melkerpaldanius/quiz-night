@@ -30,6 +30,7 @@ export function openHeadline(q: Question, votes: Result[]) {
   if (!votes.length) return "No votes this time";
   if (q.type === "cloud") return "Your words are in!";
   if (q.type === "open") return "Here is what you wrote!";
+  if (q.type === "ends") return "Here is where you stand!";
   if (q.type === "rating") {
     const total = votes.reduce((sum, { answer }) => sum + Number(answer[0]), 0);
     return (total / votes.length).toFixed(1) + " out of 5";
