@@ -43,13 +43,13 @@ import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
 import { describeRound } from "./report.ts";
 import { answerText } from "./answers.ts";
-import type { Answer, Question, Quiz, Report } from "./types.ts";
+import type { Answer, Question, Quiz, QuizSummary, Report } from "./types.ts";
 import { Mark, Nightscape } from "./Owl.tsx";
 import "./home.css";
 
 type Library = {
-  quizzes: Quiz[];
-  versions: Record<string, string>;
+  // Without photos. Ask for a whole quiz when it is needed.
+  quizzes: QuizSummary[];
   reports: (Omit<Report, "rounds"> & { id: string })[];
   warnings: string[];
   tasks: { id: string; title: string }[];
@@ -739,9 +739,45 @@ type EditSession = {
 // answers need their place.
 const noChoices = { id: "", mix: false, untimed: false };
 
+type WholeQuiz = { quiz: Quiz; version: string };
+const loadQuiz = (id: string): Promise<WholeQuiz> => api("quiz", { id });
+
+// Fetches a quiz with its photos for what the host wants to do with it. Another
+// choice in the meantime wins, so that no old one opens by surprise.
+function useWholeQuiz({
+  run,
+  revision,
+}: Pick<ReturnType<typeof useLibrary>, "run" | "revision">) {
+  const latest = useRef(0);
+  const [loading, wait] = useState(false);
+  function forget() {
+    latest.current++;
+    wait(false);
+  }
+  function withQuiz(id: string, use: (whole: WholeQuiz) => void) {
+    return run(async (request) => {
+      const turn = ++latest.current;
+      const wanted = () =>
+        turn === latest.current && request === revision.current;
+      wait(true);
+      try {
+        const whole = await loadQuiz(id);
+        if (wanted()) use(whole);
+      } catch (e) {
+        if (wanted()) throw e;
+      } finally {
+        if (turn === latest.current) wait(false);
+      }
+    });
+  }
+  return { loading, forget, withQuiz };
+}
+
 function useHome(initial: Library) {
   const library = useLibrary(initial);
   const { l, run, refresh } = library;
+  const { loading, forget, withQuiz } = useWholeQuiz(library);
+  const [study, learn] = useState<{ mode: string; quiz: Quiz }>();
   const [id, select] = useState("");
   const [screen, show] = useState("Library");
   const [edit, editor] = useState<EditSession>();
@@ -758,7 +794,12 @@ function useHome(initial: Library) {
   return {
     ...library,
     q,
+    loading,
+    withQuiz,
+    study,
+    learn,
     select(id: string) {
+      forget();
       select(id);
       choose(noChoices);
     },
@@ -790,13 +831,14 @@ function LibraryEditor({
     <Editor
       quiz={edit.quiz}
       library={l.quizzes}
+      load={async (id) => (await loadQuiz(id)).quiz}
       initialPaste={edit.paste}
       onCancel={() => {
         editor(undefined);
         nav("Library");
       }}
       onSave={async (quiz) => {
-        const { id, version } = await api("save", {
+        const { id, stamp } = await api("save", {
           quiz,
           version: edit.version,
           creationId: edit.creationId,
@@ -805,11 +847,18 @@ function LibraryEditor({
         try {
           await refresh(++revision.current);
         } catch {
-          // The write succeeded. Use its exact version for the next edit.
+          // The write succeeded, so list what it saved.
+          const { title, theme, questions } = quiz;
+          const saved = {
+            id,
+            title,
+            theme,
+            stamp,
+            questions: questions.length,
+          };
           update({
             ...l,
-            quizzes: [{ ...quiz, id }, ...l.quizzes.filter((q) => q.id !== id)],
-            versions: { ...l.versions, [id]: version },
+            quizzes: [saved, ...l.quizzes.filter((q) => q.id !== id)],
           });
           fail(
             "Quiz saved. Refresh the library to see changes from other hosts.",
@@ -851,7 +900,7 @@ function Navigation({ screen, nav }: Pick<HomeState, "screen" | "nav">) {
 
 function Home({ initial }: { initial: Library }) {
   const state = useHome(initial);
-  const { screen, live, play, nav, edit, q, error, l, active, run } = state;
+  const { screen, live, play, nav, edit, study, error, l, active, run } = state;
   if (screen === "Starting")
     return (
       <main className="study" role="status">
@@ -872,8 +921,16 @@ function Home({ initial }: { initial: Library }) {
       />
     );
   if (edit) return <LibraryEditor state={state} edit={edit} />;
-  if (screen === "Practice" || screen === "Flashcards")
-    return <Study quiz={q} mode={screen} exit={() => nav("Library")} />;
+  if (study)
+    return (
+      <Study
+        {...study}
+        exit={() => {
+          state.learn(undefined);
+          nav("Library");
+        }}
+      />
+    );
   return (
     <>
       <Navigation screen={screen} nav={nav} />
@@ -1076,7 +1133,7 @@ function QuizShelf({
             </span>
             <div>
               {pack.title}
-              <small>{count(pack.questions.length, "question")}</small>
+              <small>{count(pack.questions, "question")}</small>
             </div>
           </button>
         );
@@ -1141,7 +1198,7 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
       >
         <Nightscape />
         <div className="copy">
-          <b>{count(q.questions.length, "question")}</b>
+          <b>{count(q.questions, "question")}</b>
           <h2>{q.title}</h2>
           <StartGame state={state} />
         </div>
@@ -1149,6 +1206,7 @@ function FeaturedQuiz({ state }: { state: HomeState }) {
       <div className="controls">
         <StudyActions state={state} />
         <QuizActions state={state} />
+        {state.loading && <p role="status">Loading the quiz…</p>}
       </div>
     </section>
   );
@@ -1159,20 +1217,26 @@ function StudyActions({
 }: {
   state: Pick<
     HomeState,
-    "run" | "show" | "share" | "revision" | "refresh" | "q"
+    | "run"
+    | "show"
+    | "share"
+    | "revision"
+    | "refresh"
+    | "q"
+    | "withQuiz"
+    | "learn"
   >;
 }) {
-  const { run, show, share, revision, refresh, q } = state;
+  const { run, show, share, revision, refresh, q, withQuiz, learn } = state;
+  const study = (mode: string) =>
+    withQuiz(q.id, ({ quiz }) => learn({ mode, quiz }));
   return (
     <div className="row">
-      <button className="secondary" onClick={() => run(() => show("Practice"))}>
+      <button className="secondary" onClick={() => study("Practice")}>
         <BookOpen />
         Practice
       </button>
-      <button
-        className="secondary"
-        onClick={() => run(() => show("Flashcards"))}
-      >
+      <button className="secondary" onClick={() => study("Flashcards")}>
         <Layers />
         Flashcards
       </button>
@@ -1198,24 +1262,20 @@ function StudyActions({
 function QuizActions({
   state,
 }: {
-  state: Pick<HomeState, "run" | "editor" | "q" | "l" | "refresh">;
+  state: Pick<HomeState, "run" | "editor" | "q" | "refresh" | "withQuiz">;
 }) {
-  const { run, editor, q, l, refresh } = state;
+  const { run, editor, q, refresh, withQuiz } = state;
   return (
     <div className="row">
-      <button
-        onClick={() =>
-          run(() => editor({ quiz: q, version: l.versions[q.id] }))
-        }
-      >
+      <button onClick={() => withQuiz(q.id, (whole) => editor(whole))}>
         <Pencil />
         Edit quiz
       </button>
       <button
         onClick={() =>
-          run(() =>
+          withQuiz(q.id, ({ quiz }) =>
             editor({
-              quiz: duplicateQuiz(q),
+              quiz: duplicateQuiz(quiz),
               creationId: operationId(),
             }),
           )
@@ -1224,7 +1284,7 @@ function QuizActions({
         <Copy />
         Duplicate quiz
       </button>
-      <button onClick={() => exportQuiz(q)}>
+      <button onClick={() => withQuiz(q.id, ({ quiz }) => exportQuiz(quiz))}>
         <Download />
         Export
       </button>
@@ -1233,10 +1293,7 @@ function QuizActions({
         onClick={() => {
           if (confirm("Delete “" + q.title + "”?"))
             run(async (request) => {
-              await api("delete", {
-                id: q.id,
-                version: l.versions[q.id],
-              });
+              await api("delete", { id: q.id, stamp: q.stamp });
               await refresh(request);
             });
         }}

@@ -15,7 +15,7 @@ after(async () => browser?.close());
 const choices = (...texts: string[]) => texts.map((text) => ({ text }));
 
 async function editor(t: TestContext, ...quizzes: Quiz[]) {
-  const { api, open: visit } = await evening(t, browser, ...quizzes);
+  const { saved: all, open: visit } = await evening(t, browser, ...quizzes);
   const page = await visit();
   const asked: string[] = [];
   let yes = true;
@@ -30,7 +30,7 @@ async function editor(t: TestContext, ...quizzes: Quiz[]) {
     await press("Edit quiz");
   };
   const saved = async (id: string): Promise<Quiz | undefined> =>
-    (await api("library")).quizzes.find((q: Quiz) => q.id === id);
+    (await all()).find((q) => q.id === id);
   const save = async (id = "a") => {
     await press("Save quiz");
     await page.getByRole("heading", { name: "My quizzes" }).waitFor();

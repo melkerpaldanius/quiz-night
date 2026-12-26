@@ -397,7 +397,7 @@ fn a_save_can_be_retried_after_a_full_disk(picture: usize, bytes: usize) {
     );
 }
 
-const ACTIONS: [&str; 14] = [
+const ACTIONS: [&str; 15] = [
     "bootstrap",
     "redeem",
     "task",
@@ -406,6 +406,7 @@ const ACTIONS: [&str; 14] = [
     "network",
     "report",
     "library",
+    "quiz",
     "save",
     "delete",
     "assign",
@@ -417,7 +418,7 @@ const ACTIONS: [&str; 14] = [
 /// No request from the network makes the server fail, and without a host's
 /// token none changes the library.
 #[ephyra::test(
-    gen = gens::vec((gens::int(0usize..=13), ephyra::any::<Junk>(), gens::bool())).len(1..=8),
+    gen = gens::vec((gens::int(0usize..=14), ephyra::any::<Junk>(), gens::bool())).len(1..=8),
     tests = 400
 )]
 fn no_request_breaks_the_server(requests: Vec<(usize, Junk, bool)>) {

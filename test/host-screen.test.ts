@@ -581,5 +581,8 @@ test("the reveal labels the result of an anonymous poll", async (t) => {
       results: [{ answer: [0], points: 0 }],
     }),
   );
-  assert.equal(await page.locator(".show-kicker").innerText(), "Anonymous poll");
+  assert.equal(
+    await page.locator(".show-kicker").innerText(),
+    "Anonymous poll",
+  );
 });
