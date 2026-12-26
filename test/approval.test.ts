@@ -499,12 +499,19 @@ for (const secret of [true, false])
     );
   });
 
-const hideable: Partial<Question>[] = [
-  { type: "cloud" },
-  { type: "open" },
-  { type: "open", named: true },
+// What Ari answers, and how many answers are left on the screens after a host
+// hides each word in turn. Bo answers "mint" and Cy "Tea".
+const hideable: [Partial<Question>, unknown, Record<string, number>][] = [
+  [{ type: "cloud" }, "Mint", { mint: 1, tea: 0 }],
+  [{ type: "open" }, "Mint", { mint: 1, tea: 0 }],
+  [{ type: "open", named: true }, "Mint", { mint: 1, tea: 0 }],
+  [
+    { type: "cloud", words: 3 },
+    ["Mint", "Lime", "Fig"],
+    { mint: 2, lime: 2, fig: 1, tea: 0 },
+  ],
 ];
-for (const kind of hideable)
+for (const [kind, answer, left] of hideable)
   for (const secret of [true, false])
     test(`hiding answers takes nobody out of the round, ${JSON.stringify({ ...kind, secret })}`, (t) => {
       const names = ["Ari", "Bo", "Cy", "Dee"];
@@ -517,14 +524,10 @@ for (const kind of hideable)
         return phone;
       };
       // Dee answers nothing, and Late was not there to answer.
-      game.round("Mint", "mint", "Tea");
+      game.round(answer, "mint", "Tea");
       const late = join({ name: "Late" });
       game.wait(50);
-      for (const [word, shown] of [
-        ["mint", 1],
-        ["tea", 0],
-        [null, 3],
-      ] as const) {
+      for (const [word, shown] of [...Object.entries(left), [null, 3]]) {
         assert.equal(game.control("moderate", { word }).error, undefined);
         const back = join({ token: phones[0].token });
         for (const { screen } of [host, ...phones, late, back]) {
