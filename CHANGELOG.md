@@ -11,6 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ### Added
 
 - Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
+- Open a moderated question box for guests to ask the host questions and support each other's questions.
+
 - Combine standings from several reports and download per-game scores and totals as CSV.
 
 - Let a question photo come into focus on the shared screen and phones as time runs down.
@@ -48,6 +50,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - A game needs at least one player to start, also when the last one is removed at the same moment.
 
 ### Fixed
+
+- Preserve plain-text questions when quotes and tabs make part of the paste look like spreadsheet cells.
 
 - A double-click on **Next question** no longer closes the new question at once, and one on **Show podium** no longer closes the podium.
 - Emoji and names written from right to left are no longer cut to pieces on the leaderboard.

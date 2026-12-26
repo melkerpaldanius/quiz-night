@@ -75,6 +75,8 @@ One live game runs at a time. Press **Ctrl+C** in the host terminal to stop the 
 
 ### Good to know
 
+Select **Open question box** to collect questions from phones alongside the quiz. Each joined guest can ask up to three questions, with up to 180 characters each. Pair a private device under **Connect**, resume the game on that device, and use **Review questions** to approve or reject a submission. Phones only see approved questions and can support each other's questions once. The host can select **Show on shared screen** for an approved question, then **Hide question**. Closing the box stops new questions and clears the displayed question.
+
 - One live game runs at a time. Everyone needs a route to the host over a trusted network, such as Wi-Fi or a [private VPN](#play-with-friends-elsewhere).
 - A report is saved when you show the podium, after the last question or earlier with **End game**. Closing a game without the podium leaves no report.
 - The app is in English. Questions and answers can be in any language.

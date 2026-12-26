@@ -1,4 +1,5 @@
 import type { Tune } from "./music.ts";
+import type { QuestionBoxView } from "./questionBox.ts";
 
 export const kinds = [
   "single",
@@ -94,6 +95,7 @@ export type Report = {
   }[];
 };
 export type State = {
+  questionBox?: QuestionBoxView | null;
   cheersOff?: boolean;
   serverTime?: number;
   pin: string;

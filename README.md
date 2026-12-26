@@ -79,6 +79,8 @@ Say which question is worth twice as much, and let the owl do the rest.
 
 ### Made for the real evening
 
+- Open a moderated question box so guests can ask the host questions from their phones and support each other's questions.
+
 - **No lost players.** A phone that drops out can reload and carry on with its name, score and vote. If the host closes the tab, the game can be resumed.
 - **No surprises.** Test the Wi-Fi with one phone before the guests arrive, or rehearse with the enclosed worksheet.
 - **The host plays too.** Let the game move on by itself, join from your own phone and stay on the sofa.
