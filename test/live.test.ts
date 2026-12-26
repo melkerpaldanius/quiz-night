@@ -2319,6 +2319,11 @@ test("a phone tells before writing whether names are shown, and reads every note
   assert.equal(await p.locator(".note").count(), 100);
   assert.equal(await p.getByRole("button", { name: /^Hide/ }).count(), 0);
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
+  // A phone does not hear that a host has hidden every note, only that 100
+  // players answered.
+  await show("results", { question: wish, results: [], count: 100 });
+  await p.getByText("100 responses · 0 skipped").waitFor();
+  assert.equal(await p.getByText("Nobody wrote anything").count(), 0);
 });
 
 test("a meme leaves room for the results on a co-host's phone", async (t) => {
