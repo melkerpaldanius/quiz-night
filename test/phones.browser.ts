@@ -75,6 +75,19 @@ const rounds: [Partial<Question>, (p: Page) => Promise<void>, RegExp][] = [
   [{ type: "poll", correct: [] }, tap(0), /1 response/],
   [typed("rating"), tap(3), /1 response/],
   [typed("cloud"), type("sunny"), /1 response/],
+  [
+    { ...typed("spot"), image, correct: [2500, 5000, 1000, 10_000, 7500] },
+    async (p) => {
+      const photo = p.locator(".spot");
+      const { width, height } = (await photo.boundingBox())!;
+      const at = (x: number, y: number) =>
+        photo.tap({ position: { x: x * width, y: y * height } });
+      await at(0.9, 0.9);
+      await at(0.25, 0.5);
+      await click(p, "Submit");
+    },
+    /Correct · \+1000 points/,
+  ],
 ];
 
 const wide = (p: Page) =>

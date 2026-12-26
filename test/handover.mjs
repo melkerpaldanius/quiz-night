@@ -166,7 +166,14 @@ async function tab(width = 1280, height = 720, mobile = false) {
 }
 async function vote(page, q, step) {
   if (step === "-") return;
-  if (!q.options.length && q.type !== "rating") {
+  if (q.type === "spot") {
+    const photo = page.locator(".spot");
+    const { width, height } = await photo.boundingBox();
+    const [x, y] = picks(q, step);
+    await photo.tap({
+      position: { x: (x / 10_000) * width, y: (y / 10_000) * height },
+    });
+  } else if (!q.options.length && q.type !== "rating") {
     await page.getByLabel("Your answer").fill(step);
   } else {
     const tiles = page.locator(".vote-tile");
@@ -178,7 +185,7 @@ async function vote(page, q, step) {
         : picks({ type: q.type, options }, step);
     for (const place of places) await tiles.nth(place).tap();
   }
-  if (["multi", "order", "cloud", "text", "number"].includes(q.type))
+  if (["multi", "order", "cloud", "text", "number", "spot"].includes(q.type))
     await click(page, "Submit");
   await text(page, received(q));
 }
@@ -280,7 +287,7 @@ try {
     );
   }
   await host.getByLabel("Import quiz", { exact: true }).setInputFiles(file);
-  await host.getByRole("button", { name: /15\. Which city/ }).waitFor();
+  await host.getByRole("button", { name: /15\. Where is/ }).waitFor();
   const editorPhoto = process.env.LARGE_PHOTOS === "editor";
   if (editorPhoto) {
     const picture = rounds[10].question;
