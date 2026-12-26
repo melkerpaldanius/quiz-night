@@ -1,13 +1,8 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Trophy,
-  ArrowUp,
-  ArrowDown,
-  Minus,
-} from "lucide-react";
+import { Trophy, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import type { Rank } from "./types.ts";
+import { Critter } from "./Critter.tsx";
+import { Pages } from "./Pages.tsx";
 import { place } from "./scoring.ts";
 import { nameParts } from "./text.ts";
 
@@ -163,11 +158,12 @@ function Podium({ ranks }: { ranks: Rank[] }) {
     <>
       <Confetti />
       <div className="live-podium">
-        {ranks.slice(0, 3).map(({ name, score, movement }) => {
+        {ranks.slice(0, 3).map(({ name, score, movement, animal }) => {
           const position = place(ranks, score);
           return (
             <div key={name} data-place={position}>
               {position === 1 && <Trophy />}
+              <Critter animal={animal} />
               <strong title={name}>{name}</strong>
               <span className="podium-score">
                 {score.toLocaleString()}
@@ -182,44 +178,6 @@ function Podium({ ranks }: { ranks: Rank[] }) {
   );
 }
 
-function StandingsPages({
-  page,
-  setPage,
-  first,
-  last,
-  total,
-}: {
-  page: number;
-  setPage: (page: number) => void;
-  first: number;
-  last: number;
-  total: number;
-}) {
-  return (
-    <nav className="standings-pages" aria-label="Standings">
-      <button
-        className="secondary"
-        aria-label="Previous standings"
-        disabled={!page}
-        onClick={() => setPage(page - 1)}
-      >
-        <ArrowLeft size={18} />
-      </button>
-      <span>
-        {first}–{last} of {total}
-      </span>
-      <button
-        className="secondary"
-        aria-label="Next standings"
-        disabled={last >= total}
-        onClick={() => setPage(page + 1)}
-      >
-        <ArrowRight size={18} />
-      </button>
-    </nav>
-  );
-}
-
 function Standing({
   rank,
   position,
@@ -231,7 +189,7 @@ function Standing({
   me?: Rank;
   winner: boolean;
 }) {
-  const { name, movement, score } = rank;
+  const { name, movement, score, animal } = rank;
   return (
     <li
       data-player={name}
@@ -242,6 +200,7 @@ function Standing({
       {winner && (
         <Trophy className="co-winner" size="1em" aria-label="Joint winner" />
       )}
+      <Critter animal={animal} />
       <RankName name={name} phone={!!me} />
       <Movement change={movement} />
       <strong>{score.toLocaleString()}</strong>
@@ -274,7 +233,8 @@ export function Board({
     <div className={"live-board" + (dense ? " dense" : "")}>
       {finished && <Podium ranks={ranks} />}
       {ranks.length > pageSize && (
-        <StandingsPages
+        <Pages
+          of="standings"
           page={page}
           setPage={setPage}
           first={offset + 1}

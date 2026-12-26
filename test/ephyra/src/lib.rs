@@ -112,9 +112,10 @@ pub enum Kind {
     Rating,
     Cloud,
     Favorites,
+    Open,
 }
 
-pub const KINDS: [Kind; 13] = [
+pub const KINDS: [Kind; 14] = [
     Kind::Single,
     Kind::Multi,
     Kind::Boolean,
@@ -128,6 +129,7 @@ pub const KINDS: [Kind; 13] = [
     Kind::Order,
     Kind::Rating,
     Kind::Cloud,
+    Kind::Open,
 ];
 
 impl Kind {
@@ -146,12 +148,13 @@ impl Kind {
             Kind::Order => "order",
             Kind::Rating => "rating",
             Kind::Cloud => "cloud",
+            Kind::Open => "open",
         }
     }
     /// Has an answer key. guide.md: "Open questions include polls, anonymous
-    /// polls, favorites in order, ratings and word clouds. They award no points
-    /// and preserve streaks." A popular vote has no key either. The room
-    /// decides.
+    /// polls, favorites in order, ratings, word clouds and open answers. They
+    /// award no points and preserve streaks." A popular vote has no key either.
+    /// The room decides.
     pub fn has_key(self) -> bool {
         !matches!(
             self,
@@ -161,6 +164,7 @@ impl Kind {
                 | Kind::Favorites
                 | Kind::Rating
                 | Kind::Cloud
+                | Kind::Open
         )
     }
 }
@@ -237,6 +241,13 @@ pub struct Item {
     pub closest: bool,
     #[ephyra(gen = gens::bool_with(0.5))]
     pub accept: bool,
+    #[ephyra(gen = gens::int(1usize..=3))]
+    pub words: usize,
+    #[ephyra(gen = gens::bool_with(0.5))]
+    pub named: bool,
+    /// A title card between the questions. See `quizzes`.
+    #[ephyra(gen = gens::constant(false))]
+    pub card: bool,
 }
 
 /// Other spellings that a host accepts for a typed answer.
@@ -273,6 +284,20 @@ impl Item {
             golden: false,
             closest: false,
             accept: false,
+            words: 1,
+            named: false,
+            card: false,
+        }
+    }
+    /// guide.md: "A title card gives no points and is not counted". An open
+    /// question without choices comes closest to that.
+    pub fn title_card(n: usize) -> Item {
+        Item {
+            card: true,
+            prompt: n % WORDS.len(),
+            key: n,
+            image: (n % 3 == 1).then_some(0),
+            ..Item::of(Kind::Rating)
         }
     }
     /// guide.md: "Closest wins is a choice for number questions."
@@ -286,10 +311,15 @@ impl Item {
     pub fn awards_points(&self) -> bool {
         self.kind.has_key() || self.kind == Kind::Popular
     }
-    /// guide.md: "Anonymous polls, popular votes and Closest wins need a room
-    /// of players, so they are live only."
+    /// guide.md: "Without names, the notes are shuffled, and neither the
+    /// screens nor the report say who wrote them."
+    pub fn nameless(&self) -> bool {
+        self.kind == Kind::Anonymous || self.kind == Kind::Open && !self.named
+    }
+    /// guide.md: "Anonymous polls, open answers without names, popular votes
+    /// and Closest wins need a room of players, so they are live only."
     pub fn live_only(&self) -> bool {
-        matches!(self.kind, Kind::Anonymous | Kind::Popular) || self.is_closest()
+        self.nameless() || self.kind == Kind::Popular || self.is_closest()
     }
     /// guide.md: "Golden questions are worth twice as much".
     pub fn is_golden(&self) -> bool {
@@ -301,8 +331,30 @@ impl Item {
     pub fn choices(&self) -> usize {
         match self.kind {
             Kind::Boolean => 2,
-            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud => 0,
+            Kind::Text | Kind::Number | Kind::Rating | Kind::Cloud | Kind::Open => 0,
             _ => self.options,
+        }
+    }
+    /// guide.md: "Word clouds take one word ... from each player. ... you can
+    /// allow up to two or three."
+    pub fn takes_several(&self) -> bool {
+        self.kind == Kind::Cloud && self.words > 1
+    }
+    /// What the host keeps. guide.md: "The same word twice from one player
+    /// counts once". One word alone is a plain text.
+    pub fn kept(&self, answer: &Value) -> Value {
+        let Some(sent) = answer.as_array().filter(|_| self.takes_several()) else {
+            return answer.clone();
+        };
+        let mut words: Vec<&str> = Vec::new();
+        for word in sent.iter().filter_map(Value::as_str) {
+            if !words.iter().any(|w| w.eq_ignore_ascii_case(word)) {
+                words.push(word);
+            }
+        }
+        match words[..] {
+            [only] => json!(only),
+            _ => json!(words),
         }
     }
     /// The correct answer, or an ordinary response to an open question.
@@ -314,7 +366,9 @@ impl Item {
             Kind::Text => json!(WORDS[self.key % WORDS.len()]),
             Kind::Number => json!(NUMBERS[self.key % NUMBERS.len()]),
             Kind::Rating => json!([1 + self.key % 5]),
+            Kind::Cloud if self.words > 1 => json!(["cloudy", "windy", "mild"][..self.words]),
             Kind::Cloud => json!("cloudy"),
+            Kind::Open => json!("a knife"),
             _ => json!([self.key % n]),
         }
     }
@@ -327,7 +381,9 @@ impl Item {
             Kind::Text => json!("something else"),
             Kind::Number => json!("8"),
             Kind::Rating => json!([1 + (self.key + 1) % 5]),
+            Kind::Cloud if self.words > 1 => json!(["Sunny", "sunny"]),
             Kind::Cloud => json!("sunny"),
+            Kind::Open => json!("🏝️".repeat(60)),
             _ => json!([(self.key + 1) % n]),
         }
     }
@@ -358,6 +414,9 @@ impl Item {
     }
     /// guide.md: "Practice, assignments and reports leave it out."
     pub fn plain(&self) -> Value {
+        if self.card {
+            return self.card_json();
+        }
         let mut q = json!({"type": self.kind.name(), "prompt": format!("Question about {}?", WORDS[self.prompt])});
         if let Some(i) = self.image {
             q["image"] = json!(PICTURES[i as usize]);
@@ -380,9 +439,28 @@ impl Item {
         if self.is_closest() {
             q["closest"] = json!(true);
         }
+        if self.named && self.kind == Kind::Open {
+            q["named"] = json!(true);
+        }
         if self.is_golden() {
             q["golden"] = json!(true);
         }
+        if self.takes_several() {
+            q["words"] = json!(self.words);
+        }
+        q["seconds"] = json!(self.seconds);
+        q
+    }
+    fn card_json(&self) -> Value {
+        let mut q = json!({"type": "title", "prompt": format!("Round {}", self.key)});
+        if self.key % 2 == 1 {
+            q["text"] = json!(WORDS[self.prompt]);
+        }
+        if let Some(i) = self.image {
+            q["image"] = json!(PICTURES[i as usize]);
+        }
+        q["options"] = json!([]);
+        q["correct"] = json!([]);
         q["seconds"] = json!(self.seconds);
         q
     }
@@ -391,6 +469,10 @@ impl Item {
 /// What a host chooses for a whole quiz.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Arbitrary)]
 pub struct Rules {
+    /// 0 is silent, 1 the first tune, and 2 and 3 the others.
+    #[ephyra(gen = gens::int(0u8..=3))]
+    pub tune: u8,
+    pub cover: bool,
     pub same_points: bool,
     pub secret: bool,
 }
@@ -401,12 +483,19 @@ pub fn quiz_json(id: &str, title: &str, items: &[Item]) -> Value {
 
 /// Field order matches src/quiz.ts, which decides a saved quiz's version.
 pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
-    let mut quiz = json!({"id": id, "title": title, "theme": "#005050", "music": false});
+    let mut quiz =
+        json!({"id": id, "title": title, "theme": "#005050", "music": rules.tune > 0});
+    if rules.tune > 1 {
+        quiz["tune"] = json!(["moon", "firefly"][rules.tune as usize - 2]);
+    }
     if rules.same_points {
         quiz["samePoints"] = json!(true);
     }
     if rules.secret {
         quiz["secret"] = json!(true);
+    }
+    if rules.cover {
+        quiz["image"] = json!(PICTURES[0]);
     }
     quiz["questions"] = items.iter().map(Item::json).collect();
     quiz
@@ -458,6 +547,24 @@ pub fn quiz_is_valid(items: &[Item]) -> bool {
 #[ephyra::generator(quiz_is_valid, metrics = quiz_metrics)]
 pub fn items() -> impl Gen<Value = Vec<Item>> {
     gens::vec(ephyra::any::<Item>()).len(1..=4)
+}
+
+/// A quiz with title cards before, between and after its questions.
+#[ephyra::generator(quiz_is_valid)]
+pub fn quizzes() -> impl Gen<Value = Vec<Item>> {
+    let some = gens::frequency(vec![
+        (5, gens::constant(0usize).boxed()),
+        (2, gens::constant(1usize).boxed()),
+        (1, gens::constant(2usize).boxed()),
+    ]);
+    (items(), gens::vec(some).len(5..=5)).map(|(items, cards)| {
+        let mut quiz = Vec::new();
+        for (i, count) in cards.iter().enumerate().take(items.len() + 1) {
+            quiz.extend((0..*count).map(|n| Item::title_card(2 * i + n)));
+            quiz.extend(items.get(i).cloned());
+        }
+        quiz
+    })
 }
 
 #[allow(dead_code, clippy::ptr_arg)] // Called by `ephyra check` with this exact type.

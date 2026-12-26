@@ -179,10 +179,43 @@ async function vote(page, q, step) {
     for (const place of places) await tiles.nth(place).tap();
   }
   if (
-    ["multi", "order", "cloud", "text", "number", "favorites"].includes(q.type)
+    ["multi", "order", "cloud", "open", "text", "number", "favorites"].includes(
+      q.type,
+    )
   )
     await click(page, "Submit");
   await text(page, received(q));
+}
+// Reads a list on the shared screen to its last page.
+async function everyPage(host, list, things) {
+  const rows = await host.locator(list).allInnerTexts();
+  const next = host.getByRole("button", { name: "Next " + things });
+  while ((await next.count()) && (await next.isEnabled())) {
+    await next.click();
+    rows.push(...(await host.locator(list).allInnerTexts()));
+  }
+  return rows;
+}
+async function checkLeaderboard(host, scores) {
+  const board = await everyPage(host, ".live-board li", "standings");
+  assert.equal(board.length, n);
+  for (const name of names)
+    assert.equal(
+      digits(
+        board.find(
+          (row) =>
+            row.startsWith(name) && !row.slice(name.length).startsWith("-"),
+        ),
+      ),
+      scores[name],
+      name,
+    );
+}
+// Everything that people wrote is there, and nobody can tell who wrote it.
+async function checkNotes(host, steps) {
+  const written = steps.filter((step) => step !== "-");
+  const notes = await everyPage(host, ".note", "answers");
+  assert.deepEqual(notes.sort(), written.sort());
 }
 const received = (q) =>
   q.type === "popular" ? "Vote received" : "Answer received";
@@ -656,24 +689,9 @@ try {
     feedback.push(...(await extra.results(j, scores)));
     if (right !== null)
       assert.equal(feedback.filter((n) => n > 0).length, right);
-    const board = await host.locator(".live-board li").allInnerTexts();
     if (j === 2) await shot(host, "top-scores");
-    for (let page = 1; page < Math.ceil(n / 20); page++) {
-      await click(host, "Next standings");
-      board.push(...(await host.locator(".live-board li").allInnerTexts()));
-    }
-    assert.equal(board.length, n);
-    for (const name of names)
-      assert.equal(
-        digits(
-          board.find(
-            (row) =>
-              row.startsWith(name) && !row.slice(name.length).startsWith("-"),
-          ),
-        ),
-        scores[name],
-        name,
-      );
+    if (q.type === "open") await checkNotes(host, steps);
+    else await checkLeaderboard(host, scores);
     assert.ok(
       await host.evaluate(() => document.body.scrollHeight <= innerHeight + 1),
       "TV overflow on " + q.type,
@@ -690,7 +708,7 @@ try {
     console.log(j + 1, q.type, summary);
     await click(
       host,
-      j + 1 === rounds.length ? "Show podium" : "Next question",
+      j === rounds.length - 1 ? "Show podium" : "Next question",
     );
   }
   await Promise.all([host, ...phones].map((p) => text(p, "Final scores")));

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { typedAnswers } from "./award.ts";
+import { Critter } from "./Critter.tsx";
 import { SteadyButton } from "./SteadyButton.tsx";
 import type { Rank, Result } from "./types.ts";
 
@@ -91,7 +92,7 @@ export function RemovableNames({
   disabled: boolean;
   remove: (name: string) => void;
 }) {
-  return ranks.map(({ name }) => (
+  return ranks.map(({ name, animal }) => (
     <span key={name}>
       <button
         className="secondary"
@@ -103,6 +104,7 @@ export function RemovableNames({
             remove(name);
         }}
       >
+        <Critter animal={animal} />
         {name}
         <X aria-hidden size="0.8em" strokeWidth={3} />
       </button>

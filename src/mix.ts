@@ -1,3 +1,4 @@
+import { isCard } from "./cards.ts";
 import type { Question, Quiz } from "./types.ts";
 
 // A whole number from 0 up to, but not including, max. Tests pass their own.
@@ -66,8 +67,17 @@ export function mixAnswers(q: Question, random = dice): Question {
   return anyOrder(q, random);
 }
 
+// A title card introduces the questions after it, so they stay behind it.
+function mixRounds(questions: Question[], random: Random): Question[] {
+  const rounds: Question[][] = [[]];
+  for (const q of questions)
+    if (isCard(q)) rounds.push([q], []);
+    else rounds.at(-1)!.push(q);
+  return rounds.flatMap((round) => shuffle(round, random));
+}
+
 export function mixQuiz(quiz: Quiz, random = dice): Quiz {
-  const questions = shuffle(quiz.questions, random);
+  const questions = mixRounds(quiz.questions, random);
   return { ...quiz, questions: questions.map((q) => mixAnswers(q, random)) };
 }
 

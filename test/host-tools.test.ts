@@ -2,6 +2,7 @@ import { test, before, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Browser, type Page } from "playwright";
 import { click, draft, evening, question } from "./evening.ts";
+import { confirmDialog } from "./dialog.ts";
 
 // A host's buttons on the shared screen, played with real phones' pages.
 let browser: Browser;
@@ -60,12 +61,11 @@ test("a co-host on a phone removes a player, who joins again under a new name", 
   await cohost.getByText("2 joined").waitFor();
   const name = cohost.getByRole("button", { name: "Remove Silly" });
   assert.equal(await cohost.evaluate(() => document.body.scrollWidth), 375);
-  cohost.once("dialog", (dialog) => dialog.dismiss());
-  await name.click();
+  const message = "Remove Silly? They can join again with a new name.";
+  await confirmDialog(cohost, message, false, () => name.click());
   await name.waitFor();
   assert.equal(await page.getByText("2 joined").count(), 1);
-  cohost.once("dialog", (dialog) => dialog.accept());
-  await name.click();
+  await confirmDialog(cohost, message, true, () => name.click());
   await page.getByText("1 joined").waitFor();
   await phone.getByText("The host removed you.").waitFor();
   // Neither a new connection nor a reload brings the old name back.
@@ -133,14 +133,19 @@ test("a host starts a mixed game, and the choice is off for the next quiz", asyn
     await pick("Other");
     assert.equal(await choice.isChecked(), false);
   }
-  page.on("dialog", (dialog) => dialog.accept());
   for (const mixed of [true, false]) {
     await pick("Draft");
     await mix.setChecked(mixed);
     await untimed.setChecked(!mixed);
     await click(page, "Start game");
-    await page.getByText("0 joined").waitFor();
-    await click(page, "End game");
+    const lobby = page.getByText("0 joined");
+    await lobby.waitFor();
+    const message = "Close the game for everyone?";
+    if (mixed) {
+      await confirmDialog(page, message, false, () => click(page, "End game"));
+      await lobby.waitFor();
+    }
+    await confirmDialog(page, message, true, () => click(page, "End game"));
     await page.getByRole("heading", { name: "My quizzes" }).waitFor();
   }
   assert.deepEqual(started, [
@@ -373,13 +378,14 @@ test("a host who plays along on a phone gets from the lobby to the podium in two
 async function typedResults(
   t: TestContext,
   type: "cloud" | "text",
-  ...answers: string[]
+  ...answers: (string | string[])[]
 ) {
   const typed = question({
     type,
     prompt: "Who wrote the ninth symphony?",
     options: [],
     correct: type === "text" ? "Beethoven" : [],
+    ...(answers.some(Array.isArray) && { words: 3 }),
   });
   const quiz = draft({ samePoints: true, questions: [typed] });
   const game = await evening(t, browser, quiz);
@@ -390,7 +396,10 @@ async function typedResults(
   await page.getByText(answers.length + " joined").waitFor();
   await click(page, "Start quiz");
   for (const [i, phone] of phones.entries()) {
-    await phone.locator("input").fill(answers[i]);
+    for (const word of [answers[i]].flat()) {
+      await phone.locator("input").fill(word);
+      if (Array.isArray(answers[i])) await click(phone, "Add");
+    }
     await click(phone, "Submit");
   }
   await page
@@ -518,7 +527,7 @@ test("only hosts can hide and restore cloud words", async (t) => {
   const {
     page,
     phones: [phone],
-  } = await typedResults(t, "cloud", "Mint", "mint", "Tea");
+  } = await typedResults(t, "cloud", ["Mint", "Lime"], "mint", "Tea");
   const chip = page.getByRole("button", { name: "Hide mint ×2" });
   await chip.waitFor({ timeout: 5000 });
   const mint = phone.getByText("mint ×2");
@@ -527,6 +536,8 @@ test("only hosts can hide and restore cloud words", async (t) => {
   await chip.click();
   await mint.waitFor({ state: "detached" });
   await phone.getByText("tea ×1").waitFor();
+  // The other word of the same player stays.
+  await phone.getByText("lime ×1").waitFor();
   await page.getByRole("button", { name: "Show all", exact: true }).click();
   await mint.waitFor();
 });

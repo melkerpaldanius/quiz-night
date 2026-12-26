@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { asked } from "./cards.ts";
 import { normalizeNumberKey } from "./scoring.ts";
 import { validate } from "./quiz.ts";
 import type { Quiz, QuizSummary, Report } from "./types.ts";
@@ -101,16 +102,33 @@ export class Store {
   // of a library together can be too much for one answer and for a running game.
   private summarize(body: string): QuizSummary {
     try {
-      const { id, title, theme, questions } = JSON.parse(body, (key, value) => {
+      const quiz = JSON.parse(body, (key, value) => {
         if (key === "image")
           accessSync(join(this.images, value.split(",")[1]), constants.R_OK);
         return value;
       }) as Quiz;
-      const stamp = checksum(body);
-      return { id, title, theme, questions: questions.length, stamp };
+      const { id, title, theme, image } = quiz;
+      return {
+        id,
+        title,
+        theme,
+        questions: asked(quiz.questions).length,
+        stamp: checksum(body),
+        ...(image && { cover: true }),
+      };
     } catch {
       throw new UnreadableSnapshot();
     }
+  }
+  // Reads one photo, not those of the questions.
+  cover(id: string) {
+    const row = this.db
+      .prepare(
+        "SELECT json_extract(body,'$.image') AS image FROM quizzes WHERE id=?",
+      )
+      .get(id);
+    if (!row?.image) return;
+    return this.decode<Quiz>(JSON.stringify({ image: row.image })).image;
   }
   // Tells whether a saved quiz has changed, without reading its photos.
   stamp(id: string) {
@@ -118,12 +136,18 @@ export class Store {
     return row && checksum(String(row.body));
   }
   list(warnings: string[] = []) {
-    const quizzes: QuizSummary[] = [];
+    return this.readAll(warnings, (body) => this.summarize(body));
+  }
+  legacyList(warnings: string[]) {
+    return this.readAll(warnings, (body) => this.decode<Quiz>(body));
+  }
+  private readAll<T>(warnings: string[], read: (body: string) => T) {
+    const quizzes: T[] = [];
     for (const row of this.db
       .prepare("SELECT id,body FROM quizzes ORDER BY rowid DESC")
       .iterate()) {
       try {
-        quizzes.push(this.summarize(String(row.body)));
+        quizzes.push(read(String(row.body)));
       } catch (e) {
         if (!(e instanceof UnreadableSnapshot)) throw e;
         warnings.push("Quiz " + row.id + " is unavailable. " + e.message);

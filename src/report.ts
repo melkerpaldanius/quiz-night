@@ -5,6 +5,7 @@ import {
   breakdown,
   fastestMs,
   formatTime,
+  isNameless,
   isScored,
 } from "./scoring.ts";
 import type { Question, Report, Result } from "./types.ts";
@@ -46,8 +47,7 @@ export function describeRound({
 
   const responses = results.map(
     ({ name, answer, hidden, elapsedMs, points }) => {
-      const player =
-        question.type === "anonymous" ? "Anonymous" : (name ?? "Anonymous");
+      const player = isNameless(question) ? "Anonymous" : (name ?? "Anonymous");
       const parts = [player, reportedAnswer(question, answer, hidden)];
       if (awardsPoints(question)) parts.push(points + " pts");
       if (scored && elapsedMs !== undefined) parts.push(formatTime(elapsedMs));

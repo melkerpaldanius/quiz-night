@@ -121,6 +121,14 @@ export const rounds = [
     "Cake,Nuts,Fruit Cake,Nuts,Fruit Cake,Fruit,Nuts Nuts,Cake,Fruit Cake,Nuts,Fruit Fruit,Cake,Nuts Nuts,Fruit,Cake -",
     null,
   ],
+  [
+    "open",
+    "What would you bring to a desert island?",
+    [],
+    [],
+    "rope matches water water hammock books sunscreen -",
+    null,
+  ],
 ].map(([type, prompt, labels, correct, steps, right], i) => ({
   question: {
     type,

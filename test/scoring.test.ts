@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { valid, points, breakdown, isScored, place } from "../src/scoring.ts";
+import {
+  awardsPoints,
+  breakdown,
+  isLiveOnly,
+  isNameless,
+  isScored,
+  place,
+  points,
+  valid,
+} from "../src/scoring.ts";
 import { item } from "./question.ts";
 
 test("all answer kinds validate and speed rewards only correct answers", () => {
@@ -231,5 +240,26 @@ test("repeated or out-of-range choices never count as a vote", () => {
         }
       }
     }
+  }
+});
+
+test("open answers take 180 characters, give no points and hide names by default", () => {
+  const open = { ...item(0, "open", []), options: [] };
+  for (const answer of ["x", "é".repeat(180), "🏝️ and a book"])
+    assert.ok(valid(open, answer), answer);
+  for (const answer of ["", "  ", "x".repeat(181), 7, null, ["x"], [0]])
+    assert.ok(!valid(open, answer), JSON.stringify(answer));
+  assert.equal(points(open, "x", 1), 0);
+  assert.equal(awardsPoints(open), false);
+  const named = { ...open, named: true };
+  // An answer without a name needs a room to hide in.
+  for (const [q, nameless] of [
+    [open, true],
+    [named, false],
+    [item(2, "anonymous", []), true],
+    [{ ...item(2, "poll", []), named: false }, false],
+  ] as const) {
+    assert.equal(isNameless(q), nameless);
+    assert.equal(isLiveOnly(q), nameless);
   }
 });

@@ -115,6 +115,7 @@ test("open questions do not require a key, while scored questions point to the k
     "popular",
     "favorites",
     "cloud",
+    "open",
     "rating",
     "text",
     "number",
@@ -203,6 +204,7 @@ test("fresh formats retain their own defaults and never inherit unrelated answer
     "text",
     "number",
     "cloud",
+    "open",
     "rating",
   ] as const) {
     const converted = changeQuestionType(source, kind);
