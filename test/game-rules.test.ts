@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { answerText } from "../src/answers.ts";
+import { readAs } from "../src/text.ts";
 import { awardsPoints, isScored } from "../src/scoring.ts";
 import type { Question, Rank, Result, State } from "../src/types.ts";
 import { blank } from "../src/quiz.ts";
@@ -933,4 +934,59 @@ test("a lobby without a cover, or with one that cannot be read, opens as before"
     assert.equal(state().phase, "lobby");
     assert.equal(state().cover, undefined);
   }
+});
+const wishes = { ...blank("open"), prompt: "What would you bring?" };
+
+test("without names, nobody can tell who wrote an open answer", async () => {
+  const names = Array.from({ length: 12 }, (_, i) => "Player " + i);
+  const game = party(room([wishes]), ...names);
+  await game.play(...names.map((_, i) => "Wish " + i));
+  const screens = [game.host, ...game.phones].map(({ screen }) => screen);
+  for (const { log } of screens)
+    for (const { results } of log)
+      assert.doesNotMatch(JSON.stringify(results ?? []), /Player|elapsed/);
+  const told = game.state().results!.map(({ answer }) => answer);
+  const inOrder = names.map((_, i) => "Wish " + i);
+  assert.deepEqual([...told].sort(), [...inOrder].sort());
+  assert.notDeepEqual(told, inOrder, "the order would give them away");
+  game.next();
+  const [{ rounds, ranks }] = game.reports;
+  assert.doesNotMatch(JSON.stringify(rounds), /Player/);
+  assert.ok(ranks.every(({ score }) => score === 0));
+});
+
+test("open answers with names carry them, but not to phones in a secret game", async () => {
+  for (const secret of [undefined, true]) {
+    const quiz = { secret };
+    const set = room([{ ...wishes, named: true }], { quiz });
+    const game = party(set, "Ari", "Bo", "Cleo");
+    const replies = await game.play("A knife", "x".repeat(181));
+    assert.deepEqual(
+      replies.map(({ error } = {}) => error),
+      [undefined, "Invalid answer"],
+    );
+    const seen = (state: State) =>
+      state.results!.map(({ name, answer }) => [name, answer]);
+    assert.deepEqual(seen(game.state()), [["Ari", "A knife"]]);
+    const [ari, , cleo] = game.phones.map(({ screen }) => screen.state!);
+    assert.deepEqual(seen(ari), [["Ari", "A knife"]]);
+    assert.deepEqual(seen(cleo), [[secret ? undefined : "Ari", "A knife"]]);
+  }
+});
+
+test("a host hides an open answer everywhere and brings it back", async () => {
+  const game = party(room([wishes]), "Ari", "Bo");
+  const rude = "İ".repeat(180);
+  await game.play(rude, "A knife");
+  const count = () =>
+    [game.host, ...game.phones].map(
+      ({ screen }) => screen.state!.results!.length,
+    );
+  const word = readAs(rude);
+  assert.ok(word.length > 180, "comparing makes some letters two");
+  assert.ok(game.phones[0].send("moderate", { pin: game.pin, word }).error);
+  assert.equal(game.control("moderate", { word }).error, undefined);
+  await until(() => count().every((n) => n === 1));
+  assert.equal(game.control("moderate", { word: null }).error, undefined);
+  await until(() => count().every((n) => n === 2));
 });

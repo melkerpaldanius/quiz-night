@@ -15,6 +15,7 @@ export const kinds = [
   "order",
   "rating",
   "cloud",
+  "open",
 ] as const;
 // A title card stands between the questions and asks nothing. See src/cards.ts.
 export type Kind = (typeof kinds)[number] | "title";
@@ -35,6 +36,8 @@ export type Question = {
   accept?: string[];
   // A number where the nearest guess wins, instead of only the exact one.
   closest?: boolean;
+  // Shows who wrote each open answer.
+  named?: boolean;
   // Worth twice as much, and announced as such.
   golden?: boolean;
   seconds: number;
