@@ -261,8 +261,7 @@ export function Vote({
   const [choice, select] = useState<number[]>([]);
   const [text, write] = useState("");
   const order = isRanked(q),
-    many = q.type === "multi" || order,
-    rating = q.type === "rating";
+    many = q.type === "multi" || order;
   const options = tiles(q);
   function choose(index: number) {
     if (!onVote) return;
@@ -289,7 +288,7 @@ export function Vote({
           choose={onVote ? choose : undefined}
           order={order}
           many={many}
-          rating={rating}
+          rating={q.type === "rating"}
         />
       ) : q.type === "spot" ? (
         onVote && <SpotVote src={q.image} onVote={onVote} />
