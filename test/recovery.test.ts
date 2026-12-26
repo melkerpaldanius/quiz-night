@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { launch } from "../src/server.ts";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "quiz-recovery-"));
@@ -95,6 +95,19 @@ test("a separate data directory never reuses the other instance's host URL", asy
     "Opened a different test directory's server",
   );
 });
+async function answerInPeace(player: Page) {
+  const tile = player.locator("button.vote-tile").first();
+  await tile.waitFor();
+  // The page has drawn whatever became of the picture. A vote would hide it.
+  await player.evaluate(
+    () =>
+      new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn))),
+  );
+  assert.equal(await player.getByRole("alert").count(), 0);
+  await tile.click();
+  await player.getByText("Answer received").waitFor();
+}
+
 test("an aborted old picture cannot overwrite the following question with an error", async (t) => {
   const { app, host, browser } = await game(t);
   const player = await browser.newPage();
@@ -145,27 +158,15 @@ test("an aborted old picture cannot overwrite the following question with an err
     },
     { times: 1 },
   );
-  const answerInPeace = async () => {
-    const tile = player.locator("button.vote-tile").first();
-    await tile.waitFor();
-    // The page has drawn whatever became of the picture. A vote would hide it.
-    await player.evaluate(
-      () =>
-        new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn))),
-    );
-    assert.equal(await player.getByRole("alert").count(), 0);
-    await tile.click();
-    await player.getByText("Answer received").waitFor();
-  };
   await host.getByText("Start quiz").click();
   await pending.promise;
   await host.getByRole("button", { name: "Start anyway" }).click();
-  await answerInPeace();
+  await answerInPeace(player);
   await host.getByText("Reveal answers").click();
   await host.getByText("Next question").click({ timeout: 6500 });
   await player.getByText("Round II").waitFor();
   gate.resolve();
-  await answerInPeace();
+  await answerInPeace(player);
 });
 test("the host computer goes on after a restart, with its draft and with a new game", async (t) => {
   const dir = scratch();
