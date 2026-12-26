@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { blank } from "../src/quiz.ts";
 import { launch } from "../src/server.ts";
+import { teamNames } from "../src/teams.ts";
 import type { Question, Quiz, State } from "../src/types.ts";
 import { party, room, until } from "./room.ts";
 
@@ -25,6 +27,12 @@ const miss = [5556, 8765];
 
 const beforeReveal = ({ phase }: State) =>
   !["spotlight", "results", "finished"].includes(phase);
+
+// What a message says, without the numbers that can hold any digits by chance.
+function said(message: Partial<State> = {}) {
+  const { pin: _, serverTime: __, deadline: ___, ...rest } = message;
+  return JSON.stringify(rest);
+}
 
 test("no screen gets the circle before the reveal, also after a reconnect", async () => {
   const { device, host, pin, phones, state, next } = party(
@@ -62,8 +70,7 @@ test("no screen gets the circle before the reveal, also after a reconnect", asyn
     // Whatever else a message carries, it holds none of these numbers.
     for (const [, message] of screen.events) {
       if (message?.phase && !beforeReveal(message)) continue;
-      const { pin: _, serverTime: __, deadline: ___, ...rest } = message ?? {};
-      assert.doesNotMatch(JSON.stringify(rest), /4321|8765|1234|6789/);
+      assert.doesNotMatch(said(message), /4321|8765|1234|6789/);
     }
     assert.deepEqual(screen.state!.question!.correct, spot().correct);
   }
@@ -137,6 +144,42 @@ test("a slow mark earns less, unless everyone gets the same points", async (t) =
     assert.equal(game.state().phase, "results");
     assert.equal(game.state().ranks[0].score, earned);
   }
+});
+
+test("a break between two photos gives no circle away, and teams score the marks", async () => {
+  const later = spot({ correct: [2222, 3333, 777, 10_000, 5151] });
+  const pause = { ...blank("title"), prompt: "Break" };
+  const quiz = { samePoints: true };
+  const game = party(room([spot(), pause, later], { quiz }), "Ari", "Bo");
+  assert.equal(game.control("teams", { count: 2 }).error, undefined);
+  for (const [i, { send }] of game.phones.entries())
+    send("team", { pin: game.pin, team: teamNames[i] });
+  await game.play(hit, miss);
+  game.next();
+  assert.equal(game.state().phase, "card");
+  // A phone that comes back during the break knows no more than the others.
+  const back = game.device();
+  back.send("join", { pin: game.pin, token: game.phones[1].token });
+  for (const { screen } of [game.host, ...game.phones, back]) {
+    assert.equal(screen.state!.question!.prompt, "Break");
+    assert.doesNotMatch(said(screen.state), /4321|8765|1234/);
+  }
+  // The place in the quiz counts the card, as the messages of a phone do.
+  await game.play([2222, 3333], [2222, 3333]);
+  assert.equal(game.state().index, 2);
+  for (const { screen } of [game.host, ...game.phones, back])
+    for (const [, message] of screen.events)
+      if (message?.index !== 2 || beforeReveal(message))
+        assert.doesNotMatch(said(message), /3333|5151/);
+  assert.deepEqual(
+    game.state().teams!.map(({ name, score }) => [name, score]),
+    [
+      [teamNames[0], 2000],
+      [teamNames[1], 1000],
+    ],
+  );
+  game.next();
+  assert.equal(game.reports[0].rounds.length, 2);
 });
 
 test("with secret standings no phone can link a mark to someone else", async () => {
