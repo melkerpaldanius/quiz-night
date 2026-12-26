@@ -73,6 +73,25 @@ test("a secret game that moves on by itself says what a golden and a closest ans
   }
 });
 
+async function startMixedUntimed(page: Page) {
+  await page.locator(".pack").filter({ hasText: "Draft" }).click();
+  await page.getByLabel("Mix the questions and answers").check();
+  await page.getByLabel("No time limit").check();
+  await click(page, "Start game");
+  const ticket = await page.locator(".live-ticket strong").innerText();
+  return ticket.replace(/\D/g, "");
+}
+
+// The rows of the file, without the names of the columns.
+async function answerRows(page: Page) {
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    click(page, "Download answers (CSV)"),
+  ]);
+  const text = readFileSync(await file.path(), "utf8");
+  return text.trim().split("\r\n").slice(1);
+}
+
 test("the answers file of a mixed game without a clock has the approved, golden and closest points", async (t) => {
   const composer = question({
     type: "text",
@@ -84,13 +103,9 @@ test("the answers file of a mixed game without a clock has the approved, golden 
   const quiz = draft({ questions: [composer, coldest, question()] });
   const { open, player } = await evening(t, browser, quiz);
   const page = await open("/", 1280);
-  await page.locator(".pack").filter({ hasText: "Draft" }).click();
-  await page.getByLabel("Mix the questions and answers").check();
-  await page.getByLabel("No time limit").check();
-  await click(page, "Start game");
-  const ticket = await page.locator(".live-ticket strong").innerText();
-  const ari = await player(ticket.replace(/\D/g, ""), "Ari");
-  const bo = await player(ticket.replace(/\D/g, ""), "Bo");
+  const pin = await startMixedUntimed(page);
+  const ari = await player(pin, "Ari");
+  const bo = await player(pin, "Bo");
   await page.getByText("2 joined").waitFor();
   await click(page, "Start quiz");
   // The order is new every time, so go by what the screen asks.
@@ -132,15 +147,8 @@ test("the answers file of a mixed game without a clock has the approved, golden 
   await page.getByText("Final scores").waitFor();
   await click(page, "Finish");
   await click(page, "Reports");
-  const [file] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download answers (CSV)" }).click(),
-  ]);
-  const [, ...rows] = readFileSync(await file.path(), "utf8")
-    .trim()
-    .split("\r\n");
   assert.deepEqual(
-    rows.sort(),
+    (await answerRows(page)).sort(),
     [
       `"${composer.prompt}","Ari","Bethoven",2000,`,
       `"${composer.prompt}","Bo","Mozart",0,`,
