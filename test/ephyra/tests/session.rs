@@ -1841,7 +1841,9 @@ fn every_screen_shows_the_same_true_game(evening: Evening) {
         for (a, b) in got_rounds.iter().zip(want_rounds) {
             let mut a = a.clone();
             straighten(&mut a);
-            if a["question"]["type"] == "anonymous" {
+            let question = &a["question"];
+            let kind = &question["type"];
+            if kind == "anonymous" || kind == "open" && question["named"] != true {
                 a["results"]
                     .as_array_mut()
                     .unwrap()
