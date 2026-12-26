@@ -10,6 +10,7 @@
     "src/assignment.ts",
     "src/award.ts",
     "src/cards.ts",
+    "src/choices.ts",
     "src/clip.ts",
     "src/closest.ts",
     "src/draft.ts",
