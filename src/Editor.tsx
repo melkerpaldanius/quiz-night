@@ -49,6 +49,7 @@ const hint: Partial<Record<Kind, string>> = {
     "Pick a different position for each answer. Players must get the whole sequence right.",
   rating: "Players rate from 1 to 5. No points.",
   cloud: "Players submit a word or short phrase. No points.",
+  open: "Players write up to 180 characters, and the shared screen shows every answer. No points.",
 };
 
 function hintFor(q: Question) {
@@ -815,6 +816,16 @@ function Answers({ state }: { state: AnswerFields }) {
           </button>
         )}
       {typeof q.correct === "string" && <TypedKey state={state} />}
+      {type === "open" && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!q.named}
+            onChange={(e) => update({ named: e.target.checked || undefined })}
+          />
+          Show names beside the answers
+        </label>
+      )}
     </>
   );
 }

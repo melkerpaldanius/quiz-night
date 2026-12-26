@@ -19,6 +19,7 @@ import {
 import type { Socket } from "socket.io-client";
 import type { Answer, Question, Result, State } from "./types.ts";
 import {
+  answerLimit,
   awardsPoints,
   breakdown,
   isScored,
@@ -49,6 +50,7 @@ import {
   TypedAnswers,
 } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
+import { Notes } from "./Notes.tsx";
 import { TitleCard } from "./TitleCard.tsx";
 import {
   GoldenAnnouncement,
@@ -91,8 +93,13 @@ const instructions = {
   picture: "Pick one picture",
   boolean: "True or false?",
   single: "Choose one answer",
+  open: "Write what you think. Nobody sees who wrote what.",
   title: "",
 };
+const instructionFor = (q: Question) =>
+  q.type === "open" && q.named
+    ? "Write what you think. Your name stands beside it."
+    : instructions[q.type];
 
 type CastVote = (answer: Answer) => void;
 
@@ -108,8 +115,16 @@ function TypedAnswer({
   onVote: CastVote;
 }) {
   const numeric = q.type === "number";
-  const answer = numeric ? numberFromInput(text) : text.trim();
+  const answer = numeric
+    ? numberFromInput(text)
+    : text.trim().replace(/\s+/g, " ");
   const ready = valid(q, answer);
+  const field = {
+    "aria-label": "Your answer",
+    placeholder: "Your answer",
+    maxLength: answerLimit(q),
+    value: text,
+  };
   return (
     <form
       className="row"
@@ -118,15 +133,16 @@ function TypedAnswer({
         if (ready) onVote(answer);
       }}
     >
-      <input
-        aria-label="Your answer"
-        placeholder="Your answer"
-        inputMode={numeric ? "decimal" : "text"}
-        aria-invalid={!!answer && !ready}
-        maxLength={q.type === "cloud" ? 40 : 180}
-        value={text}
-        onChange={(e) => write(e.target.value)}
-      />
+      {q.type === "open" ? (
+        <textarea {...field} rows={4} onChange={(e) => write(e.target.value)} />
+      ) : (
+        <input
+          {...field}
+          inputMode={numeric ? "decimal" : "text"}
+          aria-invalid={!!answer && !ready}
+          onChange={(e) => write(e.target.value)}
+        />
+      )}
       <button disabled={!ready}>
         <Send size={18} />
         Submit
@@ -223,7 +239,7 @@ export function Vote({
         "vote" + (options.some((o) => o.text.length > 75) ? " wordy" : "")
       }
     >
-      <p>{instructions[q.type]}</p>
+      <p>{instructionFor(q)}</p>
       {options.length ? (
         <ChoiceGrid
           options={options}
@@ -334,6 +350,23 @@ function Bar({
   );
 }
 
+// Hidden words and notes are gone from the results, so all return at once.
+function ShowAll({ session, s }: StageProps) {
+  return (
+    session.host &&
+    s.hasHiddenWords && (
+      <button
+        disabled={!session.online}
+        onClick={() =>
+          session.request("moderate", { ...expected(s), word: null })
+        }
+      >
+        Show all
+      </button>
+    )
+  );
+}
+
 // What people wrote, as buttons where the host has a say.
 function Words({ session, s, q }: StageProps & { q: Question }) {
   const { host, online } = session;
@@ -352,16 +385,7 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
     );
   return (
     <div className="live-cloud">
-      {host && s.hasHiddenWords && (
-        <button
-          disabled={!online}
-          onClick={() =>
-            session.request("moderate", { ...expected(s), word: null })
-          }
-        >
-          Show all
-        </button>
-      )}
+      <ShowAll session={session} s={s} />
       {wordCounts(results).map(([word, n]) => (
         <span
           key={word}
@@ -386,6 +410,29 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
         </span>
       ))}
     </div>
+  );
+}
+
+// No points, so the notes take the place of the leaderboard as well.
+function OpenAnswers({ session, s }: StageProps) {
+  return (
+    <Notes
+      key={s.index}
+      results={s.results ?? []}
+      disabled={!session.online}
+      hide={
+        session.host
+          ? (text) =>
+              session.request("moderate", {
+                ...expected(s),
+                word: readAs(text),
+              })
+          : undefined
+      }
+    >
+      <Summary s={s} q={s.question!} />
+      <ShowAll session={session} s={s} />
+    </Notes>
   );
 }
 
@@ -1300,6 +1347,8 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
             <Vote key={s.index} question={q} onVote={host ? undefined : vote} />
           </fieldset>
         )
+      ) : q.type === "open" ? (
+        <OpenAnswers session={session} s={s} />
       ) : (
         <Results session={session} s={s} q={q} />
       )}

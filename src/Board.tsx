@@ -1,14 +1,8 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Trophy,
-  ArrowUp,
-  ArrowDown,
-  Minus,
-} from "lucide-react";
+import { Trophy, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import type { Rank } from "./types.ts";
 import { Critter } from "./Critter.tsx";
+import { Pages } from "./Pages.tsx";
 import { place } from "./scoring.ts";
 import { nameParts } from "./text.ts";
 
@@ -184,44 +178,6 @@ function Podium({ ranks }: { ranks: Rank[] }) {
   );
 }
 
-function StandingsPages({
-  page,
-  setPage,
-  first,
-  last,
-  total,
-}: {
-  page: number;
-  setPage: (page: number) => void;
-  first: number;
-  last: number;
-  total: number;
-}) {
-  return (
-    <nav className="standings-pages" aria-label="Standings">
-      <button
-        className="secondary"
-        aria-label="Previous standings"
-        disabled={!page}
-        onClick={() => setPage(page - 1)}
-      >
-        <ArrowLeft size={18} />
-      </button>
-      <span>
-        {first}–{last} of {total}
-      </span>
-      <button
-        className="secondary"
-        aria-label="Next standings"
-        disabled={last >= total}
-        onClick={() => setPage(page + 1)}
-      >
-        <ArrowRight size={18} />
-      </button>
-    </nav>
-  );
-}
-
 function Standing({
   rank,
   position,
@@ -277,7 +233,8 @@ export function Board({
     <div className={"live-board" + (dense ? " dense" : "")}>
       {finished && <Podium ranks={ranks} />}
       {ranks.length > pageSize && (
-        <StandingsPages
+        <Pages
+          of="standings"
           page={page}
           setPage={setPage}
           first={offset + 1}
