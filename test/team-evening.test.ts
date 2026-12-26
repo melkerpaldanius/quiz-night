@@ -22,18 +22,8 @@ const answer = async (phone: Page, i: number) => {
   await phone.locator(".receipt").waitFor();
 };
 
-test("players choose teams, a latecomer finds one, and the report has them all", async (t) => {
-  const quiz = draft({
-    samePoints: true,
-    questions: [question({ seconds: 60 }), question({ seconds: 60 })],
-  });
-  const { host, player } = await evening(t, browser, quiz);
-  const { page, pin } = await host("Draft");
-  const [ari, bo, cy] = [
-    await player(pin, "Ari"),
-    await player(pin, "Bo"),
-    await player(pin, "Cy"),
-  ];
+// Ari takes the Owls, Bo changes to them, and Cy has not chosen.
+async function chooseTeams(page: Page, ari: Page, bo: Page) {
   await page.getByText("3 joined").waitFor();
   await page.getByRole("combobox", { name: "Teams" }).selectOption("2");
   await pick(ari, "Owls");
@@ -49,46 +39,9 @@ test("players choose teams, a latecomer finds one, and the report has them all",
   ]);
   const waiting = page.getByRole("region", { name: "No team yet" });
   assert.deepEqual(await read(waiting), ["No team yet Cy"]);
+}
 
-  // Cy never chose, and Dee comes when the question is open already.
-  await click(page, "Start quiz");
-  await teamOn(cy, "Foxes");
-  const dee = await player(pin, "Dee");
-  await teamOn(dee, "Foxes");
-  await answer(ari, 0);
-  await answer(bo, 1);
-  await answer(cy, 0);
-  await answer(dee, 0);
-  const rows = page.locator(".live-board li");
-  const results = page.locator("[data-phase=results]");
-  await click(page, "Reveal answers");
-  await results.waitFor();
-  assert.deepEqual(await read(rows), [
-    "Foxes 2 players 1,000",
-    "Owls 2 players 500",
-  ]);
-  await click(page, "Players");
-  assert.equal(await rows.count(), 4);
-  await teamOn(ari, "500 pts #2 of 2");
-  // A phone that comes back is in the same team, with the same points.
-  await bo.reload();
-  await teamOn(bo, "500 pts #2 of 2");
-
-  await click(page, "Next question");
-  for (const phone of [ari, bo, cy, dee]) await answer(phone, 0);
-  await click(page, "Reveal answers");
-  await results.waitFor();
-  assert.deepEqual(await read(rows), [
-    "Foxes 2 players 2,000",
-    "Owls 2 players 1,500",
-  ]);
-  await click(page, "Show podium");
-  for (const screen of [page, ari]) {
-    const steps = screen.locator(".live-podium strong");
-    await screen.getByText("Final scores").waitFor();
-    assert.deepEqual(await read(steps), ["Foxes", "Owls"]);
-  }
-  await click(page, "Finish");
+async function checkReport(page: Page) {
   await click(page, "Reports");
   const list = page.getByRole("list", { name: "Teams" });
   assert.deepEqual(await read(list.locator("li")), [
@@ -104,4 +57,53 @@ test("players choose teams, a latecomer finds one, and the report has them all",
   const csv = readFileSync(await file.path(), "utf8");
   assert.match(csv, /^\uFEFFPlace,Player,Points,Team\r\n/);
   assert.match(csv, /4,"Bo",1000,"Owls"/);
+}
+
+test("players choose teams, a latecomer finds one, and the report has them all", async (t) => {
+  const questions = [question({ seconds: 60 }), question({ seconds: 60 })];
+  const quiz = draft({ samePoints: true, questions });
+  const { host, player } = await evening(t, browser, quiz);
+  const { page, pin } = await host("Draft");
+  const ari = await player(pin, "Ari");
+  const bo = await player(pin, "Bo");
+  const cy = await player(pin, "Cy");
+  await chooseTeams(page, ari, bo);
+
+  // Cy never chose, and Dee comes when the question is open already.
+  await click(page, "Start quiz");
+  await teamOn(cy, "Foxes");
+  const dee = await player(pin, "Dee");
+  await teamOn(dee, "Foxes");
+  const rows = page.locator(".live-board li");
+  async function play(...answers: number[]) {
+    for (const [i, phone] of [ari, bo, cy, dee].entries())
+      await answer(phone, answers[i]);
+    await click(page, "Reveal answers");
+    await page.locator("[data-phase=results]").waitFor();
+    return read(rows);
+  }
+  assert.deepEqual(await play(0, 1, 0, 0), [
+    "Foxes 2 players 1,000",
+    "Owls 2 players 500",
+  ]);
+  await click(page, "Players");
+  assert.equal(await rows.count(), 4);
+  await teamOn(ari, "500 pts #2 of 2");
+  // A phone that comes back is in the same team, with the same points.
+  await bo.reload();
+  await teamOn(bo, "500 pts #2 of 2");
+
+  await click(page, "Next question");
+  assert.deepEqual(await play(0, 0, 0, 0), [
+    "Foxes 2 players 2,000",
+    "Owls 2 players 1,500",
+  ]);
+  await click(page, "Show podium");
+  for (const screen of [page, ari]) {
+    await screen.getByText("Final scores").waitFor();
+    const steps = screen.locator(".live-podium strong");
+    assert.deepEqual(await read(steps), ["Foxes", "Owls"]);
+  }
+  await click(page, "Finish");
+  await checkReport(page);
 });

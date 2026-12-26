@@ -38,7 +38,7 @@ To make a ZIP for someone else, run `npm run package` from the repository after 
 1. Connect the host computer and phones to the same trusted Wi-Fi or hotspot. Mirror the host screen to a TV if you like.
 2. Open **Connect** and scan the test QR code on one phone. Check for **Connected to Quiz Night**.
 3. In **Library**, pick a quiz and select **Start game**. To use a quiz again with friends who have played it, select **Mix the questions and answers** first. To play without a clock, select **No time limit**. Players scan the new lobby QR code and choose a nickname. **Suggest a name** fills in a fun one, and another tap gives a new one. Each player also gets a night animal by chance and can pick another of the twelve before joining. Several players can have the same animal, because the name is what tells them apart. A screen reader reads only the name. They can also type the displayed network address and enter the six-digit PIN.
-4. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
+4. To [play in teams](#playing-in-teams), choose how many under **Teams**. Select **Start quiz** once everyone has joined. At least one player is required. Picture rounds wait for screens to load before starting the timer. Use **Start anyway** if a device gets stuck.
 5. Let the timer expire or choose **Reveal answers** to close voting early. After the reveal, choose **Next question**.
 6. After the last question, select **Show podium** to save the report. Select **Finish** to return to the library. Open **Reports** to review scores and responses.
 
@@ -67,7 +67,7 @@ While voting is open, choose **Skip question** and confirm to discard its votes 
 In the lobby or during a question, use **Read aloud** on the shared screen to pick a voice that speaks the language of your quiz. The list only appears when the browser offers a voice installed on that computer. Reading starts with the question and follows the choices in screen order. A picture without a caption gets its letter. The clock keeps running, so allow enough time or play without a time limit. Music pauses while the voice reads. The speaker button mutes both. Select **Off** to stop reading for the rest of the game. Phones stay silent.
 
 
-To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order. Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls and open answers without names say **Anonymous** and are sorted by answer, so neither file tells who gave which answer. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
+To export results, open **Reports**, expand the game or assignment and choose **Download standings (CSV)**. The file contains place, player name and points in the displayed order, and the team if you [played in teams](#playing-in-teams). Tied players share a place. **Download answers (CSV)** has one row for each answer, with the question, player, answer, points and time in seconds. Questions without points leave the points empty. The time is empty in older reports and when speed did not count. Anonymous polls and open answers without names say **Anonymous** and are sorted by answer, so neither file tells who gave which answer. If your spreadsheet puts everything in one column, import the file as UTF-8 with a comma delimiter. Names, questions and answers that could be interpreted as formulas are prefixed with an apostrophe.
 
 In **Reports**, open **Compare reports**, select at least two reports and choose **Combine standings**. The table and its CSV give each player’s points per report, number of games and total. A dash in the table or a blank in the CSV means the player was absent. Use the same nickname each time. Capitals and differences in spacing are ignored. Longer quizzes can award more points. Select **Include assignments** to add assignment reports.
 
@@ -101,6 +101,23 @@ The reveal shows the right answer, how many people got it right, wrong or skippe
 ### Mixing a quiz
 
 **Mix the questions and answers** is beside **Start game** and is off until you select it. That game then uses a new order for the questions, and for the answers of single choice, multiple select, picture choice, polls and popular votes. Right answers, photos and memes move along. True or false keeps its order. Title cards stay in place, and each round is mixed by itself. Leave it off if an answer depends on its place, such as “All of the above” or a list of years. The saved quiz never changes, and practice and assignments keep its order.
+
+### Playing in teams
+
+Couples, tables, or the bride's side against the groom's. There are two ways to do it.
+
+**Everyone on their own phone.** Turn on **Teams** in the lobby and choose how many, from two to six. Each player then taps a team on their own phone, and can change until the quiz starts. The shared screen shows who is where, and who has no team yet. The teams are the Owls, Foxes, Bats, Badgers, Moths and Hedgehogs, in that order.
+
+- After every question, a team gets the average of the points that its players earned in it. A small team can win against a large one, and an average can end between two whole points. The screens round it, and add decimals only if two teams would otherwise look level.
+- The teams come first on the results and the podium. Select **Players** there to see everyone's own place and points, which count as they always do. Each phone shows the place and points of its team under its own.
+- Whoever has not chosen when the quiz starts is put in the smallest team, and so is someone who joins later. Their phone shows which one. Someone who comes late counts from the first question they can answer, so the team loses nothing from the rounds before.
+- Someone who leaves stays in the team, with no points for the questions they miss.
+- Teams with the same average share a place. A team without players is not shown and cannot win.
+- If you choose fewer teams, the players of a team that is gone choose again. After the start, the teams stay as they are.
+- While the standings are secret, so are the scores of the teams. The phones show only the name of the team.
+- The report lists the teams with all their players, followed by the players. **Download standings (CSV)** gets a **Team** column at the end. **Compare reports** adds up players, not teams.
+
+**One phone per team.** Leave **Teams** off, and let each team join on one phone with the name of the team as its nickname. The team agrees on an answer together, and the leaderboard and the podium show one row for each team. This suits a table where not everyone has a phone.
 
 ### Playing without a time limit
 

@@ -161,6 +161,11 @@ function useRankMotion(previousOrder: string[] | undefined, offset: number) {
 
 type Step = Pick<Rank, "name" | "score" | "movement">;
 
+const asPlayer = ({ animal, score }: Rank) => ({
+  mark: <Critter animal={animal} />,
+  points: score.toLocaleString(),
+});
+
 // The best three, players as well as teams.
 export function Podium<T extends Step>({
   ranks,
@@ -249,15 +254,7 @@ export function Board({
   const dense = !me && ranks.length > 10;
   return (
     <div className={"live-board" + (dense ? " dense" : "")}>
-      {finished && (
-        <Podium
-          ranks={ranks}
-          show={({ animal, score }) => ({
-            mark: <Critter animal={animal} />,
-            points: score.toLocaleString(),
-          })}
-        />
-      )}
+      {finished && <Podium ranks={ranks} show={asPlayer} />}
       {ranks.length > pageSize && (
         <Pages
           of="standings"
