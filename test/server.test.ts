@@ -647,6 +647,30 @@ test("a damaged report or assignment leaves the rest of the library usable", asy
   assert.match(library.warnings.join("\n"), /assignment is damaged/);
 });
 
+test("reports list their teams, and one from before teams stays as it was", async (t) => {
+  const { dir, data } = await fixture(t);
+  const ranks = [{ name: "Ari", score: 900 }];
+  const teams = [
+    { name: "Foxes", score: 900, members: ["Ari"] },
+    { name: "Owls", score: 1000 / 3, members: ["Bo", "Cy", "Di"] },
+  ];
+  const old = { title: "Old", date: "2026-01-02", ranks, rounds: [] };
+  const teamed = { ...old, title: "Teamed", teams };
+  const db = new DatabaseSync(join(dir, "sessions.sqlite"));
+  t.after(() => db.close());
+  for (const report of [old, teamed])
+    db.prepare("INSERT INTO reports(body) VALUES (?)").run(
+      JSON.stringify(report),
+    );
+  const { reports } = await data("library");
+  assert.deepEqual(reports, [
+    { id: "2", title: "Teamed", date: "2026-01-02", ranks, teams },
+    { id: "1", title: "Old", date: "2026-01-02", ranks },
+  ]);
+  assert.deepEqual(await data("report", { id: "1" }), old);
+  assert.deepEqual(await data("report", { id: "2" }), teamed);
+});
+
 test("a new quiz creation ID survives retries, conflicts and restart", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "quiz-create-"));
   let app = await launch(dir, 0);

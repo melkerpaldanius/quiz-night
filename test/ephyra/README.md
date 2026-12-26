@@ -23,6 +23,7 @@ This takes about four minutes on two cores. Settings are environment variables:
 | Collect several failures per property | `EPHYRA_FAILURES=10 npm run test:properties` |
 | Run the properties for known bugs | `cargo test -- --ignored --skip __ephyra` in this folder, after `npm run build` |
 | Use another Node | `NODE=/path/to/node npm run test:properties` |
+| Share the compiled tests between worktrees | Set `CARGO_TARGET_DIR` for all of them, and `QUIZ_WORKER` to the `worker.ts` of the one to test. Without it, the code of another worktree may run |
 
 The **Weekly property tests** workflow runs every Monday with a new seed and more time.
 
@@ -33,7 +34,7 @@ The expected behavior comes from [the guide](../../docs/guide.md), not from the 
 | File | Rule |
 | --- | --- |
 | `tests/rules.rs` | Only the exact answer earns points, however it is typed. A refused draft shows what to fix. Pasted, generated and exported text keeps its content. |
-| `tests/session.rs` | After any order of joins, removals, votes, dropouts, reconnects and host actions, every screen shows what a reference model says. Answers and anonymous names never leak. No message can stop the game. |
+| `tests/session.rs` | After any order of joins, removals, votes, dropouts, reconnects, choices of a team and host actions, every screen shows what a reference model says. Answers and anonymous names never leak. No message can stop the game. |
 | `tests/storage.rs` | Saved quizzes, assignments and reports match a reference model through edits, conflicts, retries and restarts on the real server. No request breaks it. |
 | `src/lib.rs` | The worker connection and the generators for valid quizzes. |
 

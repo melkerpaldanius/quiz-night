@@ -60,6 +60,11 @@ test("a question photo is there in practice, in an assignment and in its report"
   const phone = await open("/" + new URL(link).search);
   await photo(phone).waitFor();
   await phone.locator(".vote-tile").first().click();
+  await phone.getByText(/^Answer saved for submission/).waitFor();
+  assert.equal(
+    await phone.getByRole("heading", { name: "Correct!" }).count(),
+    0,
+  );
   const submit = phone.getByRole("button", { name: "Submit assignment" });
   assert.equal(await submit.isDisabled(), true, "nobody knows whose it is");
   await phone.getByLabel("Your name").fill("Alex");

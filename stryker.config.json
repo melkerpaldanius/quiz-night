@@ -18,6 +18,7 @@
     "src/scoring.ts",
     "src/secrecy.ts",
     "src/spreadsheet.ts",
+    "src/teams.ts",
     "src/text.ts",
     "src/verdicts.ts",
     "src/words.ts"
