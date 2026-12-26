@@ -66,7 +66,7 @@ async function serve(t: TestContext, quizzes: number) {
 
 test("a library of 70 large quizzes opens, and each quiz still has its photos", async (t) => {
   const { post, data } = await serve(t, 70);
-  const response = await post("library");
+  const response = await post("library", { summaries: true });
   assert.equal(response.status, 200);
   const text = await response.text();
   assert.ok(text.length < 100_000, `${text.length} characters for a list`);
@@ -80,7 +80,10 @@ test("a library of 70 large quizzes opens, and each quiz still has its photos", 
   assert.deepEqual(quiz, { ...heavy("0"), id: "heavy-69" });
   // The way out when the disk is full.
   await data("delete", { id: "heavy-69", stamp });
-  assert.equal((await data("library")).quizzes.length, 69 + starters.length);
+  assert.equal(
+    (await data("library", { summaries: true })).quizzes.length,
+    69 + starters.length,
+  );
 });
 
 test("an answer in the last second counts, also when a second host opens a large library", async (t) => {
@@ -109,7 +112,7 @@ test("an answer in the last second counts, also when a second host opens a large
   const jump = deadline - 1000 - real();
   Date.now = () => real() + jump;
   t.after(() => (Date.now = real));
-  await data("library");
+  await data("library", { summaries: true });
   const reply = await send(phone, "vote", { index: 0, answer: [0] });
   assert.equal(reply.error, undefined);
 });
@@ -124,7 +127,7 @@ test("a quiz whose photo is gone is named in a warning, and the others stay", as
     (file) => !before.has(file),
   );
   rmSync(join(dir, "images", added));
-  const { quizzes, warnings } = await data("library");
+  const { quizzes, warnings } = await data("library", { summaries: true });
   assert.equal(quizzes.length, 1 + starters.length);
   assert.match(warnings.join(), /^Quiz lone is unavailable/);
   assert.equal((await post("quiz", { id: "lone" })).status, 422);
@@ -152,7 +155,9 @@ test("a draft from a page that was open during the update can still be saved", a
 test("a quiz that changed elsewhere is not deleted from an old list", async (t) => {
   const { data, post } = await serve(t, 1);
   const stampOf = async () =>
-    (await data("library")).quizzes.find((q: Quiz) => q.id === "heavy-0").stamp;
+    (await data("library", { summaries: true })).quizzes.find(
+      (q: Quiz) => q.id === "heavy-0",
+    ).stamp;
   const old = await stampOf();
   const { quiz, version } = await data("quiz", { id: "heavy-0" });
   const reply = await data("save", {
@@ -164,4 +169,17 @@ test("a quiz that changed elsewhere is not deleted from an old list", async (t) 
   await data("delete", { id: quiz.id, stamp: reply.stamp });
   // The reply can get lost, so the same again is no conflict.
   await data("delete", { id: quiz.id, stamp: reply.stamp });
+});
+
+test("refreshing a library from an older open page preserves its full quiz snapshots", async (t) => {
+  const { data } = await serve(t, 1);
+  const library = await data("library");
+  const legacy = library.quizzes.find(({ id }: Quiz) => id === "heavy-0");
+  assert.ok(
+    Array.isArray(legacy.questions),
+    "the old question picker maps the questions",
+  );
+  assert.equal(legacy.questions[0].image, photo("A"));
+  const current = await data("quiz", { id: legacy.id });
+  assert.equal(library.versions[legacy.id], current.version);
 });

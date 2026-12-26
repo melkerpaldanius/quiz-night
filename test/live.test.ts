@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright";
 import { setup } from "./stage.ts";
@@ -852,7 +852,9 @@ const waitForClick = () => {
   };
 };
 
-test("optional host music starts in the lobby, changes with the reveal, respects mute and stops after the results", async (t) => {
+// What the page plays from now on, on a clock that the test moves. Observes the
+// real Web Audio graph of Chrome, not what a microphone would hear.
+async function musicPage(t: TestContext) {
   const page = await setup(t);
   await page.setViewportSize({ width: 1280, height: 720 });
   // Keep wall time between Playwright commands from adding a final drum note
@@ -863,8 +865,6 @@ test("optional host music starts in the lobby, changes with the reveal, respects
   await page.evaluate(() => {
     const state = window as any;
     state.notes = [];
-    // Observe the actual Web Audio graph created by Chrome, including the
-    // oscillator frequency at start. No microphone or output capture is used.
     const original = OscillatorNode.prototype.start;
     OscillatorNode.prototype.start = function (when?: number) {
       state.notes.push(this.frequency.value);
@@ -873,39 +873,50 @@ test("optional host music starts in the lobby, changes with the reveal, respects
   });
   await page.evaluate(waitForClick);
   await page.evaluate("window.tv('lobby',{music:true})");
-  const stage = (phase: string) =>
-    page.evaluate(
-      ({ phase, question }) =>
-        (window as any).tv(phase, { music: true, question, results: [] }),
-      { phase, question: picture },
-    );
   const notes = async () => page.evaluate<number[]>("window.notes.splice(0)");
+  const press = (name: string) => page.getByRole("button", { name }).click();
+  return { page, notes, press };
+}
+
+test("optional host music starts in the lobby with the first click and respects mute", async (t) => {
+  const { page, notes, press } = await musicPage(t);
   // As after a reload, the browser plays nothing before a click on the page.
   await page.clock.runFor(2000);
   assert.deepEqual(await notes(), []);
   await page.getByRole("heading", { name: "Capital cities" }).click();
   await page.waitForFunction("window.notes.length");
   assert.equal((await notes())[0], 262);
-  await page.getByRole("button", { name: "Mute music" }).click();
+  await press("Mute music");
   await notes();
   await page.clock.runFor(2000);
   assert.deepEqual(await notes(), []);
-  await page.getByRole("button", { name: "Enable music" }).click();
+  await press("Enable music");
   await page.clock.runFor(2000);
   assert.ok((await notes()).length >= 2);
   // Others arrive all the time. The tune goes on instead of starting over.
   await page.evaluate("window.fire('progress',{ranks:[]})");
-  assert.deepEqual(await notes(), []);
   await page.evaluate("window.tv('lobby',{music:true})");
   assert.deepEqual(await notes(), []);
-  await page.getByRole("button", { name: "Start quiz" }).click();
+});
+
+test("optional host music changes with the reveal, respects mute and stops after the results", async (t) => {
+  const { page, notes, press } = await musicPage(t);
+  const stage = (phase: string) =>
+    page.evaluate(
+      ({ phase, question }) =>
+        (window as any).tv(phase, { music: true, question, results: [] }),
+      { phase, question: picture },
+    );
+  await press("Start quiz");
+  await page.waitForFunction("window.notes.length");
+  await notes();
   await stage("question");
   assert.equal((await notes())[0], 262);
-  await page.getByRole("button", { name: "Mute music" }).click();
+  await press("Mute music");
   await notes();
   await page.clock.runFor(1200);
   assert.deepEqual(await notes(), []);
-  await page.getByRole("button", { name: "Enable music" }).click();
+  await press("Enable music");
   await stage("locked");
   await notes();
   await page.clock.runFor(650);

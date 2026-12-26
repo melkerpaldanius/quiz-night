@@ -41,6 +41,7 @@ import { blank, exportQuiz } from "./quiz.ts";
 import { mixOrderings } from "./mix.ts";
 import { practiceFeedback, practiceScore } from "./practice.ts";
 import { isScored, place } from "./scoring.ts";
+import { asked, onlyCards } from "./cards.ts";
 import { describeRound } from "./report.ts";
 import { answerText, letterOf } from "./answers.ts";
 import type { Answer, Question, Quiz, QuizSummary, Report } from "./types.ts";
@@ -529,9 +530,11 @@ function StudyAnswer({
 
 function useStudy(source: Quiz, mode: string) {
   // An assignment was mixed when it was created. Flashcards show no choices.
-  const [quiz] = useState(() =>
-    mode === "Practice" ? mixOrderings(source) : source,
-  );
+  // Title cards are for a room that plays together.
+  const [quiz] = useState(() => {
+    const own = { ...source, questions: asked(source.questions) };
+    return mode === "Practice" ? mixOrderings(own) : own;
+  });
   const [answers, set] = useState<Answer[]>([]);
   const [attemptId] = useState(operationId);
   const [name, rename] = useState("");
@@ -698,6 +701,8 @@ function Study({
   );
 }
 
+const loadLibrary = (): Promise<Library> => api("library", { summaries: true });
+
 function useLibrary(initial: Library) {
   const [l, update] = useState(initial);
   const revision = useRef(0);
@@ -709,7 +714,7 @@ function useLibrary(initial: Library) {
     });
   }
   async function refresh(request: number) {
-    const data = await api("library");
+    const data = await loadLibrary();
     if (request !== revision.current) return;
     update(data);
     checkActive(request);
@@ -1229,7 +1234,10 @@ function StudyActions({
 }) {
   const { run, show, share, revision, refresh, q, withQuiz, learn } = state;
   const study = (mode: string) =>
-    withQuiz(q.id, ({ quiz }) => learn({ mode, quiz }));
+    withQuiz(q.id, ({ quiz }) => {
+      if (!asked(quiz.questions).length) throw Error(onlyCards);
+      learn({ mode, quiz });
+    });
   return (
     <div className="row">
       <button className="secondary" onClick={() => study("Practice")}>
@@ -1326,7 +1334,7 @@ async function start() {
   if (token) {
     // Back after a dropout, or after a restart that needs new access.
     socket.io.on("reconnect", () => void api("network").catch(() => {}));
-    root.render(<Home initial={await api("library")} />);
+    root.render(<Home initial={await loadLibrary()} />);
   } else {
     // Pasting a pairing link on the PIN page changes only the URL fragment.
     window.addEventListener("hashchange", () => {

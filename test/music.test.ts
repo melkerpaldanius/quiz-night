@@ -38,7 +38,15 @@ test("three tunes differ, and each plays quieter and calmer in the lobby", () =>
 });
 
 test("the reveal sounds the same with every tune, and the results are silent", () => {
-  for (const phase of ["golden", "locked", "spotlight", "finished"] as const)
+  assert.deepEqual(scoreFor("card")!.notes, [392, 494, 587, 784]);
+  assert.deepEqual(scoreFor("card"), scoreFor("spotlight"));
+  for (const phase of [
+    "golden",
+    "card",
+    "locked",
+    "spotlight",
+    "finished",
+  ] as const)
     for (const tune of all)
       assert.deepEqual(scoreFor(phase, tune), scoreFor(phase), phase);
   for (const phase of ["loading", "results"] as const)

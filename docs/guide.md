@@ -63,7 +63,7 @@ For a bright room, select **High contrast** (the half-filled circle) on the shar
 
 While voting is open, choose **Skip question** and confirm to discard its votes and move on. Points and streaks stay as they were before the question. The report marks the question as skipped. Skipping the last question opens the podium.
 
-**End game** ends the evening early. While the results of a question are up, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The full screen button shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
+**End game** ends the evening early. While the results of a question are up, or a title card after one, choose **Show podium** to finish with the scores so far and save a report of the questions you played, or **Close without saving**. In the lobby or while a question is open, **End game** closes the game for everyone and saves nothing. If the quiz has music, the speaker button on the host screen mutes it. The full screen button shows the quiz in full screen until you select it again or press Esc. Browsers that cannot do that, such as Safari on an iPhone, have no such button. In a large room, use the arrows beside the standings to change page.
 In the lobby or during a question, use **Read aloud** on the shared screen to pick a voice that speaks the language of your quiz. The list only appears when the browser offers a voice installed on that computer. Reading starts with the question and follows the choices in screen order. A picture without a caption gets its letter. The clock keeps running, so allow enough time or play without a time limit. Music pauses while the voice reads. The speaker button mutes both. Select **Off** to stop reading for the rest of the game. Phones stay silent.
 
 
@@ -97,7 +97,7 @@ The reveal shows the right answer, how many people got it right, wrong or skippe
 
 ### Mixing a quiz
 
-**Mix the questions and answers** is beside **Start game** and is off until you select it. That game then uses a new order for the questions, and for the answers of single choice, multiple select, picture choice, polls and popular votes. Right answers, photos and memes move along. True or false keeps its order. Leave it off if an answer depends on its place, such as “All of the above” or a list of years. The saved quiz never changes, and practice and assignments keep its order.
+**Mix the questions and answers** is beside **Start game** and is off until you select it. That game then uses a new order for the questions, and for the answers of single choice, multiple select, picture choice, polls and popular votes. Right answers, photos and memes move along. True or false keeps its order. Title cards stay in place, and each round is mixed by itself. Leave it off if an answer depends on its place, such as “All of the above” or a list of years. The saved quiz never changes, and practice and assignments keep its order.
 
 ### Playing without a time limit
 
@@ -169,6 +169,16 @@ Select **Create quiz** to add questions, set timers, mark correct choices and ch
 - Practice, assignments and reports leave it out. Export and import include it.
 - On a computer set to reduce motion, the picture and the quote stand still.
 - A cut-out with a see-through background moves without a frame around it. Only use photos of people who are fine with it.
+
+**Title cards** introduce a round or a break. Select **Add title card** to put one after the open question, and use **Move up** if it should come first. Write a heading and, if you like, a text of up to 300 characters and a photo.
+
+- The shared screen shows the card. Phones show the heading and ask everyone to look up.
+- The card stays up until you go on, also in a game that moves on by itself. A break lasts as long as you like.
+- A title card gives no points and is not counted, so after a card, question 6 of 10 is still question 6 of 10. Reports leave it out.
+- Practice, flashcards and assignments skip title cards.
+- Copies, exports and imports keep them. In the editor, each card counts towards the limit of 100 questions.
+- A quiz needs at least one question before it can start.
+- Earlier versions of Quiz Night cannot open a quiz with a title card.
 
 **Paste quiz** accepts exported JSON, rows from a spreadsheet or question blocks separated by blank lines. Mark each correct answer with a star. Try pasting these two questions.
 
@@ -266,7 +276,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animation.test.ts test/answers.test.ts test/award.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animation.test.ts test/answers.test.ts test/award.test.ts test/cards.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/generate.test.ts test/golden.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/scoring.test.ts test/secrecy.test.ts test/spellings.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.

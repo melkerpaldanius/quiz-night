@@ -363,12 +363,17 @@ enum Edit {
     ),
     Closest(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
     Golden(#[ephyra(gen = gens::int(0usize..=5))] usize, bool),
+    Card(#[ephyra(gen = gens::int(0usize..=5))] usize),
+    Text(
+        #[ephyra(gen = gens::int(0usize..=5))] usize,
+        #[ephyra(gen = typed())] String,
+    ),
 }
 
 /// guide.md: "If the title is missing or a question is incomplete, the editor
 /// highlights the first field to fix." So a refused draft always names a field,
 /// and a draft with a named field is always refused.
-#[ephyra::test(gen = (quiz_night_properties::items(), gens::vec(ephyra::any::<Edit>()).len(0..=8)), tests = 20_000)]
+#[ephyra::test(gen = (quiz_night_properties::quizzes(), gens::vec(ephyra::any::<Edit>()).len(0..=8)), tests = 20_000)]
 fn a_refused_draft_always_shows_what_to_fix(items: Vec<Item>, edits: Vec<Edit>) {
     let steps: Vec<Value> = edits
         .iter()
@@ -393,6 +398,8 @@ fn a_refused_draft_always_shows_what_to_fix(items: Vec<Item>, edits: Vec<Edit>) 
             }
             Edit::Closest(at, on) => json!({"do": "patch", "at": at, "patch": {"closest": on}}),
             Edit::Golden(at, on) => json!({"do": "patch", "at": at, "patch": {"golden": on}}),
+            Edit::Card(at) => json!({"do": "kind", "at": at, "kind": "title"}),
+            Edit::Text(at, text) => json!({"do": "patch", "at": at, "patch": {"text": text}}),
         })
         .collect();
     let out =

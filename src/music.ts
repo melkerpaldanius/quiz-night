@@ -37,6 +37,7 @@ export function scoreFor(
     case "question":
       return { notes, ms, volume: 0.08, loop: true };
     case "golden":
+    case "card":
     case "spotlight":
       return { notes: fanfare, ms: 150, volume: 0.08, loop: false };
     case "locked":
@@ -51,5 +52,7 @@ export function scoreFor(
     case "loading":
     case "results":
       return undefined;
+    default:
+      return phase satisfies never;
   }
 }

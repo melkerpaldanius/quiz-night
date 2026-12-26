@@ -1,4 +1,5 @@
 import { maxAnswers, maxSpellings, otherSpellings } from "./answers.ts";
+import { isCard, nameAt } from "./cards.ts";
 import { isClosest } from "./closest.ts";
 import { downloadFile } from "./download.ts";
 import { isEmptyMeme, memeMotions } from "./meme.ts";
@@ -28,6 +29,7 @@ export const kindNames: Record<Kind, string> = {
   order: "Ordering",
   rating: "Rating",
   cloud: "Word cloud",
+  title: "Title card",
 };
 
 export function hasChoiceKey(type: Kind) {
@@ -38,7 +40,7 @@ export function blank(type: Kind = "single"): Question {
   const values =
     type === "boolean"
       ? ["True", "False"]
-      : ["text", "number", "rating", "cloud"].includes(type)
+      : ["text", "number", "rating", "cloud", "title"].includes(type)
         ? []
         : ["", ""];
   return {
@@ -194,8 +196,9 @@ const schema = z.object({
   questions: z
     .array(
       z.object({
-        type: z.enum(kinds),
+        type: z.enum([...kinds, "title"]),
         prompt: z.string().trim().min(1).max(300),
+        text: z.string().trim().max(300).optional(),
         image,
         stepPhoto: z.boolean().optional(),
         options: z
@@ -227,6 +230,11 @@ const schema = z.object({
 // Settings that a question does not use are no mistake. Leave them out, so that
 // they cannot surprise anyone after a change of type.
 function dropUnused(q: Question) {
+  if (isCard(q)) {
+    delete q.meme;
+    delete q.stepPhoto;
+  } else delete q.text;
+  if (!q.text) delete q.text;
   if (q.meme && isEmptyMeme(q.meme)) delete q.meme;
   if (q.accept) q.accept = q.type === "text" ? otherSpellings(q) : [];
   if (!q.accept?.length) delete q.accept;
@@ -258,7 +266,7 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
       q.correct = normalizeNumberKey(q.correct);
     const { type, options, correct } = q;
     function fail(msg: string): never {
-      throw Error("Question " + (i + 1) + " · " + msg);
+      throw Error(nameAt(quiz.questions, i) + " · " + msg);
     }
     dropUnused(q);
     if (q.meme && !q.meme.image) fail("Add a photo to the meme.");
@@ -280,7 +288,9 @@ export function validate(raw: unknown, { fromFile = false } = {}): Quiz {
       fail(
         type === "number"
           ? "Enter a decimal number, for example 1.25."
-          : "Check the correct answers.",
+          : type === "title"
+            ? "A title card has no answer."
+            : "Check the correct answers.",
       );
   });
   return quiz;
