@@ -41,6 +41,13 @@ export function momentOf(date: string, time: string) {
   return Number.isNaN(moment) ? undefined : moment;
 }
 
+// In the words and the time zone of whoever reads it.
+export const dateText = (moment: number) =>
+  new Date(moment).toLocaleString([], {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
 export function localFields(moment: number) {
   const at = new Date(moment);
   const digits = (n: number, length = 2) => String(n).padStart(length, "0");
