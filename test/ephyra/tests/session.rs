@@ -1338,6 +1338,7 @@ fn words(q: &Value) -> Value {
         q["prompt"],
         q["seconds"],
         q["words"],
+        q["ends"],
         q["options"]
             .as_array()
             .map(|o| o.iter().map(|o| o["text"].clone()).collect::<Vec<_>>())

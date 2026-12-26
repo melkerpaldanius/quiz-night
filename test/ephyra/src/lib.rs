@@ -292,7 +292,8 @@ fn subset(len: usize, n: usize) -> Vec<usize> {
     (0..len).filter(|i| mask >> i & 1 == 1).collect()
 }
 
-/// guide.md: "Everyone gives each thing one of eleven steps", from 0 to 10.
+/// guide.md: "Each player puts every thing on one of eleven steps, from 0 at the
+/// left end to 10 at the right one."
 fn steps(things: usize, n: usize) -> Vec<usize> {
     (0..things).map(|thing| (n + 3 * thing) % 11).collect()
 }

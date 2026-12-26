@@ -27,7 +27,10 @@ const sample = new PNG({ width: 40, height: 30 });
 sample.data.fill(200);
 const image =
   "data:image/png;base64," + PNG.sync.write(sample).toString("base64");
-const soundQuestion = { prompt: "Which song?", clip: soundUrl("wav", wav(0.5)) };
+const soundQuestion = {
+  prompt: "Which song?",
+  clip: soundUrl("wav", wav(0.5)),
+};
 const texts = (...all: string[]) => all.map((text) => ({ text }));
 const pictures = [
   { text: "", image },

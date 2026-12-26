@@ -72,6 +72,10 @@ Pizza or popcorn? With **Favorites in order**, everyone ranks the options on the
 
 ![The shared screen shows the combined order of four holiday ideas while a phone shows its player's own order beside it](docs/screens/favorites.png)
 
+Beach or mountains? Early bird or night owl? Name the two ends in **Between two ends**, and everyone slides up to six things to where they stand. The shared screen shows the average and a mark for every answer, so you also see when the room is split in two.
+
+![The shared screen shows three plans between beach and mountains with the average and a mark for each answer, while a phone also shows its player's own marks](docs/screens/ends.png)
+
 Nobody knows how many steps there are in the Eiffel Tower? Choose **Closest wins**, and the nearest guess takes the points.
 
 ![Host and phone views of a popular vote, where the answer with the most votes wins 1,000 points](docs/screens/popular.png)
@@ -262,7 +266,7 @@ Open **Reports**, expand a game and choose **Download standings (CSV)** to save 
 
 A quiz night should not stop halfway. Every change is tested automatically, from single scoring rules to full games.
 
-- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 17 rounds with 20 simulated phones.
+- **Unit, integration and browser tests** cover rules, saved data and screens. A release rehearsal plays 18 rounds with 20 simulated phones.
 - **Property testing** with [Ephyra](https://github.com/datadog-labs/ephyra) generates thousands of quiz evenings every week and looks for one that breaks a rule.
 - **Mutation testing** with [Stryker](https://stryker-mutator.io/) plants small faults every week to check that the tests notice them.
 - **Launchers** are started on Windows after every code change, and on a Mac before a release.

@@ -15,6 +15,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 - Put title cards between the questions to introduce a round or a break, with a text and a photo. Earlier versions of Quiz Night cannot open a quiz with a title card.
 - Open a moderated question box for guests to ask the host questions and support each other's questions.
 - Ask the room to put its **Favorites in order**. The shared screen shows the combined order and how close it was, and each phone its player's own order beside it. Earlier versions cannot open a quiz with this question type.
+- Ask where the room stands **Between two ends**, such as beach and mountains, with one to six things to place between them. The shared screen shows the average and a mark for every answer, and each phone its player's own marks beside them. Earlier versions cannot open a quiz with this question type.
 - Combine standings from several reports and download per-game scores and totals as CSV.
 - See who did best in an assignment. **Connect** has one table with everyone who answered, where the first attempt counts, and a CSV file of it.
 - Set a last date for an assignment. After that, the page says that it is closed. Move or remove the date at any time.
