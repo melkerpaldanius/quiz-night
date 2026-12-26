@@ -2000,6 +2000,8 @@ test("read aloud reads a photo question and stops there, because it has no choic
   await page.evaluate(`voices.push({voiceURI:"en",lang:"en-US",name:"Anna",localService:true});
     speechSynthesis.dispatchEvent(new Event("voiceschanged"))`);
   await page.getByLabel("Read aloud").selectOption("en");
+  // The click lets the page play sound.
+  await page.getByRole("button", { name: "Start quiz" }).click();
   await page.evaluate(`tv('question',{music:true,question:{type:"spot",
     prompt:"Where is Lisbon?",image:"${wide}",options:[],correct:[]}})`);
   await page.evaluate("line.onend()");
