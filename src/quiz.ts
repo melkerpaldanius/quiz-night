@@ -107,7 +107,7 @@ export function parsePaste(source: string): Question[] {
   // too. As text, one question would swallow the answers of the next.
   const several = (row?: Row) =>
     (row?.cells.filter((text) => text).length ?? 0) > 1;
-  if (rows.some(({ cells }) => !cells[0]) && rows.some((row) => several(row)))
+  if (rows.some(({ offset }) => offset) && rows.some((row) => several(row)))
     return rows.map(questionFromRow);
   try {
     return parseBlocks(source);

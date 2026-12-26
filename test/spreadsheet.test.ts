@@ -114,5 +114,10 @@ test("the text format is unchanged, also with tabs or quotes inside a line", () 
   assert.deepEqual(short('"Fish" is what?\n* Food\n"A\tband"'), [
     ["single", '"Fish" is what?', ["Food", '"A\tband"'], [0]],
   ]);
+  // Empty quotes at the start of a line are text. A spreadsheet leaves an empty
+  // cell without any.
+  assert.deepEqual(short('Which\tone?\n* This\n""\tThat'), [
+    ["single", "Which\tone?", ["This", '""\tThat'], [0]],
+  ]);
   assert.throws(() => parsePaste("Why?\nA\nB"), /^Error: Question 1 needs/);
 });
