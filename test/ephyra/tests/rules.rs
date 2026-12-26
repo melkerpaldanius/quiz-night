@@ -652,11 +652,62 @@ fn every_kind_of_question_is_generated() {
     // Fails when src/types.ts gains a kind that these generators do not know.
     let types = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/types.ts"))
         .unwrap();
-    let list = types.split("] as const").next().unwrap();
+    let (_, declaration) = types
+        .split_once("export const kinds = [")
+        .expect("src/types.ts must export the kinds array");
+    let (list, _) = declaration
+        .split_once("] as const")
+        .expect("the kinds array must end with as const");
     let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
     assert_eq!(
         names,
         KINDS.map(Kind::name),
         "update Kind in test/ephyra/src/lib.rs"
     );
+}
+
+/// Only approved questions reach guests. Rejected questions still count
+/// towards the sender's limit and repeated support does not count again.
+#[ephyra::test(tests = 2_000)]
+fn question_box_moderates_before_sharing(
+    #[ephyra(gen = gens::vec(gens::int(0usize..=47)).len(1..=35))] actions: Vec<usize>,
+) {
+    let steps: Vec<_> = actions
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| [n % 6, i % 3, n / 6 + 1])
+        .collect();
+    let actual = ask(&json!({"do": "questionBox", "steps": steps}));
+    let mut open = false;
+    let mut questions = Vec::<(usize, usize, u8, [bool; 3])>::new();
+    for (i, [action, player, entry]) in steps.into_iter().enumerate() {
+        let room = questions.iter().filter(|q| q.0 == player).count() < 3;
+        let new = !questions.iter().any(|q| (q.0, q.1) == (player, entry));
+        match action {
+            0 => open = true,
+            1 => open = false,
+            2 if open && room && new => questions.push((player, entry, 0, [false; 3])),
+            3 | 4 | 5 => {
+                if let Some(q) = questions.get_mut(entry - 1) {
+                    match action {
+                        3 if q.2 != 2 => q.2 = 1,
+                        4 => q.2 = 2,
+                        5 if open && q.2 == 1 && q.0 != player => q.3[player] = true,
+                        _ => (),
+                    }
+                }
+            }
+            _ => (),
+        }
+        let visible: Vec<_> = questions
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| q.2 == 1)
+            .map(|(index, q)| [index + 1, q.3.iter().filter(|&&v| v).count()])
+            .collect();
+        for guest in 0..3 {
+            let remaining = 3 - questions.iter().filter(|q| q.0 == guest).count();
+            assert_eq!(actual[i][guest], json!({"ids": visible, "remaining": remaining}));
+        }
+    }
 }

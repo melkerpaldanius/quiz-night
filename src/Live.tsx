@@ -10,6 +10,7 @@ import {
   Volume2,
   VolumeX,
   Users,
+  MessageSquare,
   Timer,
   Send,
   ArrowRight,
@@ -52,6 +53,7 @@ import {
   PersonalBadges,
 } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
+import { QuestionBox } from "./QuestionBox.tsx";
 import { answerText, letterOf } from "./answers.ts";
 import { isLastStep, questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
@@ -528,6 +530,7 @@ type Ack = {
 type Props = {
   socket: Socket;
   host: boolean;
+  reviewQuestions?: boolean;
   initialPin: string;
   onExit: () => void;
   network: (pin: string) => ReactNode;
@@ -1035,6 +1038,28 @@ function CheerSwitch({ session, s }: StageProps) {
   );
 }
 
+function QuestionBoxToggle({ session, s }: StageProps) {
+  const open = Boolean(s.questionBox?.open);
+  if (!open && !["lobby", "results", "card"].includes(s.phase)) return null;
+  const name = open ? "Close question box" : "Open question box";
+  return (
+    <button
+      className="secondary"
+      aria-label={name}
+      title={name}
+      disabled={!session.online || session.busy}
+      onClick={() =>
+        session.request("questionBox", {
+          ...expected(s),
+          action: open ? "close" : "open",
+        })
+      }
+    >
+      <MessageSquare />
+    </button>
+  );
+}
+
 function LiveHeader({ session, s }: StageProps) {
   const { host, online } = session;
   const lobby = s.phase === "lobby",
@@ -1071,6 +1096,7 @@ function LiveHeader({ session, s }: StageProps) {
       {host && <HighContrast {...session.contrast} />}
       {host && <CheerSwitch session={session} s={s} />}
       {host && <FullScreen />}
+      {host && <QuestionBoxToggle session={session} s={s} />}
       {host && !finished && (
         <EndGame
           counted={s.phase === "results" || (card && questionNumber(s) > 0)}
@@ -1373,6 +1399,16 @@ export function Live(props: Props) {
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
+      <QuestionBox
+        key={s.pin}
+        box={s.questionBox}
+        host={host}
+        review={Boolean(props.reviewQuestions)}
+        disabled={!online || session.busy}
+        send={(event, body, done) =>
+          session.request(event, { ...expected(s), ...body }, done)
+        }
+      />
       {!s.cheersOff &&
         (s.phase === "results" || s.phase === "finished") &&
         (host ? (

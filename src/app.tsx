@@ -917,6 +917,7 @@ function Home({ initial }: { initial: Library }) {
       <Live
         socket={socket}
         host
+        reviewQuestions={!l.laptop}
         initialPin={live}
         onExit={() => {
           play("");
