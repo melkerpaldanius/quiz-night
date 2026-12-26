@@ -8,6 +8,7 @@
     "src/animation.ts",
     "src/answers.ts",
     "src/award.ts",
+    "src/cards.ts",
     "src/closest.ts",
     "src/draft.ts",
     "src/meme.ts",
@@ -19,6 +20,7 @@
     "src/scoring.ts",
     "src/secrecy.ts",
     "src/spreadsheet.ts",
+    "src/teams.ts",
     "src/text.ts",
     "src/verdicts.ts"
   ],

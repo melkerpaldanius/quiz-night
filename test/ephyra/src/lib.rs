@@ -228,6 +228,9 @@ pub struct Item {
     pub closest: bool,
     #[ephyra(gen = gens::bool_with(0.5))]
     pub accept: bool,
+    /// A title card between the questions. See `quizzes`.
+    #[ephyra(gen = gens::constant(false))]
+    pub card: bool,
 }
 
 /// Other spellings that a host accepts for a typed answer.
@@ -264,6 +267,18 @@ impl Item {
             golden: false,
             closest: false,
             accept: false,
+            card: false,
+        }
+    }
+    /// guide.md: "A title card gives no points and is not counted". An open
+    /// question without choices comes closest to that.
+    pub fn title_card(n: usize) -> Item {
+        Item {
+            card: true,
+            prompt: n % WORDS.len(),
+            key: n,
+            image: (n % 3 == 1).then_some(0),
+            ..Item::of(Kind::Rating)
         }
     }
     /// guide.md: "Closest wins is a choice for number questions."
@@ -349,6 +364,9 @@ impl Item {
     }
     /// guide.md: "Practice, assignments and reports leave it out."
     pub fn plain(&self) -> Value {
+        if self.card {
+            return self.card_json();
+        }
         let mut q = json!({"type": self.kind.name(), "prompt": format!("Question about {}?", WORDS[self.prompt])});
         if let Some(i) = self.image {
             q["image"] = json!(PICTURES[i as usize]);
@@ -374,6 +392,19 @@ impl Item {
         if self.is_golden() {
             q["golden"] = json!(true);
         }
+        q["seconds"] = json!(self.seconds);
+        q
+    }
+    fn card_json(&self) -> Value {
+        let mut q = json!({"type": "title", "prompt": format!("Round {}", self.key)});
+        if self.key % 2 == 1 {
+            q["text"] = json!(WORDS[self.prompt]);
+        }
+        if let Some(i) = self.image {
+            q["image"] = json!(PICTURES[i as usize]);
+        }
+        q["options"] = json!([]);
+        q["correct"] = json!([]);
         q["seconds"] = json!(self.seconds);
         q
     }
@@ -448,6 +479,24 @@ pub fn quiz_is_valid(items: &[Item]) -> bool {
 #[ephyra::generator(quiz_is_valid, metrics = quiz_metrics)]
 pub fn items() -> impl Gen<Value = Vec<Item>> {
     gens::vec(ephyra::any::<Item>()).len(1..=4)
+}
+
+/// A quiz with title cards before, between and after its questions.
+#[ephyra::generator(quiz_is_valid)]
+pub fn quizzes() -> impl Gen<Value = Vec<Item>> {
+    let some = gens::frequency(vec![
+        (5, gens::constant(0usize).boxed()),
+        (2, gens::constant(1usize).boxed()),
+        (1, gens::constant(2usize).boxed()),
+    ]);
+    (items(), gens::vec(some).len(5..=5)).map(|(items, cards)| {
+        let mut quiz = Vec::new();
+        for (i, count) in cards.iter().enumerate().take(items.len() + 1) {
+            quiz.extend((0..*count).map(|n| Item::title_card(2 * i + n)));
+            quiz.extend(items.get(i).cloned());
+        }
+        quiz
+    })
 }
 
 #[allow(dead_code, clippy::ptr_arg)] // Called by `ephyra check` with this exact type.

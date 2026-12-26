@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
+import { asked, onlyCards } from "./cards.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate, generateDraft } from "./generate.ts";
 import { withoutMeme } from "./meme.ts";
@@ -193,12 +194,12 @@ function assign(db: DatabaseSync, store: Store, id: string) {
     return fail(
       "Anonymous polls, popular votes and Closest wins are live only. Remove them before assigning.",
     );
+  // Title cards are for a room that plays together.
+  const questions = asked(quiz.questions).map(withoutMeme);
+  if (!questions.length) return fail(onlyCards);
   const key = randomUUID();
   // Answers are graded by their place, so mix once for everyone.
-  const copy = mixOrderings({
-    ...quiz,
-    questions: quiz.questions.map(withoutMeme),
-  });
+  const copy = mixOrderings({ ...quiz, questions });
   db.prepare("INSERT INTO tasks VALUES (?,?)").run(key, store.encode(copy));
   return reply({ id: key });
 }
@@ -233,10 +234,14 @@ function library({ db, store, port }: ApiOptions, laptop: boolean) {
     laptop,
     reports: db
       .prepare(
-        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks FROM reports WHERE json_valid(body) ORDER BY rowid DESC",
+        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks, json_extract(body,'$.teams') AS teams FROM reports WHERE json_valid(body) ORDER BY rowid DESC",
       )
       .all()
-      .map((r) => ({ ...r, ranks: JSON.parse(String(r.ranks)) })),
+      .map(({ teams, ...r }) => ({
+        ...r,
+        ranks: JSON.parse(String(r.ranks)),
+        ...(teams && { teams: JSON.parse(String(teams)) }),
+      })),
     tasks: db
       .prepare(
         "SELECT id,json_extract(body,'$.title') AS title FROM tasks WHERE json_valid(body)",

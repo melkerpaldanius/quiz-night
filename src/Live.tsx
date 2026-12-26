@@ -46,6 +46,7 @@ import {
   TypedAnswers,
 } from "./HostTools.tsx";
 import { LiveMeme } from "./Meme.tsx";
+import { TitleCard } from "./TitleCard.tsx";
 import {
   GoldenAnnouncement,
   Reveal,
@@ -54,6 +55,7 @@ import {
 } from "./Reveal.tsx";
 import { loadPhoto } from "./pictureLoad.ts";
 import { answerText, letterOf } from "./answers.ts";
+import { isLastStep, questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
 import { lobbyRules, secretRule, voteRule } from "./verdicts.ts";
 import { SteadyButton } from "./SteadyButton.tsx";
@@ -83,6 +85,7 @@ const instructions = {
   picture: "Pick one picture",
   boolean: "True or false?",
   single: "Choose one answer",
+  title: "",
 };
 
 type CastVote = (answer: Answer) => void;
@@ -476,12 +479,15 @@ function Countdown({ s, step }: { s: State; step: string }) {
 
 function UpNext({ s, session }: StageProps) {
   const { busy, online } = session;
+  if (s.phase === "card") return <span>Stays up until you go on</span>;
   const loading = s.phase === "loading";
   const step = loading
     ? "Starts anyway"
-    : s.index + 1 === s.total
+    : isLastStep(s)
       ? "Podium"
-      : "Next question";
+      : s.cardNext
+        ? "Title card"
+        : "Next question";
   return (
     <div className="row up-next">
       <span>
@@ -1079,7 +1085,8 @@ function LiveHeader({ session, s }: StageProps) {
   const { host, online } = session;
   const lobby = s.phase === "lobby",
     finished = s.phase === "finished",
-    asking = s.phase === "question";
+    asking = s.phase === "question",
+    card = s.phase === "card";
   return (
     <header className="row">
       <strong>
@@ -1094,9 +1101,9 @@ function LiveHeader({ session, s }: StageProps) {
           </>
         )}
       </strong>
-      {!lobby && !finished && (
+      {!lobby && !finished && !card && (
         <span>
-          {s.index + 1} / {s.total}
+          {questionNumber(s)} / {s.total}
         </span>
       )}
       {s.me && !isShow(s) && !s.secret && (
@@ -1115,7 +1122,7 @@ function LiveHeader({ session, s }: StageProps) {
       {host && <FullScreen />}
       {host && !finished && (
         <EndGame
-          counted={s.phase === "results"}
+          counted={s.phase === "results" || (card && questionNumber(s) > 0)}
           disabled={!online}
           podium={() => session.request("podium", expected(s))}
           close={() =>
@@ -1300,6 +1307,15 @@ function Round({ session, s, q }: StageProps & { q: Question }) {
   );
 }
 
+// What the main button does during a game.
+function nextStep(s: State) {
+  if (s.phase === "finished") return "Finish";
+  if (s.phase === "loading") return "Start anyway";
+  if (s.phase === "question") return "Reveal answers";
+  if (isLastStep(s)) return "Show podium";
+  return s.cardNext ? "Show title card" : "Next question";
+}
+
 function HostControls({ s, session, next }: StageProps & { next: () => void }) {
   const { busy, online } = session;
   const finished = s.phase === "finished",
@@ -1318,7 +1334,7 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
       {s.phase === "results" && s.question?.meme && (
         <LiveMeme key={s.index} meme={s.question.meme} />
       )}
-      {!!s.auto && (s.phase === "results" || s.phase === "loading") && (
+      {!!s.auto && ["results", "loading", "card"].includes(s.phase) && (
         <UpNext s={s} session={session} />
       )}
       {asking && (
@@ -1340,15 +1356,7 @@ function HostControls({ s, session, next }: StageProps & { next: () => void }) {
         screen={screen}
         onClick={finished ? () => session.request("end", expected(s)) : next}
       >
-        {finished
-          ? "Finish"
-          : s.phase === "loading"
-            ? "Start anyway"
-            : asking
-              ? "Reveal answers"
-              : s.index + 1 === s.total
-                ? "Show podium"
-                : "Next question"}
+        {nextStep(s)}
         <ArrowRight />
       </SteadyButton>
     </footer>
@@ -1365,6 +1373,7 @@ function Stage({
   if ((s.phase === "locked" || s.phase === "spotlight") && q)
     return <Reveal s={s} q={q} key={s.phase} />;
   if (s.phase === "golden") return <GoldenAnnouncement s={s} />;
+  if (s.phase === "card" && q) return <TitleCard q={q} host={host} />;
   if (s.phase === "lobby")
     return <Lobby s={s} session={session} network={network} next={next} />;
   if (s.phase === "loading")

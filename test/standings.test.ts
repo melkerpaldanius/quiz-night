@@ -53,6 +53,41 @@ test("spreadsheet formula prefixes are treated as text even after whitespace", (
   }
 });
 
+test("a game with teams gets a column for them, and places stay those of the players", () => {
+  const ranks = [
+    { name: "Ari", score: 900 },
+    { name: "Bo", score: 900 },
+    { name: "Cy", score: 0 },
+  ];
+  const teams = [
+    { name: "Foxes", score: 900, members: ["Bo"] },
+    { name: "=Owls", score: 450, members: ["Cy", "Ari"] },
+  ];
+  assert.equal(
+    standingsCsv(ranks, teams),
+    "\uFEFFPlace,Player,Points,Team\r\n" +
+      `1,"Ari",900,"'=Owls"\r\n1,"Bo",900,"Foxes"\r\n3,"Cy",0,"'=Owls"\r\n`,
+  );
+  // Nobody is without a team, but a file must not fail because of it.
+  assert.match(standingsCsv(ranks, []), /\r\n1,"Ari",900,""\r\n/);
+});
+
+test("games with and without teams compare as before", () => {
+  const ranks = [{ name: "Ari", score: 900 }];
+  const teams = [{ name: "Owls", score: 900, members: ["Ari"] }];
+  const plain = { title: "Friday", date: "2026-12-04", ranks };
+  const teamed = { title: "Saturday", date: "2026-12-05", ranks, teams };
+  const combined = combinedStandings([plain, teamed]);
+  assert.deepEqual(combined, [
+    { name: "Ari", score: 1800, games: 2, scores: [900, 900] },
+  ]);
+  assert.equal(
+    combinedStandingsCsv([plain, teamed], combined),
+    '\uFEFFPlace,Player,"Friday · 2026-12-04","Saturday · 2026-12-05",Games,Total\r\n' +
+      '1,"Ari",900,900,2,1800\r\n',
+  );
+});
+
 // Excel splits at semicolons in Swedish, Finnish and German, and does not see
 // that the quotes belong to a cell which began after a comma.
 test("a formula cannot hide behind another separator", () => {

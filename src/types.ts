@@ -14,7 +14,8 @@ export const kinds = [
   "rating",
   "cloud",
 ] as const;
-export type Kind = (typeof kinds)[number];
+// A title card stands between the questions and asks nothing. See src/cards.ts.
+export type Kind = (typeof kinds)[number] | "title";
 export type Answer = number[] | string;
 export type Motion = "glide" | "pop" | "bounce";
 // A draft can lack the photo. A saved quiz cannot.
@@ -22,6 +23,8 @@ export type Meme = { image?: string; text: string; motion: Motion };
 export type Question = {
   type: Kind;
   prompt: string;
+  // What a title card says under its heading.
+  text?: string;
   image?: string;
   stepPhoto?: boolean;
   options: { text: string; image?: string }[];
@@ -48,7 +51,7 @@ export type Quiz = {
 };
 // A quiz as the library lists it, without its photos.
 export type QuizSummary = Pick<Quiz, "id" | "title" | "theme"> & {
-  // How many there are.
+  // How many there are, without title cards.
   questions: number;
   // Changes when the saved quiz does.
   stamp: string;
@@ -61,6 +64,15 @@ export type Rank = {
   movement?: number;
   streak?: number;
 };
+// Players who share a score, beside their own.
+export type Team = {
+  name: string;
+  // What the members earned on average, not rounded.
+  score: number;
+  movement?: number;
+  // The names of the players.
+  members: string[];
+};
 export type Result = {
   hidden?: boolean;
   answer: Answer;
@@ -72,6 +84,8 @@ export type Report = {
   title: string;
   date: string;
   ranks: Rank[];
+  // Only from games with teams, the best one first.
+  teams?: Team[];
   rounds: {
     question: Question;
     results: Result[];
@@ -96,14 +110,23 @@ export type State = {
     | "locked"
     | "spotlight"
     | "results"
+    | "card"
     | "finished";
+  // The place in the quiz, title cards included. Messages refer to it.
   index: number;
+  // How many title cards there are up to here, which have no number.
+  cards?: number;
+  // A title card comes next, instead of a question or the podium.
+  cardNext?: boolean;
+  // Questions only.
   total: number;
   question?: Question;
   deadline: number;
   pictures?: string[];
   waiting?: number;
   ranks: Rank[];
+  // Only when the host has turned teams on.
+  teams?: Team[];
   count: number;
   // The host lets nobody new in.
   closed?: boolean;

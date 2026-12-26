@@ -1,4 +1,5 @@
 import { answerText } from "./answers.ts";
+import { isLastQuestion } from "./cards.ts";
 import { isClosest, offBy } from "./closest.ts";
 import { favorites, popularPoints } from "./popular.ts";
 import { fastestMs, worth } from "./scoring.ts";
@@ -133,7 +134,7 @@ export function playerVerdict(s: State, q: Question, mine?: Result) {
       title: popular ? "Outvoted!" : "Not quite!",
     };
   return {
-    kicker: s.index + 1 === s.total ? "Round over" : "Next one’s yours",
+    kicker: isLastQuestion(s) ? "Round over" : "Next one’s yours",
     title: popular ? "No vote" : isClosest(q) ? "No guess" : "No answer",
   };
 }

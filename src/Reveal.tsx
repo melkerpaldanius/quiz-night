@@ -21,6 +21,7 @@ import "./reveal.css";
 
 import { Picture } from "./Picture.tsx";
 import { answerText } from "./answers.ts";
+import { questionNumber } from "./cards.ts";
 import { isClosest } from "./closest.ts";
 import {
   closestVerdict,
@@ -332,7 +333,7 @@ export function GoldenAnnouncement({ s }: { s: State }) {
         <p className="show-kicker">Golden question</p>
         <h1>Worth twice as much!</h1>
         <p>
-          Question {s.index + 1} of {s.total}
+          Question {questionNumber(s)} of {s.total}
         </p>
       </div>
     </section>

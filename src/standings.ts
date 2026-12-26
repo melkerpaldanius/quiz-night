@@ -1,7 +1,8 @@
 import { reportedAnswer } from "./answers.ts";
 import { awardsPoints, place } from "./scoring.ts";
 import { seenAs } from "./text.ts";
-import type { Rank, Report } from "./types.ts";
+import { teamOf } from "./teams.ts";
+import type { Rank, Report, Team } from "./types.ts";
 
 function textCell(value: string) {
   // CSV quotes alone do not prevent spreadsheets from evaluating a formula, and
@@ -12,11 +13,14 @@ function textCell(value: string) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-export function standingsCsv(ranks: Rank[]) {
+export function standingsCsv(ranks: Rank[], teams?: Team[]) {
   // The byte-order mark helps Excel detect UTF-8 player names.
-  const rows = ["\uFEFFPlace,Player,Points"];
-  for (const { name, score } of ranks)
-    rows.push([place(ranks, score), textCell(name), score].join(","));
+  const rows = ["\uFEFFPlace,Player,Points" + (teams ? ",Team" : "")];
+  for (const { name, score } of ranks) {
+    const cells = [place(ranks, score), textCell(name), score];
+    if (teams) cells.push(textCell(teamOf(teams, name)?.name ?? ""));
+    rows.push(cells.join(","));
+  }
   return rows.join("\r\n") + "\r\n";
 }
 

@@ -647,6 +647,30 @@ test("a damaged report or assignment leaves the rest of the library usable", asy
   assert.match(library.warnings.join("\n"), /assignment is damaged/);
 });
 
+test("reports list their teams, and one from before teams stays as it was", async (t) => {
+  const { dir, data } = await fixture(t);
+  const ranks = [{ name: "Ari", score: 900 }];
+  const teams = [
+    { name: "Foxes", score: 900, members: ["Ari"] },
+    { name: "Owls", score: 1000 / 3, members: ["Bo", "Cy", "Di"] },
+  ];
+  const old = { title: "Old", date: "2026-01-02", ranks, rounds: [] };
+  const teamed = { ...old, title: "Teamed", teams };
+  const db = new DatabaseSync(join(dir, "sessions.sqlite"));
+  t.after(() => db.close());
+  for (const report of [old, teamed])
+    db.prepare("INSERT INTO reports(body) VALUES (?)").run(
+      JSON.stringify(report),
+    );
+  const { reports } = await data("library");
+  assert.deepEqual(reports, [
+    { id: "2", title: "Teamed", date: "2026-01-02", ranks, teams },
+    { id: "1", title: "Old", date: "2026-01-02", ranks },
+  ]);
+  assert.deepEqual(await data("report", { id: "1" }), old);
+  assert.deepEqual(await data("report", { id: "2" }), teamed);
+});
+
 test("a new quiz creation ID survives retries, conflicts and restart", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "quiz-create-"));
   let app = await launch(dir, 0);
@@ -781,6 +805,44 @@ test("a meme is saved with the quiz but left out of assignments and their report
   const report = await data("report", { id: reports[0].id });
   assert.equal(report.rounds[0].question.prompt, question.prompt);
   assert.ok(!JSON.stringify(report).includes("Told you so"));
+});
+
+test("title cards are saved with the quiz but left out of assignments and their reports", async (t) => {
+  const { data, post } = await fixture(t);
+  const [question] = photoQuiz.questions;
+  const card = {
+    type: "title",
+    prompt: "Round 1",
+    text: "Look closely",
+    image: photo,
+    options: [],
+    correct: [],
+    seconds: 20,
+  };
+  const quiz = { ...photoQuiz, questions: [card, question, card] };
+  await data("save", { quiz });
+  const { quiz: saved } = await data("quiz", { id: quiz.id });
+  assert.deepEqual(saved.questions, quiz.questions);
+  const { id } = await data("assign", { id: quiz.id });
+  const task = await data("task", { id });
+  assert.deepEqual(
+    task.questions.map(({ prompt }: { prompt: string }) => prompt),
+    [question.prompt],
+  );
+  const answers = [question.correct];
+  const { score } = await data("submit", { id, name: "Ari", answers });
+  assert.equal(score, 1000);
+  const { reports } = await data("library");
+  const { rounds } = await data("report", { id: reports[0].id });
+  assert.equal(rounds.length, 1);
+
+  await data("save", { quiz: { ...quiz, id: "only", questions: [card] } });
+  const refused = await post("assign", { id: "only" });
+  assert.equal(refused.status, 400);
+  assert.equal(
+    (await refused.json()).error,
+    "Add a question to this quiz first.",
+  );
 });
 
 test("an open assignment holds no accepted spelling, and any of them earns full points", async (t) => {

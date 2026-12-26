@@ -28,6 +28,15 @@ const party = {
     },
     { ...mascot.question, seconds: 45 },
     {
+      type: "title",
+      prompt: "Round 2: Snacks",
+      text: "Fill your glass first.\nWe start again at 21.15.",
+      image: mascot.question.image,
+      options: [],
+      correct: [],
+      seconds: 20,
+    },
+    {
       type: "popular",
       prompt: "Which is the best snack for a quiz night?",
       options: options("Popcorn", "Crisps", "Sweets", "Pizza"),
@@ -146,7 +155,7 @@ async function captureEditor(host) {
   const picker = host.getByLabel("Quiz to add from");
   await picker.selectOption(party.title);
   await host.locator(".qe-picks input").nth(1).check();
-  await host.locator(".qe-picks input").nth(3).check();
+  await host.locator(".qe-picks input").nth(4).check();
   await save("pick");
   await click(host, "Cancel");
 }
@@ -237,6 +246,12 @@ async function captureGame(host) {
   await capturePictures(host, ari, bo);
   await answer(host, phones, [0, 1, 1, 0]);
   await reveal(host, ari);
+  await click(host, "Show title card");
+  await Promise.all([inPhase(host, "card"), inPhase(ari, "card")]);
+  await host.waitForFunction(
+    () => document.querySelector(".title-card img").naturalWidth,
+  );
+  await pair("title-card", host, ari);
   await click(host, "Next question");
   await ari.locator("button.vote-tile").first().waitFor();
   await pair("popular", host, ari);

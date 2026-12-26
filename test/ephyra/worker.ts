@@ -182,6 +182,9 @@ class SessionDriver {
       case "pace":
         ack = d.call("pace", { ...screen, seconds: step.seconds });
         break;
+      case "teams":
+        ack = d.call("teams", { ...screen, count: step.count });
+        break;
       case "approve":
         ack = d.call("approve", {
           ...screen,
@@ -233,6 +236,9 @@ class SessionDriver {
           index: step.index,
           answer: onScreen(d.view?.question, step.answer),
         });
+        break;
+      case "team":
+        ack = d.call("team", { pin, team: step.team });
         break;
       case "ready":
         d.call("picturesReady", { pin, index: step.index });
