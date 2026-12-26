@@ -25,7 +25,10 @@ export function usePlayer() {
     latest = sound;
     const { signal } = (attempt.current = new AbortController());
     const tell = (outcome: Outcome) => {
-      if (!signal.aborted) report({ place, outcome });
+      if (signal.aborted) return;
+      report({ place, outcome });
+      // Firefox can send ended after a failure in its audio output.
+      if (outcome === "broken") stop();
     };
     const begin = (data: string) => {
       signal.throwIfAborted();
@@ -42,9 +45,11 @@ export function usePlayer() {
     const started = src.startsWith("data:")
       ? begin(src)
       : loadSound(src, signal).then(begin);
-    started.catch((e: Error) =>
-      tell(e.name === "NotAllowedError" ? "refused" : "broken"),
-    );
+    started.catch((e: Error) => {
+      if (e.name === "AbortError") tell("done");
+      else if (e.name === "NotAllowedError") tell("refused");
+      else tell("broken");
+    });
   }
   function finish(place: string) {
     stop();

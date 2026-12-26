@@ -206,6 +206,46 @@ test("a sound that cannot be played is reported, and the game goes on with its m
   assert.equal(await alert.count(), 0);
 });
 
+test("a playback error stays visible when the browser goes on to the end", async (t) => {
+  const s = await stage(t);
+  const { page, show, button } = s;
+  await start(s);
+  await show("question", { question: asked(long) });
+  await page.waitForFunction("window.sound && sound.currentTime > 0");
+  const fire = (type: string) =>
+    page.evaluate((type) => {
+      (window as any).sound.dispatchEvent(new Event(type));
+    }, type);
+  const alert = page.getByRole("alert");
+  await fire("error");
+  await alert.filter({ hasText: "The sound could not be played" }).waitFor();
+  // Firefox sends ended after a failure in its audio output.
+  await fire("ended");
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await button("Stop sound").waitFor();
+  assert.equal(await alert.count(), 0);
+});
+
+test("a pause before playback starts allows replay without a warning", async (t) => {
+  const s = await stage(t);
+  const { page, show, button } = s;
+  await start(s);
+  await page.evaluate(() => {
+    const { play } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = () => {
+      HTMLMediaElement.prototype.play = play;
+      return Promise.reject(new DOMException("Playback paused", "AbortError"));
+    };
+  });
+  await show("question", { question: asked(long) });
+  const alert = page.getByRole("alert");
+  const replay = button("Play sound again");
+  await replay.or(alert).waitFor();
+  assert.equal(await alert.count(), 0, "a pause is a normal end to playback");
+  await replay.click();
+  await button("Stop sound").waitFor();
+});
+
 test("the volume and the mute button work on the sound, also on the next one", async (t) => {
   const s = await stage(t);
   const { page, show, read } = s;
