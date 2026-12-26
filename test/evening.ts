@@ -77,6 +77,12 @@ export async function evening(
     return response.json();
   }
   for (const quiz of quizzes) await api("save", { quiz });
+  // Everything that the server keeps, photos included, newest first.
+  const saved = async (): Promise<Quiz[]> => {
+    const list: { id: string }[] = (await api("library")).quizzes;
+    const whole = await Promise.all(list.map(({ id }) => api("quiz", { id })));
+    return whole.map(({ quiz }) => quiz);
+  };
   async function open(path = "/", width = 375, height = 720) {
     const page = await browser.newPage({
       viewport: { width, height },
@@ -103,5 +109,5 @@ export async function evening(
     await click(page, "Join game");
     return page;
   }
-  return { api, open, host, player };
+  return { api, saved, open, host, player };
 }

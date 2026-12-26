@@ -30,6 +30,7 @@ async function serve(
       body: JSON.stringify(body),
     });
   const library = async () => (await post("library")).json();
+  const whole = async (id: string) => (await post("quiz", { id })).json();
   function connect(token?: string) {
     const socket = io(app.url, {
       auth: { token },
@@ -40,21 +41,22 @@ async function serve(
     return (event: string, body: object = {}) =>
       socket.timeout(5000).emitWithAck(event, body);
   }
-  return { ...app, close, dir, post, library, connect };
+  return { ...app, close, dir, post, library, whole, connect };
 }
 
 test("a phone on the network can do nothing that belongs to a host", async (t) => {
-  const { post, library, connect, secret } = await serve(t);
-  const { quizzes, versions } = await library();
-  const [quiz] = quizzes;
+  const { post, library, whole, connect, secret } = await serve(t);
+  const { quizzes } = await library();
+  const { quiz, version } = await whole(quizzes[0].id);
   const { id } = await (await post("assign", { id: quiz.id })).json();
   const hostOnly = {
     pair: {},
     network: {},
     library: {},
+    quiz: { id: quiz.id },
     report: { id: "1" },
-    save: { quiz: { ...quiz, title: "Taken" }, version: versions[quiz.id] },
-    delete: { id: quiz.id, version: versions[quiz.id] },
+    save: { quiz: { ...quiz, title: "Taken" }, version },
+    delete: { id: quiz.id, stamp: quizzes[0].stamp },
     assign: { id: quiz.id },
     stop: { id },
     generate: { topic: "Cats" },
@@ -117,9 +119,9 @@ test("a quiz may be as large as the guide says, and a larger one is explained", 
 
 test("a deleted starter quiz stays away after a restart, and a new quiz comes first", async (t) => {
   const first = await serve(t);
-  const { quizzes, versions } = await first.library();
-  const [gone] = quizzes;
-  await first.post("delete", { id: gone.id, version: versions[gone.id] });
+  const { quizzes } = await first.library();
+  const { quiz: gone } = await first.whole(quizzes[0].id);
+  await first.post("delete", { id: gone.id, stamp: quizzes[0].stamp });
   const quiz = { ...gone, id: "", title: "Brand new" };
   await first.post("save", { quiz });
   await first.close();

@@ -91,40 +91,56 @@ function pairingActions(secret: string, hosts: Set<string>) {
   return { pair, redeem };
 }
 
-// Saves a quiz, or deletes one when there is none to save.
-function change(
-  store: Store,
-  quiz: Quiz | undefined,
-  { body, id }: Call,
-): Reply {
+const changedElsewhere = () =>
+  fail(
+    "Quiz changed on another device. Use Copy quiz to keep this draft, then reload and paste it into a new quiz.",
+    409,
+  );
+const validKey = (key: unknown): key is string =>
+  typeof key === "string" && /^[a-zA-Z0-9-]{1,100}$/.test(key);
+
+function save(store: Store, quiz: Quiz, { body, id }: Call): Reply {
   const { creationId } = body;
   if (
     creationId !== undefined &&
-    (!validOperationId(creationId) ||
-      !quiz ||
-      quiz.id ||
-      body.version !== undefined)
+    (!validOperationId(creationId) || quiz.id || body.version !== undefined)
   )
     return fail("Invalid quiz creation ID");
-  const key = creationId ?? (quiz?.id || id || randomUUID());
-  if (!/^[a-zA-Z0-9-]{1,100}$/.test(key))
-    return fail("Invalid quiz identifier");
+  const key = creationId ?? (quiz.id || id || randomUUID());
+  if (!validKey(key)) return fail("Invalid quiz identifier");
   const current = version(store.get(key));
-  const saved = quiz && { ...quiz, id: key };
+  const saved = { ...quiz, id: key };
+  const done = () =>
+    reply({ id: key, version: version(saved), stamp: store.stamp(key) });
   // The reply to the same request may have been lost. What it asked for is
   // already so, and only something else is a conflict.
-  if (current === version(saved)) return reply({ id: key, version: current });
-  if (current !== body.version)
-    return fail(
-      "Quiz changed on another device. Use Copy quiz to keep this draft, then reload and paste it into a new quiz.",
-      409,
-    );
-  if (!saved) {
-    store.delete(key);
-    return reply({ id: key });
-  }
+  if (current === version(saved)) return done();
+  if (current !== body.version) return changedElsewhere();
   store.save(saved);
-  return reply({ id: key, version: version(saved) });
+  return done();
+}
+
+// The list knows a quiz by its stamp. A page that was open while Quiz Night was
+// updated from 1.1 sends a version instead.
+function remove(store: Store, { body, id }: Call): Reply {
+  if (!validKey(id)) return fail("Invalid quiz identifier");
+  const stamp = store.stamp(id);
+  const known =
+    body.stamp === undefined
+      ? body.version === version(store.get(id))
+      : body.stamp === stamp;
+  // A quiz that is already gone is what a repeated request asked for.
+  if (stamp && !known) return changedElsewhere();
+  store.delete(id);
+  return reply({ id });
+}
+
+// One quiz with its photos, and the version that a save has to name.
+function open(store: Store, id: string): Reply {
+  const quiz = store.get(id);
+  return quiz
+    ? large({ quiz, version: version(quiz) })
+    : fail("Quiz missing. Refresh the library.", 404);
 }
 
 // A refused quiz is the host's to fix. Storage errors are not.
@@ -237,7 +253,6 @@ function library({ db, store, port, now }: ApiOptions, laptop: boolean) {
   return large({
     quizzes,
     warnings,
-    versions: Object.fromEntries(quizzes.map((q) => [q.id, version(q)])),
     addresses: addresses(),
     port: port(),
     laptop,
@@ -281,11 +296,12 @@ export function createApi(options: ApiOptions) {
     ["network", () => reply({ addresses: addresses(), port: port() })],
     ["report", ({ id }) => report(db, store, id)],
     ["library", ({ laptop }) => library(options, laptop)],
+    ["quiz", ({ id }) => open(store, id)],
     [
       "save",
-      (call) => refusing(() => change(store, validate(call.body.quiz), call)),
+      (call) => refusing(() => save(store, validate(call.body.quiz), call)),
     ],
-    ["delete", (call) => refusing(() => change(store, undefined, call))],
+    ["delete", (call) => refusing(() => remove(store, call))],
     ["assign", ({ id }) => assign(db, store, id)],
     [
       "stop",

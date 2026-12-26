@@ -1,11 +1,12 @@
 import { Picture } from "./Picture.tsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { insertQuestions } from "./draft.ts";
 import { kindNames } from "./quiz.ts";
-import type { Quiz } from "./types.ts";
+import type { Quiz, QuizSummary } from "./types.ts";
 
 type Props = {
-  library: Quiz[];
+  library: QuizSummary[];
+  load: (id: string) => Promise<Quiz>;
   state: {
     draft: Quiz;
     index: number;
@@ -16,7 +17,7 @@ type Props = {
   };
 };
 
-export const otherQuizzes = (library: Quiz[], draft: Quiz) =>
+export const otherQuizzes = (library: QuizSummary[], draft: Quiz) =>
   library.filter(({ id }) => id !== draft.id);
 
 function Picks({
@@ -50,14 +51,34 @@ function Picks({
   );
 }
 
+// The chosen quiz with its photos. Only the latest choice counts.
+function useChoice(id: string, load: Props["load"]) {
+  const [found, show] = useState<{ id: string; quiz?: Quiz; error?: string }>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let current = true;
+    show(undefined);
+    load(id).then(
+      (quiz) => current && show({ id, quiz }),
+      (e) => current && show({ id, error: (e as Error).message }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, attempt]);
+  const { quiz, error } = found?.id === id ? found : {};
+  return { quiz, error, retry: () => retry(attempt + 1) };
+}
+
 // Copies questions from another quiz into the draft, after the current one.
-export function QuestionPicker({ library, state }: Props) {
+export function QuestionPicker({ library, load, state }: Props) {
   const { draft, index, edit, setIndex, setPanel, setError } = state;
   const quizzes = otherQuizzes(library, draft);
   const [id, choose] = useState(quizzes[0].id);
   const [ticked, tick] = useState<number[]>([]);
-  const quiz = quizzes.find((q) => q.id === id) ?? quizzes[0];
+  const { quiz, error, retry } = useChoice(id, load);
   function add() {
+    if (!quiz) return;
     const picked = quiz.questions.filter((_, i) => ticked.includes(i));
     try {
       const questions = insertQuestions(draft, index, picked);
@@ -73,7 +94,7 @@ export function QuestionPicker({ library, state }: Props) {
     <section className="qe-panel" aria-label="Add from another quiz">
       <select
         aria-label="Quiz to add from"
-        value={quiz.id}
+        value={id}
         onChange={(e) => {
           choose(e.target.value);
           tick([]);
@@ -85,8 +106,19 @@ export function QuestionPicker({ library, state }: Props) {
           </option>
         ))}
       </select>
-      <Picks quiz={quiz} ticked={ticked} tick={tick} />
-      <button disabled={!ticked.length} onClick={add}>
+      {quiz ? (
+        <Picks quiz={quiz} ticked={ticked} tick={tick} />
+      ) : error ? (
+        <p role="alert">
+          {error}{" "}
+          <button type="button" className="secondary" onClick={retry}>
+            Retry
+          </button>
+        </p>
+      ) : (
+        <p role="status">Loading the quiz…</p>
+      )}
+      <button disabled={!quiz || !ticked.length} onClick={add}>
         {ticked.length > 1
           ? `Add ${ticked.length} questions`
           : "Add question to quiz"}
