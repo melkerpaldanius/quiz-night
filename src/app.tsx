@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io } from "socket.io-client";
-import { qr } from "./qr.ts";
 import {
   ChartColumn,
   Wifi,
@@ -153,7 +152,9 @@ function useNetwork(path: string) {
   useEffect(() => {
     if (!url) return;
     let current = true;
-    qr(url)
+    // Phones never draw a QR code, so they do not wait for this either.
+    import("./qr.ts")
+      .then(({ qr }) => qr(url))
       .then((src) => {
         if (current) setCode({ url, src });
       })
