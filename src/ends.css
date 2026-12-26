@@ -246,7 +246,7 @@
     max-height: 5vh;
   }
   .live-tv .ends[data-wordy] .end-thing {
-    font-size: 0.72em;
+    font-size: 0.66em;
   }
   .live-tv
     .live-prompt:has(~ .ends[data-many], ~ fieldset .ends[data-many])
