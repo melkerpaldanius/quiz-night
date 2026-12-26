@@ -6,12 +6,17 @@ import type { Rank, Result, State } from "./types.ts";
 // The lobby and "4 / 12 answered" need the names. They stay in the order in
 // which people joined, because a sorted list would tell the places.
 export const namesOnly = (ranks: Rank[]): Rank[] =>
-  ranks.map(({ name }) => ({ name, score: 0 }));
+  ranks.map(({ name, animal }) => ({
+    name,
+    score: 0,
+    ...(animal && { animal }),
+  }));
 
 // A streak counts the player's own correct answers and says nothing of others.
-export const withoutTotal = ({ name, streak }: Rank): Rank => ({
+export const withoutTotal = ({ name, animal, streak }: Rank): Rank => ({
   name,
   score: 0,
+  ...(animal && { animal }),
   ...(streak !== undefined && { streak }),
 });
 

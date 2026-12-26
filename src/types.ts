@@ -1,3 +1,5 @@
+import type { Animal } from "./animals.ts";
+
 export const kinds = [
   "single",
   "multi",
@@ -47,6 +49,8 @@ export type Quiz = {
 export type Rank = {
   name: string;
   score: number;
+  // Reports up to 1.1.0 have none.
+  animal?: Animal;
   movement?: number;
   streak?: number;
 };

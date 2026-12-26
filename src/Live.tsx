@@ -30,6 +30,8 @@ import { CheerButtons, CheerDisplay } from "./Cheers.tsx";
 import { Reader, useReader } from "./Reader.tsx";
 import { photoSharpness } from "./animation.ts";
 import { Picture } from "./Picture.tsx";
+import { animals, pickAnimal, type Animal } from "./animals.ts";
+import { Critter } from "./Critter.tsx";
 import { Mark } from "./Owl.tsx";
 import { Board } from "./Board.tsx";
 import {
@@ -502,7 +504,12 @@ function UpNext({ s, session }: StageProps) {
   );
 }
 
-type Identity = { name: string; token?: string; joinKey?: string };
+type Identity = {
+  name: string;
+  animal?: Animal;
+  token?: string;
+  joinKey?: string;
+};
 function identityFor(pin: string): Identity | undefined {
   try {
     return (
@@ -531,6 +538,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   const [state, update] = useState<State>();
   const [pin, setPin] = useState(initialPin);
   const [name, setName] = useState("");
+  const [animal, setAnimal] = useState(() => pickAnimal());
   const [error, setError] = useState("");
   const [online, connect] = useState(socket.connected);
   const [busy, wait] = useState(false);
@@ -572,6 +580,8 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     setPin,
     name,
     setName,
+    animal,
+    setAnimal,
     error,
     setError,
     online,
@@ -582,7 +592,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     muted,
     mute,
     audio,
-    join: (pin: string, name: string) => join(connection, pin, name),
+    join: (pin: string, name: string) => join(connection, pin, name, animal),
     request: (event: string, data: object, done?: (ack: Ack) => void) =>
       request(connection, event, data, done),
   };
@@ -704,7 +714,12 @@ function request(
   });
 }
 
-function join(session: Connection, code: string, nickname: string) {
+function join(
+  session: Connection,
+  code: string,
+  nickname: string,
+  animal?: Animal,
+) {
   const { identity, activeCode } = session;
   const saved =
     activeCode.current === code ? identity.current : identityFor(code);
@@ -713,6 +728,7 @@ function join(session: Connection, code: string, nickname: string) {
       ? saved
       : {
           name: nickname,
+          animal,
           joinKey: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
             n.toString(16).padStart(2, "0"),
           ).join(""),
@@ -897,6 +913,32 @@ function listen(session: Connection) {
   };
 }
 
+function PickAnimal({
+  animal: chosen,
+  choose,
+}: {
+  animal: Animal;
+  choose: (animal: Animal) => void;
+}) {
+  return (
+    <fieldset className="pick-animal">
+      <legend>Your animal</legend>
+      {animals.map((animal) => (
+        <label key={animal}>
+          <input
+            type="radio"
+            name="animal"
+            aria-label={animal[0].toUpperCase() + animal.slice(1)}
+            checked={animal === chosen}
+            onChange={() => choose(animal)}
+          />
+          <Critter animal={animal} />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function JoinFields({ session }: { session: Session }) {
   const { pin, name, setPin, setName, setError, online, busy } = session;
   return (
@@ -939,6 +981,7 @@ function JoinFields({ session }: { session: Session }) {
           Suggest a name
         </button>
       </div>
+      <PickAnimal animal={session.animal} choose={session.setAnimal} />
       <button disabled={!online || busy || !name.trim() || pin.length !== 6}>
         Join game <ArrowRight />
       </button>
@@ -1042,7 +1085,9 @@ function LiveHeader({ session, s }: StageProps) {
             <Mark /> Quiz Night
           </>
         ) : (
-          s.me?.name
+          <>
+            <Critter animal={s.me?.animal} /> {s.me?.name}
+          </>
         )}
       </strong>
       {!lobby && !finished && (
@@ -1158,7 +1203,11 @@ function Lobby({
               }
             />
           ) : (
-            s.ranks.map((p) => <span key={p.name}>{p.name}</span>)
+            s.ranks.map(({ name, animal }) => (
+              <span key={name}>
+                <Critter animal={animal} /> {name}
+              </span>
+            ))
           )}
         </div>
         {host && <StartControls session={session} s={s} next={next} />}

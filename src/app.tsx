@@ -44,6 +44,7 @@ import { isScored, place } from "./scoring.ts";
 import { describeRound } from "./report.ts";
 import { answerText, letterOf } from "./answers.ts";
 import type { Answer, Question, Quiz, Report } from "./types.ts";
+import { Critter } from "./Critter.tsx";
 import { Mark, Nightscape } from "./Owl.tsx";
 import "./home.css";
 
@@ -463,7 +464,7 @@ function Reports({ reports }: { reports: Library["reports"] }) {
               <ol>
                 {r.ranks.map((p) => (
                   <li key={p.name} value={place(r.ranks, p.score)}>
-                    {p.name} · {p.score} pts
+                    <Critter animal={p.animal} /> {p.name} · {p.score} pts
                   </li>
                 ))}
               </ol>

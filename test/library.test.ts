@@ -217,7 +217,10 @@ test("reports fetch rounds on expansion, show participation counts and recover f
   );
   await page.getByText(/0 votes · 3 skipped/).waitFor();
   assert.deepEqual(reads, ["First"]);
-  await page.locator("summary").filter({ hasText: /Second ·/ }).click();
+  await page
+    .locator("summary")
+    .filter({ hasText: /Second ·/ })
+    .click();
   await page.getByText(/Missing image/).waitFor();
   await click("Retry");
   // The error disappears before the new request is sent, so wait for its rounds.
@@ -396,6 +399,31 @@ test("game startup blocks competing navigation and restores controls on timeout"
   }
   await page.clock.fastForward(6000);
   await page.getByRole("button", { name: "Start game", exact: true }).waitFor();
+});
+
+test("a report shows the animals of its players, and an older one does without", async (t) => {
+  const report = (id: string, animal?: string) => ({
+    id,
+    title: "Night " + id,
+    date: "2026-12-26T20:00:00.000Z",
+    ranks: [{ name: "Ari", score: 900, ...(animal && { animal }) }],
+  });
+  const reports = [report("2", "fox"), report("1"), report("0", "unicorn")];
+  const { page, click } = await fixture(t, (action) =>
+    action === "report"
+      ? { ...reports[0], rounds: [] }
+      : { ...library, reports },
+  );
+  await click("Reports");
+  for (const [i, count] of [1, 0, 0].entries()) {
+    const sheet = page
+      .locator("details.sheet")
+      .filter({ hasText: reports[i].title + " ·" });
+    if (i) await sheet.locator("summary").first().click();
+    const place = sheet.getByRole("listitem");
+    assert.equal((await place.innerText()).trim(), "Ari · 900 pts");
+    assert.equal(await place.locator(".critter").count(), count);
+  }
 });
 
 test("reports distinguish multiple answers from an ordered sequence", async (t) => {
