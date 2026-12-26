@@ -369,7 +369,7 @@ async function snapshot(
   tasks: string[],
   reply: Json,
 ) {
-  const library = (await post("library", {})).body;
+  const library = (await post("library", { summaries: true })).body;
   const whole: Json[] = [];
   for (const { id } of library.quizzes)
     whole.push((await post("quiz", { id })).body);
@@ -408,7 +408,7 @@ async function storage({ steps }: { steps: Json[] }) {
   const log: Json[] = [];
   try {
     // Remove the starters so that the model begins with an empty library.
-    const first = await post("library", {});
+    const first = await post("library", { summaries: true });
     for (const q of first.body.quizzes)
       await post("delete", { id: q.id, stamp: q.stamp });
 
