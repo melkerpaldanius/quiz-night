@@ -32,6 +32,51 @@ behavior, and Ephyra complements that coverage. Inspect individual Fallow findin
 infers coverage from imports. Standalone scripts can be proper entry points in
 [the Fallow configuration](../.fallowrc.json). Keep the lint list focused on known errors.
 
+## Deterministic replay
+
+`npm run test:integration` includes a small replay against the reviewed
+[`baseline-v1.json`](../test/replay/baseline-v1.json). It watches a golden scoring round,
+a typed answer with approval and a moderated word cloud. It checks ties, secret standings, a pause,
+reconnect, an old-format import, export, practice, saved reports, CSV and assignment storage. New fields
+omitted from this projection are still visible in the full run.
+
+To compare checkouts, build both with Node.js 24 or newer. The reference for fixture v1 is
+`586cee037e9921acc75bd824b8591026ddbbe9ec`, with successful [Quiz checks](https://github.com/melkerpaldanius/quiz-night/actions/runs/52115422173)
+and [Release rehearsal](https://github.com/melkerpaldanius/quiz-night/actions/runs/52115422162).
+
+```sh
+git worktree add --detach ../quiz-replay-baseline 586cee037e9921acc75bd824b8591026ddbbe9ec
+(cd ../quiz-replay-baseline && npm ci && npm run build)
+npm ci
+npm run build
+npm run test:replay -- ../quiz-replay-baseline
+```
+
+The full replay uses all 17 question types and a title card. The same synthetic quiz and events go to both
+checkouts. It compares complete role-specific state and protocol events for a controlling host, a second
+host-authorized shared display and phones. It includes same-points scoring in the fast game and speed
+scoring in the full one, media readiness and shared-screen sound references, approval and concealment,
+a missed deadline and reconnects. The file probe uses the target revision's own validation, editor, JSON
+export, practice and CSV functions. The storage probe runs the real local HTTP API against temporary SQLite
+and media, including restart, revision conflict, first-attempt deduplication and reopening a saved report.
+[legacy-v1.json](../test/replay/legacy-v1.json) is a synthetic old-format quiz with a hexadecimal number key
+and inline PNG. The wrapper's version identifies the fixture, while the quiz follows the old file format.
+
+The runner uses the existing Ephyra worker and settings samples. Clock and shuffle control run only in
+disposable child processes. Date and deadlines remain observable. Normalization aliases generated IDs
+and media URLs consistently, masks the synthetic room PIN and removes only environment-dependent LAN
+address/port values. Array order, field presence, scores, answers, visibility and relationships remain
+part of the comparison. The runner reports the first differing field. Record intentional changes and
+review them against the guide and independent tests before updating the contract. This fixture records no
+intentional behavior change. The seam follows [Fowler's Legacy Seam](https://martinfowler.com/bliki/LegacySeam.html).
+
+For the packaged boundary, run `npm run package` in both checkouts and add `--package` to the replay command.
+It then runs the existing native launcher smoke test on both ZIPs. It does not compare ZIP bytes. Keep
+the regular browser and 20-phone rehearsal, which catch browser rendering, network and native platform
+behavior absent from the recorded state. The replay does not add provider behavior, real venue/device
+coverage, failure injection or another exhaustive settings matrix. Keep #153 fault injection, #155
+settings pairs and triples, and the independent Ephyra model as complementary checks.
+
 ## Where behavior belongs
 
 - [Question kinds](../src/kinds.ts) is the source for whether a kind has a key, offers answers or accepts
