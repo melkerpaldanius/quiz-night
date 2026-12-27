@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import { isLocalHost } from "./identity.ts";
+import { automaticDelay, awayAtLock, canVote, votingDeadline } from "./votingDeadline.ts";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { isAnimal } from "./animals.ts";
@@ -473,13 +474,14 @@ const hasScreen = (g: Session) => [...g.viewers.values()].includes(null);
 // How long a game that moves on by itself stays where a host would press a
 // button. Nothing when it has to wait for one.
 function stay(g: Session, { loadingMs = 20_000 }: Timings) {
-  if (!g.auto || !hasScreen(g)) return;
-  // A pause can come a step too late. It holds the next results, because only
-  // they have a button to go on.
-  if (g.phase === "loading") return loadingMs;
-  if (g.paused) return;
-  const { meme } = g.quiz.questions[g.index];
-  return Math.round(1000 * Math.max(g.auto, meme ? memeTime(meme.text) : 0));
+  const meme = g.quiz.questions[g.index]?.meme;
+  return automaticDelay({
+    auto: g.auto,
+    hasScreen: hasScreen(g),
+    phase: g.phase,
+    paused: g.paused,
+    mediaSeconds: meme ? memeTime(meme.text) : 0,
+  }, loadingMs);
 }
 
 // Starts the countdown over, or clears it. Every other phase has its own timer.
@@ -505,23 +507,16 @@ function stop(room: Room, g: Session, error: string): Reply {
 const aMinute = 60_000;
 const timeFor = (g: Session) => 1000 * g.quiz.questions[g.index].seconds;
 
-// When the question ends, if it does so without a host. The time is up, or
-// nobody is left to wait for.
-function endOfVoting(
-  g: Session,
-  { allInMs = 1200, lostMs = aMinute }: Timings,
-) {
-  const timeUp = g.untimed ? Infinity : g.deadline;
-  if (g.answeredAt === undefined || !(g.untimed || g.auto)) return timeUp;
-  let end = g.answeredAt + allInMs;
-  for (const { vote, away, lostAt } of g.players.values()) {
-    if (vote || away) continue;
-    // With a clock, a phone that dropped out may be back before time is up.
-    if (!g.untimed || lostAt === undefined) return timeUp;
-    // Phones fall asleep between the questions, and wake up when one opens.
-    end = Math.max(end, Math.max(lostAt, g.openedAt) + lostMs);
-  }
-  return Math.min(end, timeUp);
+// Keep the room's live players behind the pure deadline decision.
+function endOfVoting(g: Session, timings: Timings) {
+  return votingDeadline({
+    untimed: g.untimed,
+    auto: g.auto,
+    deadline: g.deadline,
+    openedAt: g.openedAt,
+    answeredAt: g.answeredAt,
+    players: g.players.values(),
+  }, timings);
 }
 
 // Every answer, arrival and lost phone can change who is left to wait for.
@@ -556,11 +551,7 @@ function lock(room: Room, g: Session) {
   // Freeze eligibility when voting closes. Late joins can watch the reveal.
   const players = [...g.players.values()];
   for (const player of players) {
-    const { vote, lostAt } = player;
-    player.away =
-      !vote &&
-      lostAt !== undefined &&
-      (lostAt <= g.openedAt || Date.now() - lostAt >= lostMs);
+    player.away = awayAtLock(player, g.openedAt, Date.now(), lostMs);
   }
   recordRound(g, players);
   timedPhase(g, "locked", timings.lockedMs, () => {
@@ -866,16 +857,11 @@ function castVote(
   const g = room.current;
   const player = g?.viewers.get(socket);
   const now = Date.now();
-  if (
-    !player ||
-    !g ||
-    g.phase !== "question" ||
-    index !== g.index ||
-    (!g.untimed && now >= g.deadline)
-  )
-    return { error: "Voting is closed" };
-  if (player.vote) return { error: "Already voted" };
-  const q = g.quiz.questions[index];
+  if (!player || !g) return { error: "Voting is closed" };
+  const decision = canVote(g, index, now, !!player.vote);
+  if (decision === "closed") return { error: "Voting is closed" };
+  if (decision === "duplicate") return { error: "Already voted" };
+  const q = g.quiz.questions[g.index];
   if (!valid(q, answer)) return { error: "Invalid answer" };
   const { samePoints } = g.quiz;
   const left = samePoints ? 1 : (g.deadline - now) / timeFor(g);
