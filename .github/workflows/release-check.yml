@@ -86,6 +86,8 @@ jobs:
         with:
           name: quiz-night
           path: release
+      - name: Break the downloaded ZIP for the CI gate trial
+        run: printf "invalid quiz ZIP" > "release/Quiz Night.zip"
       - run: npm run verify:release
         env:
           PLAYERS: "20"
