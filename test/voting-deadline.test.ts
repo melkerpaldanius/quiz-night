@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { votingDeadline } from "../src/votingDeadline.ts";
+import { automaticDelay, awayAtLock, canVote, votingDeadline } from "../src/votingDeadline.ts";
 
 test("voting deadline follows clock, completion and lost players", () => {
   const game = {
@@ -47,7 +47,25 @@ test("voting deadline follows clock, completion and lost players", () => {
   );
 });
 
-import { canVote, awayAtLock, automaticDelay } from "../src/votingDeadline.ts";
+test("voting deadline caps completion and starts lost grace at opening", () => {
+  const game = {
+    auto: true,
+    deadline: 2300,
+    openedAt: 1000,
+    answeredAt: 2000,
+    players: [{ vote: true }],
+  };
+  assert.equal(votingDeadline(game, { allInMs: 500 }), 2300);
+  assert.equal(
+    votingDeadline({
+      ...game,
+      untimed: true,
+      players: [{ vote: false, lostAt: 700 }],
+    }, { allInMs: 500, lostMs: 2000 }),
+    3000,
+  );
+  assert.equal(votingDeadline(game, { allInMs: 100 }), 2100);
+});
 
 test("vote eligibility treats the deadline as exclusive and rejects stale or duplicate votes", () => {
   const state = { phase: "question", index: 3, deadline: 5000, untimed: false };
@@ -59,7 +77,7 @@ test("vote eligibility treats the deadline as exclusive and rejects stale or dup
     "closed",
   );
   assert.equal(canVote(state, 3, 4999, true), "duplicate");
-  assert.equal(canVote(state, 2, 5000, true), "closed");
+  assert.equal(canVote(state, 3, 5000, true), "closed");
   assert.equal(canVote({ ...state, untimed: true }, 3, 9000, false), "accept");
 });
 
@@ -87,6 +105,7 @@ test("automatic delay accounts for pause, host presence, loading and media", () 
     mediaSeconds: 8,
   };
   assert.equal(automaticDelay(game), 8000);
+  assert.equal(automaticDelay({ ...game, mediaSeconds: 0 }), 5000);
   assert.equal(automaticDelay({ ...game, hasScreen: false }), undefined);
   assert.equal(automaticDelay({ ...game, paused: true }), undefined);
   assert.equal(
