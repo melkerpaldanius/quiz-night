@@ -298,7 +298,7 @@ The app works without any settings. To change one, set the variable before you s
 | The host opens an old version | Finish the current game, stop its server, launch the updated copy and have players reopen the new join link. |
 | Port 3000 is busy | Read the actual URL in the terminal. To choose a specific port in Bash, run `PORT=3030 npm start` from a built source copy. |
 
-For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Choose a group size from 1 to 100, import **Phone test/Phone check.json** and follow the 18-round worksheet. Try it on the actual Wi-Fi and phones before a large event.
+For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Choose a group size from 1 to 100, import **Phone test/Phone check.json** and follow the 19-round worksheet. Try it on the actual Wi-Fi and phones before a large event.
 
 ## Network and saved data
 
@@ -329,7 +329,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | `npm run quality` | Runs the same [Fallow](https://github.com/fallow-rs/fallow) checks as CI on branch pushes and pull requests. A score below 90/100, any measured function over 60 lines, a circular import or an import that crosses the layers in `.fallowrc.json` fails the check. The goal is above 95/100. Downloads a pinned version the first time. |
 | `npm run lint` | Checks `src/` with [oxlint](https://oxc.rs), as CI does on branch pushes and pull requests. Finds errors that disappear without a trace and promises that nobody waits for. |
 | `npm run screens` | Captures the pictures in `docs/screens` again from the built app, with sample data. Run it after a visible change. |
-| `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
+| `npm test` | Builds the app, runs all `test/*.test.ts` files and the Chrome editor suite. Ollama is simulated. The release workflow checks native ZIP launchers. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
 | `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 19 rounds, saved scores and restart with 20 players by default. |
