@@ -57,8 +57,9 @@ python3 scripts/security/scan.py zizmor /path/to/tools/zizmor scripts/security/z
 python3 scripts/security/scan.py gitleaks /path/to/tools/gitleaks
 ```
 
-The controls create synthetic findings in a temporary copy, verify clean,
-finding and recovery exits, then remove the copy. The Gitleaks fixture also
+The controls verify clean, finding and recovery exits in an isolated
+synthetic checkout. The repository scan runs separately, so a new repository
+finding reaches the scan step even when the controls pass. The Gitleaks fixture also
 checks that an inline allow comment cannot suppress it. Unit tests cover
 exception expiry, exact matching, digest failure and sanitized tool errors.
 

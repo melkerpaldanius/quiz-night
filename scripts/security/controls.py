@@ -2,7 +2,6 @@
 """Exercise clean, inert finding and restored states without printing fixtures."""
 import random
 from pathlib import Path
-import shutil
 import string
 import subprocess
 import sys
@@ -15,7 +14,7 @@ SCAN = ROOT / "scripts/security/scan.py"
 def check(root, tool, binary, expected):
     args = [sys.executable, str(SCAN), tool, binary]
     if tool == "zizmor":
-        args.append(str(ROOT / "scripts/security/zizmor-baseline.json"))
+        args.append(str(root / "baseline.json"))
     result = subprocess.run(args, cwd=root, capture_output=True, text=True, check=False)
     if result.returncode != expected:
         raise RuntimeError("Unexpected scanner disposition")
@@ -25,7 +24,15 @@ def check(root, tool, binary, expected):
 def controls(tool, binary):
     with tempfile.TemporaryDirectory(prefix="quiz-security-control-") as directory:
         root = Path(directory)
-        shutil.copytree(ROOT / ".github", root / ".github")
+        if tool == "zizmor":
+            workflows = root / ".github/workflows"
+            workflows.mkdir(parents=True)
+            (root / "baseline.json").write_text("[]")
+            (workflows / "clean.yml").write_text(
+                "name: Clean control\non: workflow_dispatch\npermissions: {}\njobs:\n"
+                "  test:\n    runs-on: ubuntu-latest\n    steps:\n"
+                "      - run: 'true'\n"
+            )
         check(root, tool, binary, 0)
         if tool == "zizmor":
             fixture = root / ".github/workflows/control.yml"
