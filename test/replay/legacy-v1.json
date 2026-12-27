@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "quiz": {
+    "id": "replay-legacy",
+    "title": "Synthetic archive",
+    "theme": "#005050",
+    "music": false,
+    "questions": [
+      {
+        "type": "number",
+        "prompt": "A legacy number key",
+        "options": [],
+        "correct": "0x10",
+        "seconds": 20,
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+      }
+    ]
+  }
+}
