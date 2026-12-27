@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   checks:
+    # Only a run that includes integration tests can publish the required check.
+    name: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && 'checks' || 'branch checks' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
