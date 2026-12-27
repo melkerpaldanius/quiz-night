@@ -4,7 +4,7 @@ import { answerText } from "../src/answers.ts";
 import { combineOrders } from "../src/favorites.ts";
 import type { Question, State } from "../src/types.ts";
 import { item } from "./question.ts";
-import { party, room } from "./room.ts";
+import { party, room, untilPhase } from "./room.ts";
 
 // Favorites in order, played against the rules of a live game.
 const snacks = ["Popcorn", "Crisps", "Sweets", "Pizza"];
@@ -85,7 +85,7 @@ test("the room sees one mixed order, and every vote keeps its words to the repor
 
 async function reveal({ next, state }: ReturnType<typeof party>) {
   next();
-  while (state().phase !== "results") await new Promise(setImmediate);
+  await untilPhase(state, "results");
 }
 
 test("only a complete order is a vote, and it counts once", async () => {

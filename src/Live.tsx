@@ -341,6 +341,7 @@ function Summary({ s, q }: { s: State; q: Question }) {
     q,
     responses,
     s.participants ?? s.ranks.length,
+    s.count,
   );
   // Late arrivals were not in the round, so they did not skip it.
   const missed =
@@ -348,8 +349,7 @@ function Summary({ s, q }: { s: State; q: Question }) {
       ? "No answer · 0 points"
       : "Skipped · 0 points";
   const outcome = mine ? outcomeOf(q, mine) : missed;
-  const votes =
-    responses.length + (responses.length === 1 ? " response" : " responses");
+  const votes = s.count + (s.count === 1 ? " response" : " responses");
   return (
     <div className="live-summary" role="status">
       {s.me && awardsPoints(q) && (
@@ -467,23 +467,26 @@ function Words({ session, s, q }: StageProps & { q: Question }) {
 // No points, so the notes take the place of the leaderboard as well.
 function OpenAnswers({ session, s }: StageProps) {
   return (
-    <Notes
-      key={s.index}
-      results={s.results ?? []}
-      disabled={!session.online}
-      hide={
-        session.host
-          ? (text) =>
-              session.request("moderate", {
-                ...expected(s),
-                word: readAs(text),
-              })
-          : undefined
-      }
-    >
-      <Summary s={s} q={s.question!} />
-      <ShowAll session={session} s={s} />
-    </Notes>
+    <>
+      <Notes
+        key={s.index}
+        results={s.results ?? []}
+        disabled={!session.online}
+        hide={
+          session.host
+            ? (text) =>
+                session.request("moderate", {
+                  ...expected(s),
+                  word: readAs(text),
+                })
+            : undefined
+        }
+      >
+        <Summary s={s} q={s.question!} />
+        <ShowAll session={session} s={s} />
+      </Notes>
+      {!s.count && <p className="no-notes">Nobody wrote anything this time.</p>}
+    </>
   );
 }
 

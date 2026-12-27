@@ -81,9 +81,6 @@ export function Notes({
           />
         )}
       </div>
-      {!notes.length && (
-        <p className="no-notes">Nobody wrote anything this time.</p>
-      )}
       <div className="notes" data-large={large || undefined}>
         {columns.map((column) => (
           <ul key={column[0].index}>

@@ -17,6 +17,9 @@ test("a text key that looks like a number is compared as text", () => {
   const q = item(0, "text", "0x10");
   assert.equal(points(q, "0X10", 1), 1000);
   assert.equal(points(q, "16", 1), 0);
+  const decimal = item(0, "text", "1.5");
+  assert.equal(points(decimal, "1.5", 1), 1000);
+  assert.equal(points(decimal, "1,5", 1), 0);
 });
 
 test("a typed answer counts in either Unicode spelling", () => {

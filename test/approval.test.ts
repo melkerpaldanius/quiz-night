@@ -542,3 +542,42 @@ for (const secret of [true, false])
       ],
     );
   });
+
+// What Ari answers, and how many answers are left on the screens after a host
+// hides each word in turn. Bo answers "mint" and Cy "Tea".
+const hideable: [Partial<Question>, unknown, Record<string, number>][] = [
+  [{ type: "cloud" }, "Mint", { mint: 1, tea: 0 }],
+  [{ type: "open" }, "Mint", { mint: 1, tea: 0 }],
+  [{ type: "open", named: true }, "Mint", { mint: 1, tea: 0 }],
+  [
+    { type: "cloud", words: 3 },
+    ["Mint", "Lime", "Fig"],
+    { mint: 2, lime: 2, fig: 1, tea: 0 },
+  ],
+];
+for (const [kind, answer, left] of hideable)
+  for (const secret of [true, false])
+    test(`hiding answers takes nobody out of the round, ${JSON.stringify({ ...kind, secret })}`, (t) => {
+      const names = ["Ari", "Bo", "Cy", "Dee"];
+      const question = text({ ...kind, correct: [] });
+      const game = evening(t, [question], names, { quiz: { secret } });
+      const { pin, host, phones } = game;
+      const join = (who: object) => {
+        const phone = game.device();
+        assert.equal(phone.send("join", { pin, ...who }).error, undefined);
+        return phone;
+      };
+      // Dee answers nothing, and Late was not there to answer.
+      game.round(answer, "mint", "Tea");
+      const late = join({ name: "Late" });
+      game.wait(50);
+      for (const [word, shown] of [...Object.entries(left), [null, 3]]) {
+        assert.equal(game.control("moderate", { word }).error, undefined);
+        const back = join({ token: phones[0].token });
+        for (const { screen } of [host, ...phones, late, back]) {
+          const { results, count, participants, ranks } = screen.state!;
+          assert.equal(results!.length, shown);
+          assert.deepEqual([count, participants, ranks.length], [3, 4, 5]);
+        }
+      }
+    });

@@ -529,15 +529,28 @@ test("only hosts can hide and restore cloud words", async (t) => {
     phones: [phone],
   } = await typedResults(t, "cloud", ["Mint", "Lime"], "mint", "Tea");
   const chip = page.getByRole("button", { name: "Hide mint ×2" });
-  await chip.waitFor({ timeout: 5000 });
   const mint = phone.getByText("mint ×2");
-  await mint.waitFor();
+  // Hiding words takes nobody out of the round. The words tell when a screen
+  // has the new results, which bring its summary along.
+  async function everyoneAnswered(words: "visible" | "detached") {
+    for (const [screen, word] of [
+      [page, chip],
+      [phone, mint],
+    ] as const) {
+      await word.waitFor({ state: words });
+      assert.equal(
+        await screen.locator(".live-summary p").innerText(),
+        "3 responses · 0 skipped",
+      );
+    }
+  }
+  await everyoneAnswered("visible");
   assert.equal(await phone.locator(".live-cloud button").count(), 0);
   await chip.click();
-  await mint.waitFor({ state: "detached" });
+  await everyoneAnswered("detached");
   await phone.getByText("tea ×1").waitFor();
   // The other word of the same player stays.
   await phone.getByText("lime ×1").waitFor();
   await page.getByRole("button", { name: "Show all", exact: true }).click();
-  await mint.waitFor();
+  await everyoneAnswered("visible");
 });

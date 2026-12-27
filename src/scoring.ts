@@ -45,10 +45,12 @@ export function isLiveOnly(q: Question) {
 // How long a typed answer can be.
 export const answerLimit = (q: Question) => (q.type === "cloud" ? 40 : 180);
 
+// The screens do not get hidden results, so they pass how many have answered.
 export function breakdown(
   question: Question,
   results: Result[],
   participants: number,
+  answered = results.length,
 ) {
   const correct = awardsPoints(question)
     ? results.filter((r) => r.points > 0).length
@@ -56,7 +58,7 @@ export function breakdown(
   return {
     correct,
     wrong: awardsPoints(question) ? results.length - correct : 0,
-    skipped: Math.max(0, participants - results.length),
+    skipped: Math.max(0, participants - answered),
   };
 }
 

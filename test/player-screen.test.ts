@@ -141,7 +141,7 @@ test("a player collects words with Enter and sends them together", async (t) => 
   // The keyboard stays open from the first word to the last.
   for (const [word, left] of [
     [" Mint ", "2 words left, or submit now"],
-    ["Tea", "1 word left, or submit now"],
+    ["1,5 − 2", "1 word left, or submit now"],
   ]) {
     await p.keyboard.type(word);
     await p.keyboard.press("Enter");
@@ -160,7 +160,7 @@ test("a player collects words with Enter and sends them together", async (t) => 
   await p.keyboard.press("Enter");
   const { event, params } = await last();
   assert.equal(event, "vote");
-  assert.deepEqual(params.answer, ["Mint", "Tea", "Ice"]);
+  assert.deepEqual(params.answer, ["Mint", "1,5 − 2", "Ice"]);
   await p.getByText("Answer received").waitFor();
 });
 
