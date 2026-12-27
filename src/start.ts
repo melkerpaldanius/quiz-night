@@ -1,4 +1,4 @@
-import { launch, storageId } from "./server.ts";
+import { launchLocal, storageId } from "./server.ts";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { dataFolder, browserCommand } from "./platform.ts";
@@ -9,12 +9,12 @@ async function start() {
   const port = Number(process.env.PORT || 3000);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw Error("PORT must be a number between 0 and 65535.");
-  if (!port) return launch(dir, 0);
+  if (!port) return launchLocal(dir, 0);
   // macOS can allow a wildcard listener and a separate loopback listener on the
   // same port. Confirm the browser's address actually reaches Quiz Night.
   let app;
   try {
-    app = await launch(dir, port);
+    app = await launchLocal(dir, port);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE") throw err;
   }
@@ -38,7 +38,7 @@ async function start() {
   if (process.env.PORT)
     throw Error("Port " + port + " is busy. Choose another PORT.");
   console.log("Port 3000 is busy. Using another local port.");
-  return launch(dir, 0);
+  return launchLocal(dir, 0);
 }
 function openBrowser(url: string) {
   const [binary, args] = browserCommand(process.platform, url, process.env);

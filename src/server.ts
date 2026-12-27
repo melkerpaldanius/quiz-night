@@ -13,6 +13,7 @@ import {
 import { join } from "node:path";
 
 import { createApi } from "./api.ts";
+import { composeIdentity, type LocalIdentity } from "./identity.ts";
 import { LivePhotos } from "./photos.ts";
 import { fileURLToPath } from "node:url";
 import { Store, UnreadableSnapshot } from "./store.ts";
@@ -44,7 +45,7 @@ function openStorage(dir: string) {
   return { db, store, save };
 }
 
-function createApp() {
+function createApp(identity: LocalIdentity) {
   const app = express();
   app.use((req, res, next) => {
     res.set({
@@ -54,10 +55,7 @@ function createApp() {
       "Content-Security-Policy":
         "default-src 'self'; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'",
     });
-    if (
-      req.headers.origin &&
-      req.headers.origin !== "http://" + req.headers.host
-    )
+    if (!identity.allowsOrigin(req.headers.origin, req.headers.host))
       return res.sendStatus(403);
     next();
   });
@@ -186,7 +184,7 @@ function serveApi(
   }) as express.ErrorRequestHandler);
 }
 
-function createConnections(app: express.Express, hosts: Set<string>) {
+function createConnections(app: express.Express, identity: LocalIdentity) {
   const server = createServer(app);
   // Let devices reuse their page connection when the first photo round starts.
   server.keepAliveTimeout = 90_000;
@@ -206,14 +204,10 @@ function createConnections(app: express.Express, hosts: Set<string>) {
     pingInterval: 5000,
     pingTimeout: 6000,
     allowRequest: (req, done) =>
-      done(
-        null,
-        !req.headers.origin ||
-          req.headers.origin === "http://" + req.headers.host,
-      ),
+      done(null, identity.allowsOrigin(req.headers.origin, req.headers.host)),
   });
   io.use((s, next) => {
-    s.data.host = hosts.has(s.handshake.auth.token);
+    s.data.principal = identity.identify(s.handshake.auth.token);
     next();
   });
   // A direct WebSocket client that has left the only namespace needs no more data.
@@ -231,13 +225,17 @@ function createConnections(app: express.Express, hosts: Set<string>) {
   return { server, io, clients };
 }
 
+export { launchLocal as launch };
+
+// Releases compose only local identity with the local store and room.
 // Tests pass their own clock for what depends on the date.
-export async function launch(dir: string, port: number, now = Date.now) {
+export async function launchLocal(dir: string, port: number, now = Date.now) {
   const { db, store, save } = openStorage(dir);
   const photos = new LivePhotos();
   const secret = randomUUID() as string;
   const hosts = new Set([secret]);
-  const app = createApp();
+  const identity = composeIdentity({ profile: "local", hosts });
+  const app = createApp(identity);
   const send = createSender();
   serveAssets(app, send, photos);
   serveApi(app, send, dir, {
@@ -245,11 +243,12 @@ export async function launch(dir: string, port: number, now = Date.now) {
     store,
     save,
     hosts,
+    identity,
     secret,
     port: () => port,
     now,
   });
-  const { server, io, clients } = createConnections(app, hosts);
+  const { server, io, clients } = createConnections(app, identity);
   games(io, (id) => store.get(id), save, photos);
   try {
     await new Promise<void>((resolve, reject) =>

@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
 import { isMoment, isOver } from "./assignment.ts";
 import { asked, onlyCards } from "./cards.ts";
+import { isLocalHost, type LocalIdentity } from "./identity.ts";
 import { eachOnce } from "./words.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate, generateDraft } from "./generate.ts";
@@ -70,6 +71,7 @@ type ApiOptions = {
   store: Store;
   save: (report: Report) => void;
   hosts: Set<string>;
+  identity: LocalIdentity;
   secret: string;
   port: () => number;
   now: () => number;
@@ -299,7 +301,7 @@ async function generateQuestions({ body }: Call) {
 }
 
 export function createApi(options: ApiOptions) {
-  const { db, store, hosts, secret, port } = options;
+  const { db, store, hosts, identity, secret, port } = options;
   const { pair, redeem } = pairingActions(secret, hosts);
   const { task, submitAnswers } = assignmentActions(options);
 
@@ -337,7 +339,8 @@ export function createApi(options: ApiOptions) {
   return async (name: string, call: Call): Promise<Reply> => {
     const open = anyone.get(name);
     if (open) return open(call);
-    if (!hosts.has(call.token)) return fail("Pair this device again.", 403);
+    if (!isLocalHost(identity.identify(call.token)))
+      return fail("Pair this device again.", 403);
     const action = hostOnly.get(name);
     return action ? action(call) : fail("Unknown action", 404);
   };
