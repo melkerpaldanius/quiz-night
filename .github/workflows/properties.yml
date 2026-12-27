@@ -56,3 +56,20 @@ jobs:
           path: test/ephyra/.ephyra/
           include-hidden-files: true
           retention-days: 30
+
+  # Pull requests play a part of these. See "Settings in combination" in the guide.
+  settings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test test/settings.test.ts
+        env:
+          SETTINGS: all

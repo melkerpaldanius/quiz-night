@@ -298,7 +298,7 @@ The app works without any settings. To change one, set the variable before you s
 | The host opens an old version | Finish the current game, stop its server, launch the updated copy and have players reopen the new join link. |
 | Port 3000 is busy | Read the actual URL in the terminal. To choose a specific port in Bash, run `PORT=3030 npm start` from a built source copy. |
 
-For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Choose a group size from 1 to 100, import **Phone test/Phone check.json** and follow the 18-round worksheet. Try it on the actual Wi-Fi and phones before a large event.
+For a rehearsal, open **Phone test/Run the check.html** in the extracted ZIP. Choose a group size from 1 to 100, import **Phone test/Phone check.json** and follow the 19-round worksheet. Try it on the actual Wi-Fi and phones before a large event.
 
 ## Network and saved data
 
@@ -329,7 +329,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 | `npm run quality` | Runs the same [Fallow](https://github.com/fallow-rs/fallow) checks as CI on branch pushes and pull requests. A score below 90/100, any measured function over 60 lines, a circular import or an import that crosses the layers in `.fallowrc.json` fails the check. The goal is above 95/100. Downloads a pinned version the first time. |
 | `npm run lint` | Checks `src/` with [oxlint](https://oxc.rs), as CI does on branch pushes and pull requests. Finds errors that disappear without a trace and promises that nobody waits for. |
 | `npm run screens` | Captures the pictures in `docs/screens` again from the built app, with sample data. Run it after a visible change. |
-| `npm test` | Type checking, builds, game rules, storage, launchers and Chrome interactions. Ollama is simulated. |
+| `npm test` | Builds the app, runs all `test/*.test.ts` files and the Chrome editor suite. Ollama is simulated. The release workflow checks native ZIP launchers. |
 | `node test/lan.mjs` | Decodes the rendered test and lobby QR codes and joins through the host's network address. |
 | `node --test test/party.test.ts` | Plays three rounds with four browser players and checks feedback, rank movement and the podium. |
 | `npm run verify:release` | Extracts the ZIP made by `npm run package`, launches it and checks 19 rounds, saved scores and restart with 20 players by default. |
@@ -337,7 +337,7 @@ The app uses TypeScript, React, Express, Socket.IO and SQLite. Install Google Ch
 For a quick check, run `npm run test:unit` after installing dependencies. Put new isolated test files in the `test:unit` script in `package.json` and name them `*.test.ts` so the full suite also finds them. To measure unit coverage, run the following command. The report covers TypeScript modules loaded by the tests. React screens run in the browser and need separate checks.
 
 ```sh
-node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animals.test.ts test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/cards.test.ts test/choices.test.ts test/clip.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/ends.test.ts test/favorites.test.ts test/generate.test.ts test/golden.test.ts test/kinds.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/notes.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/ratings.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/room.test.ts test/scoring.test.ts test/secrecy.test.ts test/sound-tags.test.ts test/spellings.test.ts test/spot.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts test/words.test.ts
+node --experimental-test-coverage --test-coverage-include="src/*.ts" --test --test-isolation=none test/animals.test.ts test/animation.test.ts test/answers.test.ts test/assignment.test.ts test/award.test.ts test/cards.test.ts test/choices.test.ts test/clip.test.ts test/closest.test.ts test/draft.test.ts test/editor.test.ts test/ends.test.ts test/favorites.test.ts test/generate.test.ts test/golden.test.ts test/kinds.test.ts test/meme.test.ts test/mix.test.ts test/music.test.ts test/mutation-gaps.test.ts test/network.test.ts test/nicknames.test.ts test/notes.test.ts test/pairs.test.ts test/photo-encoding.test.ts test/popular.test.ts test/practice.test.ts test/quality.test.ts test/ratings.test.ts test/readme.test.ts test/report.test.ts test/reveal.test.ts test/room.test.ts test/scoring.test.ts test/secrecy.test.ts test/sound-tags.test.ts test/spellings.test.ts test/spot.test.ts test/spreadsheet.test.ts test/standings.test.ts test/teams.test.ts test/text-answers.test.ts test/verdicts.test.ts test/version.test.ts test/words.test.ts
 ```
 
 The release rehearsal unpacks into a folder with a dash and an ampersand in its name. It needs a UTF-8 locale. If the import of the rehearsal quiz times out in a container, set `LC_ALL=C.UTF-8`.
@@ -355,12 +355,33 @@ Set `PLAYERS` from 1 to 100. With 20 browser sessions the rehearsal reloads four
 
 For WebKit, run `npx playwright install webkit` once, then `PHONE_ENGINE=webkit PLAYERS=8 npm run verify:release`. The host stays in Chrome. Set `QUIZ_EVIDENCE` to save screenshots. Use `HOST_FIRST=1` to stop the server before closing players, `BLOCK_WS=0` to disable the forced polling fallback, or `LARGE_PHOTOS=1` for a larger import. With Playwright's FFmpeg component available, set `QUIZ_VIDEO` when running the party test to save silent recordings of the TV and phone.
 
+### Settings in combination
+
+Two settings can each work and still break each other. `test/settings.test.ts` therefore plays short games with teams, golden questions, secret standings, mixed answers, no time limit and the other settings together, for every question type. It compares the screens, the scores and the report with the rules in this guide.
+
+There are thousands of possible games, so it chooses about a hundred that together hold **every pair of settings** and a few risky groups of three. The choice is the same every time. The first test of the file prints how many pairs there are and how many the rules exclude. The games take about two seconds in `npm run test:integration`. **Weekly property tests** plays all of them. To do the same:
+
+```sh
+SETTINGS=all node --test test/settings.test.ts
+```
+
+The settings are a list in `test/settings.ts`, with the tests that cover each on its own:
+
+- **A new setting** is a new line in `factors`, or a new value in one. Use it in `quizFor`, or in the game in `test/settings.test.ts`, and add what it changes to the expected points or screens there.
+- **A new question type** needs a right and a wrong answer in `samples`. Without them, type checking fails.
+- **Settings that cannot meet** get a rule with the reason in `rules`. Tests check that the app keeps every other combination in a quiz, and none that a rule excludes.
+- **A setting that hides what another one does** goes in `masks`, such as a skipped question that nobody gets points for. Another game then has to show it.
+- **Three settings that touch the same thing** can go in `riskyTriples`.
+
+A failed game has its settings as its name. Add a small test for the cause as well, in the file of the setting that broke.
+
 ### GitHub Actions
 
-- **Quiz checks** runs the unit suite on branch pushes and pull requests. Pull requests and pushes to `main` also run the build and integration tests.
+- **Quiz checks** runs quality, lint and unit tests on every branch push. Pull requests and pushes to `main` also run the build, integration tests and phone checks. The fast push job on other branches is called **branch checks**.
 - **Weekly mutation tests** runs on Mondays at 05:17 UTC from the default branch, or manually from Actions. Download the `mutation-report` artifact within 30 days and open the HTML report. The 85% target is advisory. Prioritize survivors that could change an answer, score or saved quiz.
-- **Weekly property tests** runs on Mondays at 05:47 UTC from the default branch, or manually from Actions with a chosen seed and time budget. Each run searches with a new seed. A failed run prints the smallest failing input and a line that reproduces it, and uploads both as the `property-failures` artifact for 30 days.
-- **Release rehearsal** runs on code pushes, pull requests from forks, `v*` tags and manual dispatch. The Windows job extracts the same ZIP, runs its native launcher without opening a browser and checks the server and web assets. The macOS job does the same, but only for `v*` tags and manual runs, because GitHub's Macs are often busy. Start the workflow manually before sharing a ZIP with Mac users. The Linux job runs the full suite and plays 18 rounds with 20 simulated phones and a large photo using the ZIP. Wait for all jobs to pass before using the `quiz-night` artifact. If **launch (macos-latest)** is cancelled after 15 minutes with "The job was not acquired by Runner", GitHub had no free Mac and no test ran. Choose **Re-run failed jobs**. Publishing a release remains a separate step. [CHANGELOG.md](../CHANGELOG.md) lists what each version contains.
+- **Weekly property tests** runs on Mondays at 05:47 UTC from the default branch, or manually from Actions with a chosen seed and time budget. Each run searches with a new seed. A failed run prints the smallest failing input and a line that reproduces it, and uploads both as the `property-failures` artifact for 30 days. A second job plays every possible [combination of settings](#settings-in-combination).
+- **Release rehearsal** runs on every pull request, including documentation changes and fork pull requests, on pushes to `main`, on `v*` tags and on manual dispatch. **source-tests** runs `npm test` while **package** builds the ZIP. **zip-rehearsal** plays 19 rounds with 20 simulated phones and a large photo from that ZIP. Both test jobs must succeed for **rehearse** to pass.
+- **launch (windows-latest)** extracts the same ZIP, starts its native launcher and checks the server and web assets. The macOS job does the same on `v*` tags and manual runs, because GitHub's Macs are often busy. Start the workflow manually before sharing a ZIP with Mac users. Wait for all jobs to pass before using the `quiz-night` artifact. If GitHub cancels **launch (macos-latest)** because no runner becomes available, choose **Re-run failed jobs**. Publishing a release remains a separate step. [CHANGELOG.md](../CHANGELOG.md) lists what each version contains.
 
 ## License
 

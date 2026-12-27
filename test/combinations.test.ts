@@ -25,7 +25,7 @@ async function guess(phone: Page, degrees: string) {
   await click(phone, "Submit");
 }
 
-test("a secret game that moves on by itself says what a golden and a closest answer gave, but no total", async (t) => {
+test("a secret game with teams that moves on by itself says what a golden and a closest answer gave, but no total, also after a reload", async (t) => {
   const quiz = draft({
     secret: true,
     samePoints: true,
@@ -37,6 +37,9 @@ test("a secret game that moves on by itself says what a golden and a closest ans
   const bo = await player(pin, "Bo");
   const screens = [page, ari, bo];
   await page.getByText("2 joined").waitFor();
+  await page.getByRole("combobox", { name: "Teams" }).selectOption("2");
+  await ari.getByRole("button", { name: /^Foxes/ }).click();
+  await bo.getByRole("button", { name: /^Owls/ }).click();
   await page
     .getByLabel("Next question")
     .selectOption("By itself after 5 seconds");
@@ -60,6 +63,7 @@ test("a secret game that moves on by itself says what a golden and a closest ans
     "Wrong · 0 points",
   );
   await guess(ari, "70");
+  await ari.reload();
   await guess(bo, "10");
   await results(
     "2 responses · 0 skipped",
@@ -69,7 +73,7 @@ test("a secret game that moves on by itself says what a golden and a closest ans
   for (const screen of screens) {
     await screen.getByText("Final scores").waitFor();
     const podium = await screen.locator(".live-podium").innerText();
-    assert.match(podium, /Ari\s+3,000/);
+    assert.match(podium, /Foxes[\s\S]*3,000/);
   }
 });
 
