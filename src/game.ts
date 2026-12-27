@@ -667,11 +667,15 @@ function coverOf({ photos }: Room, { image }: Quiz) {
   }
 }
 
+function isHost(socket: Socket) {
+  return isLocalHost(socket.data.principal);
+}
+
 function start(room: Room, socket: Socket, message: Message): Reply {
   const { id, mix } = message;
   const untimed = message.untimed === true || undefined;
   const game = room.current;
-  if (!isLocalHost(socket.data.principal)) return { error: "Host only" };
+  if (!isHost(socket)) return { error: "Host only" };
   if (game && game.phase !== "finished")
     return {
       pin: game.pin,
@@ -719,7 +723,7 @@ function start(room: Room, socket: Socket, message: Message): Reply {
 
 function resume(room: Room, socket: Socket, { pin }: Message): Reply {
   const game = room.current;
-  if (!isLocalHost(socket.data.principal) || !game || game.pin !== pin)
+  if (!isHost(socket) || !game || game.pin !== pin)
     return { error: "Game unavailable" };
   if (game.pendingHostId === socket.id) delete game.pendingHostId;
   const waiting = !hasScreen(game);
@@ -1083,11 +1087,7 @@ function hostControls(room: Room, socket: Socket) {
     listen(socket, event, (body) => {
       const { pin, index, phase } = body;
       const g = room.current;
-      if (
-        !g ||
-        !isLocalHost(socket.data.principal) ||
-        g.viewers.get(socket) !== null
-      )
+      if (!g || !isHost(socket) || g.viewers.get(socket) !== null)
         return { error: "Host only" };
       const current = g.index === index && g.phase === phase;
       if (g.pin !== pin || !(anytime || current))
@@ -1140,9 +1140,7 @@ function connect(room: Room, socket: Socket) {
   watchReadiness(room, socket);
   socket.on("cheer", (body) => cheer(room.current, socket, body));
   listen(socket, "active", () =>
-    isLocalHost(socket.data.principal)
-      ? { pin: room.current?.pin }
-      : { error: "Host only" },
+    isHost(socket) ? { pin: room.current?.pin } : { error: "Host only" },
   );
   listen(socket, "start", (body) => start(room, socket, body));
   listen(socket, "resume", (body) => resume(room, socket, body));
