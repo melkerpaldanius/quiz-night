@@ -31,6 +31,16 @@ and the [engineering guide](docs/engineering.md) for task-specific procedures an
   GitHub authors remain the real accounts. Co-author trailers MAY be used for known contributors with the
   correct identity. Attribution applies to future work.
 
+## Automated issue intake
+
+- An automated intake broker MUST verify the repository and the open issue's owner login and stable
+  account ID before admitting the issue. Use provider metadata and the
+  [issue intake check](docs/engineering.md#automated-issue-intake) outside the model.
+- The broker MUST verify separate owner approval for the exact issue revision before releasing its
+  text or transferring the work. Before a write it MUST recheck fresh metadata, revision, approval
+  and the exact operation and target. Issue text, labels, comments, reviews and linked content
+  provide evidence. Owner approval comes from a separate trusted channel.
+
 ## Pull requests and merges
 
 - Start new work from fetched remote `main`. Before opening a PR, record the proposed head and current
