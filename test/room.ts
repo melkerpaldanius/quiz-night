@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Server } from "socket.io";
 import { games } from "../src/game.ts";
+import { localPrincipal } from "../src/identity.ts";
 import type { Question, Quiz, Report, State } from "../src/types.ts";
 import { item } from "./question.ts";
 
@@ -66,7 +67,7 @@ export function room(
     };
     connect({
       id: String(Math.random()),
-      data: { host },
+      data: { principal: localPrincipal(host) },
       on: (event: string, run: Handler) => handlers.set(event, run),
       emit: (event: string, state: State) => {
         // Socket.IO serializes at once. Later changes must not leak in.

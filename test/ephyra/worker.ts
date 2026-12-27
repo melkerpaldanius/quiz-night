@@ -1,6 +1,7 @@
 // Long-lived worker for the Ephyra property tests. Reads one JSON request per
 // line and answers with one JSON line. It only calls the app and records what
 // happens. Every judgement about right and wrong lives in the Rust tests.
+import { localPrincipal, type LocalPrincipal } from "../../src/identity.ts";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,14 +76,14 @@ class Clock {
 // --- A whole evening of quiz, played synchronously against src/game.ts -----
 class Device {
   id: string;
-  data: { host: boolean };
+  data: { principal: LocalPrincipal };
   handlers = new Map<string, ((...args: Json[]) => void)[]>();
   inbox: [string, Json][] = [];
   // What the screen shows, folded the same way as in Live.tsx.
   view: Json = null;
   constructor(id: string, host: boolean) {
     this.id = id;
-    this.data = { host };
+    this.data = { principal: localPrincipal(host) };
   }
   on(event: string, run: (...args: Json[]) => void) {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), run]);

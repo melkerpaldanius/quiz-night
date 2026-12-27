@@ -87,6 +87,38 @@ behavior, and Ephyra complements that coverage. Inspect individual Fallow findin
 infers coverage from imports. Standalone scripts can be proper entry points in
 [the Fallow configuration](../.fallowrc.json). Keep the lint list focused on known errors.
 
+## Identity composition
+
+[`start.ts`](../src/start.ts) starts the accountless local profile through
+[`launchLocal`](../src/server.ts). The local API and Socket.IO share their origin rule and resolve
+paired hosts through [the identity policy](../src/identity.ts). The loopback bootstrap and pairing
+endpoints, player PINs and rejoin tokens, client payloads and SQLite schema retain their existing
+behavior. Releases have no hosted launcher or environment switch.
+
+The hosted policy is a provider-independent contract for a future composition. Its caller resolves a
+verified, current session through a trusted authority. A host can manage records and rooms owned by
+its account. A player can play and rejoin with its room and participant ID. A shared display has a
+separate room grant and must receive its own projection. A legacy record with no owner is unavailable
+through the hosted policy. Existing local files need no change. A future owner-aware store can attach
+an owner and revision to the record without changing the shared quiz payload.
+
+The transport must supply the actual request Origin and an authority credential. Hosted requests
+require an explicitly configured HTTPS origin, including reconnects. Model the target using owner,
+room and participant data looked up by the server. An invite PIN, forwarded host/address, or IDs a
+client puts in a message provide no authority. Use stable room IDs distinct from short PINs. Resolve
+authorization for each protected operation and reconnect. A hosted transport must also govern
+subscriptions and outbound delivery so expiry or revocation can remove a screen that remains
+connected. The existing local game and store are not hosted adapters.
+
+[`identity.test.ts`](../test/identity.test.ts) exercises the shared composition contract with synthetic
+sessions. Two disposable resolver prototypes exercised it using the same cases. An opaque session
+lookup returns current role, scope, expiry and revocation in one authority read. A verified-claims
+adapter maps claims into the same shape and needs an authoritative session status check to provide
+the same immediate revocation behavior. These checks demonstrate the interface and its revocation
+requirement. They do not measure a provider's latency, availability, free limits, or security.
+Account provisioning, identity-provider choice, ownership migration and room/transport authority
+remain separate decisions.
+
 ## Deterministic replay
 
 `npm run test:integration` includes a small replay against the reviewed

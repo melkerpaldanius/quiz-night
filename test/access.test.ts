@@ -103,6 +103,21 @@ test("a phone on the network can do nothing that belongs to a host", async (t) =
   assert.equal((await host("active")).pin, pin);
 });
 
+test("HTTP and Socket.IO share the local origin rule", async (t) => {
+  const { url } = await serve(t);
+  const paths = ["/api/check", "/socket.io/?EIO=4&transport=polling"];
+  for (const path of paths) {
+    for (const [origin, status] of [
+      [url, 200],
+      ["https://elsewhere.example", 403],
+    ] as const) {
+      const response = await fetch(url + path, { headers: { origin } });
+      assert.equal(response.status, status, path);
+      await response.text();
+    }
+  }
+});
+
 test("a quiz may be as large as the guide says, and a larger one is explained", async (t) => {
   const { post } = await serve(t);
   // A photo may take 2 MB of text, and a whole quiz 8 MB.

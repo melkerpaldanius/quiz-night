@@ -1,3 +1,4 @@
+import { localPrincipal } from "../src/identity.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
@@ -46,7 +47,7 @@ async function setup(
   const server = new Server(http);
   const reports: Report[] = [];
   server.use((s, next) => {
-    s.data.host = s.handshake.auth.host;
+    s.data.principal = localPrincipal(s.handshake.auth.host === true);
     next();
   });
   games(
