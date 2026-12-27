@@ -31,6 +31,7 @@ test("discovery admits owner issue metadata without an approval or issue content
 });
 
 const refusedTickets = [
+  ["missing author object", { author: undefined }, "wrong-author"],
   [
     "wrong stable author ID",
     { author: { ...ticket.author, id: 42 } },
@@ -110,6 +111,33 @@ test("read, handoff and the exact write require separate revision-bound approval
   }
 });
 
+test("read and handoff can admit an explicitly read-only ticket", () => {
+  for (const mode of ["read", "handoff"]) {
+    assert.deepEqual(
+      decideIntake({ mode, ticket, revision }, { ...approved, writes: [] }),
+      { allowed: true, reason: "approved-revision" },
+    );
+  }
+});
+
+test("revision checks reject missing edit versions and refuse partial digests", () => {
+  for (const version of ["", " "]) {
+    assert.throws(
+      () => contentRevision("Synthetic title", null, version),
+      /Missing provider edit version/,
+    );
+  }
+  for (const invalid of ["prefix-" + revision, revision + "-suffix"]) {
+    assert.equal(
+      decideIntake(
+        { ...write, revision: invalid },
+        { ...approved, revision: invalid },
+      ).reason,
+      "invalid-revision",
+    );
+  }
+});
+
 test("edits, including a revert, invalidate approval before read, handoff or write", () => {
   const edits = [
     contentRevision("Edited title", "A fixture.", "v1"),
@@ -165,6 +193,34 @@ test("write permission is an exact operation and target pair", () => {
   );
 });
 
+test("the supported operations can be granted only for explicit targets", () => {
+  const targets = {
+    "issue-assign": "issue:9001",
+    "issue-comment": "issue:9001",
+    "issue-label": "issue:9001",
+    "issue-close": "issue:9001",
+    "branch-push": "refs/heads/synthetic",
+    "branch-delete": "refs/heads/synthetic",
+    "pr-open": "refs/heads/synthetic",
+    "pr-edit": "pull:9002",
+    "pr-comment": "pull:9002",
+    "pr-merge": "pull:9002@" + "a".repeat(40),
+  };
+  for (const [operation, target] of Object.entries(targets)) {
+    const intent = { operation, target };
+    assert.equal(
+      decideIntake({ ...write, intent }, { ...approved, writes: [intent] })
+        .reason,
+      "authorized-write",
+    );
+  }
+  const bad = { ...comment, target: "issue:9001 issue:9002" };
+  assert.equal(
+    decideIntake({ ...write, intent: bad }, approved).reason,
+    "invalid-intent",
+  );
+});
+
 test("command reports dispositions and fails closed without echoing input", () => {
   const directory = mkdtempSync(join(tmpdir(), "quiz-intake-"));
   const input = join(directory, "request.json");
@@ -192,6 +248,12 @@ test("command reports dispositions and fails closed without echoing input", () =
       allowed: false,
       reason: "missing-approval",
     });
+    const extra = run(approval, fixture);
+    assert.equal(extra.status, 2);
+    assert.deepEqual(JSON.parse(extra.stdout), {
+      allowed: false,
+      reason: "invalid-input",
+    });
     writeFileSync(input, fixture);
     const malformed = run(approval);
     assert.equal(malformed.status, 2);
@@ -199,7 +261,7 @@ test("command reports dispositions and fails closed without echoing input", () =
       allowed: false,
       reason: "invalid-input",
     });
-    for (const result of [permitted, refused, malformed]) {
+    for (const result of [permitted, refused, extra, malformed]) {
       assert.ok(!result.stdout.includes(fixture));
       assert.equal(result.stderr, "");
     }
