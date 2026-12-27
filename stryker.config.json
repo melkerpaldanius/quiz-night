@@ -38,6 +38,7 @@
     "src/teams.ts",
     "src/text.ts",
     "src/verdicts.ts",
+    "src/votingDeadline.ts",
     "src/words.ts"
   ],
   "ignorePatterns": [

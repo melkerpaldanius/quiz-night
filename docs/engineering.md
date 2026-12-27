@@ -119,6 +119,21 @@ requirement. They do not measure a provider's latency, availability, free limits
 Account provisioning, identity-provider choice, ownership migration and room/transport authority
 remain separate decisions.
 
+## Game timing decisions
+
+[The voting decision functions](../src/votingDeadline.ts) calculate the voting
+deadline, late-player eligibility, vote admission and automatic delays from explicit
+room data and time. The local game owns the timers, effects and Socket.IO replies.
+The extraction preserves the deadline as exclusive, the existing duplicate-vote
+reply and the host/phone projections. It does not define a persistent room protocol.
+
+The deadline unit tests cover opening and grace-period boundaries, missing and
+already-cast votes, pause and automatic progression. The existing Socket.IO and
+room suites exercise dropped acknowledgements, reconnects, role-specific views
+and stale input. The full replay compares the same scenario against the pinned
+baseline, including all question types. The simulated clock is used only in the
+test worker. Retain real browser and packaged-release tests for the local runtime.
+
 ## Deterministic replay
 
 `npm run test:integration` includes a small replay against the reviewed
