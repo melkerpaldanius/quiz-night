@@ -1,5 +1,60 @@
 # Quiz Night engineering guide
 
+## Automated issue intake
+
+[The intake check](../scripts/issue-intake.ts) is a local policy component for a trusted broker.
+It has no provider client and makes no writes. Run it from a reviewed checkout outside the agent's
+editable workspace. The repository policy pins the canonical Quiz Night repository and its stable
+ID, plus the owner's canonical login and stable account ID. Updating an identity requires review of
+that policy. Keep provider tokens and approval records outside the agent workspace.
+
+1. Fetch structured metadata with a read-only provider identity. Select only candidate issues matching
+   the owner login. Verify the repository slug and ID, issue number, record kind, open state and both
+   author fields using `mode: "discover"`. Fetch these fields from the provider. Derive the record
+   kind from the endpoint or record type. A comment, review or pull request is a different kind,
+   including when the owner created it. Discovery releases no issue text to the model.
+2. After eligible metadata, obtain the exact title and body in the broker and compute
+   `contentRevision(title, body, editVersion)`. Use the provider's trusted edit version, which must
+   change when the content is edited, including when an edit is reverted. Bind the metadata and
+   content to the same observation or reject an inconsistent read. A content hash catches changed
+   bytes. A general update timestamp alone cannot establish an exact edit version. If the adapter
+   cannot establish the current revision, keep that issue out of automated intake.
+3. Load the approval from an owner-controlled channel outside the issue and agent workspace. A record
+   has `repository: { slug, id }`, `number`, `revision` and `writes: [{ operation, target }]`.
+   Labels, author-owned ticket text and agent-supplied records provide no approval. Use
+   `mode: "read"` before showing the approved snapshot to the agent. Text, comments, reviews and
+   linked artifacts remain evidence. The agent may propose work or request a brokered operation.
+   Recheck the current record with `mode: "handoff"` before sharing the approved snapshot and scope
+   with another session. The receiving broker repeats preflight before releasing content.
+4. Keep write credentials in a separate executor. Immediately before each side effect, re-read
+   metadata and the exact content revision with the read-only client and re-read the owner approval.
+   Use `mode: "write"` with e.g. `intent: { operation: "issue-comment", target: "issue:9001" }`.
+   The executor derives the intent from the actual call it will dispatch to the verified repository.
+   Use canonical targets (e.g. issue number, exact branch ref or PR number and expected head).
+   Dispatch the same checked operation and target only after this check succeeds. Bind field-level
+   limits to the executor's write API where needed and retain all provider approval and CI gates.
+   Use conditional writes where supported. The policy cannot make provider reads and writes atomic
+   or make a decision reusable after an edit, revocation or handoff.
+
+The command takes a request file and an optional separate approval file:
+
+```sh
+node scripts/issue-intake.ts /path/to/request.json /trusted/owner-approval.json
+node --test test/issue-intake.test.ts
+```
+
+The request has `mode` and `ticket: { repository: { slug, id }, number, kind, state, author: { login, id } }`.
+The read, handoff and write stages require `revision`. The write stage also requires `intent`.
+The command emits only `allowed` and a fixed disposition reason. Exit 0 allows that stage, exit 1
+denies it, and exit 2 means the command could not read its inputs. The broker can append the verified
+repository, ticket number, stage and timestamp to its audit record. Keep text, payloads, tokens and
+private input paths out of logs.
+
+The tests exercise synthetic read-only inputs and the actual command. This repository does not attach
+the check to a live provider, configure an approval store or mediate the tools of existing sessions.
+An integration must make the preflight unavoidable at both credential boundaries before enabling
+automatic intake.
+
 ## Fixtures and regression tests
 
 The [development guide](guide.md#development-and-testing) lists setup, test commands, LAN prerequisites and
