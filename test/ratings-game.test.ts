@@ -5,7 +5,7 @@ import { combineRatings } from "../src/ratings.ts";
 import { describeRound } from "../src/report.ts";
 import type { Question, State } from "../src/types.ts";
 import { item } from "./question.ts";
-import { party, room } from "./room.ts";
+import { party, room, untilPhase } from "./room.ts";
 
 // Rate several things, played against the rules of a live game.
 const courses = ["Starter", "Main course", "Dessert"];
@@ -29,7 +29,7 @@ const averages = ({ question, results }: State) =>
 
 async function reveal({ next, state }: ReturnType<typeof party>) {
   next();
-  while (state().phase !== "results") await new Promise(setImmediate);
+  await untilPhase(state, "results");
 }
 
 test("everyone rates the same list, and the room sees one average for each thing", async () => {

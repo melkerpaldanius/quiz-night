@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { answerText } from "../src/answers.ts";
 import { readAs } from "../src/text.ts";
 import { awardsPoints, isScored } from "../src/scoring.ts";
-import type { Question, Rank, Result, State } from "../src/types.ts";
+import type { Answer, Question, Rank, Result, State } from "../src/types.ts";
 import { blank } from "../src/quiz.ts";
 import { item } from "./question.ts";
 import {
@@ -338,6 +338,38 @@ test("no accepted spelling reaches a phone before the reveal, also after a recon
     ],
   );
 });
+
+const expression = "1,5 − 2";
+const expressionRounds: [string, Question, Answer][] = [
+  ["a typed answer", item(0, "text", expression), expression],
+  ["an open answer", item(0, "open", []), expression],
+  ["a one-word cloud answer", item(0, "cloud", []), expression],
+  [
+    "a two-word cloud answer",
+    { ...item(0, "cloud", []), words: 2 },
+    [expression, "Mint"],
+  ],
+];
+
+for (const [kind, question, answer] of expressionRounds) {
+  test(`${kind} keeps its punctuation on screens and in the report`, async () => {
+    const game = party(room([question]), "Ari");
+    game.next();
+    const reply = game.phones[0].send("vote", { index: 0, answer });
+    assert.equal(reply.error, undefined);
+    game.next();
+    await untilPhase(game.state, "results");
+    const onScreen = [game.host, ...game.phones].map(({ screen }) =>
+      screen.state?.results?.map(({ answer }) => answer),
+    );
+    game.next();
+    const [round] = game.reports[0].rounds;
+    assert.deepEqual(
+      { onScreen, inReport: round.results.map(({ answer }) => answer) },
+      { onScreen: [[answer], [answer]], inReport: [answer] },
+    );
+  });
+}
 
 const ordering = (): Question => ({
   type: "order",

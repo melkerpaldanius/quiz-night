@@ -62,6 +62,7 @@ and the [engineering guide](docs/engineering.md) for task-specific procedures an
   that reproduces it. Features and fixes SHOULD start with a focused failing test. Verify the intended
   failure on unchanged code or with a targeted reversal, then confirm the fix and run relevant regressions.
   PRs state what went red and green and why any change needs no new test.
+- Always close a test gap that you find, also one outside your task. Do not only report it.
 - Match the test to the risk. Unit tests cover rules and boundaries, integration tests cover persistence,
   server behavior, simultaneous voting and reconnects, and browser tests cover real interactions,
   accessibility, mobile and desktop layout, and recovery. Preserve the 1–100 group range, the 8/9 and 20/21
