@@ -1,0 +1,42 @@
+name: Advisory security scans
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test scan policy
+        run: python3 -m unittest discover -s scripts/security -p 'test_*.py'
+      - name: Install verified zizmor
+        run: python3 scripts/security/install.py zizmor "$RUNNER_TEMP/quiz-security"
+      - name: Verify inert controls
+        run: python3 scripts/security/controls.py zizmor "$RUNNER_TEMP/quiz-security/zizmor"
+      - name: Scan workflows offline
+        run: python3 scripts/security/scan.py zizmor "$RUNNER_TEMP/quiz-security/zizmor" scripts/security/zizmor-baseline.json
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install verified Gitleaks
+        run: python3 scripts/security/install.py gitleaks "$RUNNER_TEMP/quiz-security"
+      - name: Verify inert controls
+        run: python3 scripts/security/controls.py gitleaks "$RUNNER_TEMP/quiz-security/gitleaks"
+      - name: Scan checked-out files
+        run: python3 scripts/security/scan.py gitleaks "$RUNNER_TEMP/quiz-security/gitleaks"
