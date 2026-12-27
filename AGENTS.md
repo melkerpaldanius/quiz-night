@@ -44,7 +44,7 @@ Identify coverage gaps before adding tests. Check which failures could still pas
 | Every change | The new and affected tests, `npm run lint`, then `npm run test:unit` |
 | Before a pull request | `npm run test:integration`, and the browser tests for a changed screen |
 | Before a release | `npm test` and the release rehearsal |
-| Every week, automatically | Mutation testing and the Ephyra property tests |
+| Every week, automatically | Mutation testing, the Ephyra property tests and every combination of settings |
 
 Do not run mutation testing or Ephyra for every change. They take minutes, search for unknown gaps and are not needed to verify ordinary work. Start one by hand only after a large change to the rules or files it covers, or when you doubt the tests. What they find becomes an ordinary test, which then runs every time.
 
@@ -115,6 +115,7 @@ The tests above check examples that someone thought of. [Ephyra](test/ephyra/REA
 ### Which fixture to use
 
 - `test/room.ts` plays against `src/game.ts` without a server. Rules belong here. Use `timings: "real"` when the length of a step is the point, as in `test/real-timings.test.ts`. Wait for a step with `untilPhase` or `untilPhaseEnds`, never with a loop of your own. They give up in time and tell which phase they saw last.
+- `test/settings.ts` lists the settings and question types that `test/settings.test.ts` plays in combination, as [the guide](docs/guide.md#settings-in-combination) describes. Add every new setting, question type and host action that changes points, screens or reports.
 - `test/access.test.ts` asks the real server what a phone may do. Add every new API action and host message to its lists.
 - `test/stage.ts` shows the real screens with states that the test makes up. Use it for layout, wording and what a button sends. A made-up state can be one that the server never sends, so never test a rule with it.
 - `test/evening.ts` gives a real server and a page per person. Use it for a flow, and add a step to an existing one before starting another.

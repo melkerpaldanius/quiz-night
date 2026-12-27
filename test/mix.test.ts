@@ -129,7 +129,7 @@ test("answers move together with their photos and the key, for every type", () =
   }
 });
 
-test("a mixed quiz holds the same questions, each with its photo and meme", () => {
+test("a mixed quiz keeps its settings and the same questions, each with its photo and meme", () => {
   const questions = kinds.map((type, i) => ({
     ...item(typed.includes(type) ? 0 : 2, type, keys[type] ?? []),
     prompt: "Question " + i,
@@ -141,12 +141,15 @@ test("a mixed quiz holds the same questions, each with its photo and meme", () =
     title: "Mix",
     theme: "#005050",
     music: false,
+    secret: true,
+    samePoints: true,
     questions,
   };
   const before = structuredClone(quiz);
   const orders = new Set<string>();
   for (const random of [...extremes, ...sources()]) {
     const mixed = mixQuiz(quiz, random);
+    assert.deepEqual({ ...mixed, questions }, quiz);
     orders.add(mixed.questions.map(({ prompt }) => prompt).join());
     assert.equal(mixed.questions.length, questions.length);
     for (const q of questions) {
