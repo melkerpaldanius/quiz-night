@@ -24,6 +24,8 @@ def fingerprint(finding):
 
 
 def check_baseline(findings, entries, today):
+    if not isinstance(entries, list):
+        raise ValueError("Invalid baseline")
     counts = collections.Counter(fingerprint(finding) for finding in findings)
     remaining = counts.copy()
     metadata = {
@@ -35,7 +37,7 @@ def check_baseline(findings, entries, today):
     }
     expired = 0
     for entry in entries:
-        if set(entry) != {"fingerprint", "count", "reason", "expires", "audit", "path"}:
+        if not isinstance(entry, dict) or set(entry) != {"fingerprint", "count", "reason", "expires", "audit", "path"}:
             raise ValueError("Invalid exception fields")
         if not all(isinstance(entry[key], str) and entry[key].strip() for key in ("reason", "audit", "path")) or type(entry["count"]) is not int or entry["count"] < 1:
             raise ValueError("Invalid exception")
@@ -85,7 +87,9 @@ def run_gitleaks(binary):
         )
         if proc.returncode not in (0, 10) or not report.exists():
             raise RuntimeError("gitleaks failed")
-        findings = json.loads(report.read_text()) or []
+        findings = json.loads(report.read_text())
+        if findings is None:
+            findings = []
         if not isinstance(findings, list) or (proc.returncode == 0) != (len(findings) == 0):
             raise RuntimeError("gitleaks returned inconsistent results")
         print(f"gitleaks findings: {len(findings)}")
@@ -99,7 +103,7 @@ def main():
         if len(sys.argv) == 3 and sys.argv[1] == "gitleaks":
             return run_gitleaks(sys.argv[2])
         raise ValueError("Invalid arguments")
-    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, RuntimeError):
+    except (OSError, ValueError, LookupError, TypeError, RuntimeError):
         # Tool output, paths and exception text can contain sensitive input.
         print("Scanner error: unable to complete the scan.", file=sys.stderr)
         return 2

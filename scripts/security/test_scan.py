@@ -95,6 +95,36 @@ class BaselineTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 2)
 
+    def test_malformed_baseline_is_a_sanitized_error(self):
+        for entries in ({}, "SYNTHETIC_PRIVATE_INPUT"):
+            with self.subTest(entries=entries), tempfile.TemporaryDirectory() as directory:
+                tool = Path(directory) / "tool"
+                tool.write_text("#!/bin/sh\necho '[]'\n")
+                tool.chmod(0o755)
+                baseline = Path(directory) / "baseline.json"
+                baseline.write_text(json.dumps(entries))
+                result = subprocess.run(
+                    [sys.executable, str(HERE / "scan.py"), "zizmor", str(tool), str(baseline)],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr, "Scanner error: unable to complete the scan.\n")
+
+    def test_gitleaks_only_accepts_null_or_a_list_as_a_clean_report(self):
+        for report, expected in [("null", 0), ("[]", 0), ("{}", 2), ("false", 2)]:
+            with self.subTest(report=report), tempfile.TemporaryDirectory() as directory:
+                tool = Path(directory) / "tool"
+                tool.write_text(
+                    "#!/bin/sh\nwhile [ \"$1\" != --report-path ]; do shift; done\n"
+                    f"printf '%s' '{report}' > \"$2\"\n"
+                )
+                tool.chmod(0o755)
+                result = subprocess.run(
+                    [sys.executable, str(HERE / "scan.py"), "gitleaks", str(tool)],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, expected)
+
     def test_digest_mismatch_fails_before_extraction(self):
         install_spec = importlib.util.spec_from_file_location("install", HERE / "install.py")
         install = importlib.util.module_from_spec(install_spec)
