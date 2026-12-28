@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+### Fixed
+
+- Start Quiz Night on the configured local port when Node.js is set to use an HTTP proxy.
+
 ### Documentation
 
 - Explain how to invite remote players over a private VPN.
