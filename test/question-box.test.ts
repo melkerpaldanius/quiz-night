@@ -98,3 +98,49 @@ test("rejoining keeps each guest's limit and support through a closed box and a 
   assert.equal(host.screen.state?.phase, "question");
   assert.equal(supporter.screen.state!.questionBox?.open, true);
 });
+
+test("a removed guest's question and support do not transfer to a new guest with the same name", async () => {
+  const game = party(room(), "Ari", "Bo");
+  const [ari, bo] = game.phones;
+  assert.equal(
+    game.control("questionBox", { action: "open" }).error,
+    undefined,
+  );
+  assert.equal(
+    ari.send("askHost", { pin: game.pin, text: "A question?" }).error,
+    undefined,
+  );
+  await until(() => game.state().questionBox?.entries.length === 1);
+  const id = game.state().questionBox!.entries[0].id;
+  assert.equal(
+    game.control("questionBox", { action: "approve", id }).error,
+    undefined,
+  );
+  assert.equal(
+    bo.send("supportHostQuestion", { pin: game.pin, id }).error,
+    undefined,
+  );
+  assert.equal(game.control("remove", { name: "Ari" }).error, undefined);
+  assert.equal(game.control("remove", { name: "Bo" }).error, undefined);
+
+  const newAri = game.device();
+  const newBo = game.device();
+  assert.equal(
+    newAri.send("join", { pin: game.pin, name: "Ari" }).error,
+    undefined,
+  );
+  assert.equal(
+    newBo.send("join", { pin: game.pin, name: "Bo" }).error,
+    undefined,
+  );
+  await until(() => newBo.screen.state?.questionBox?.entries.length === 1);
+  assert.equal(newAri.screen.state!.questionBox!.remaining, 3);
+  assert.equal(newAri.screen.state!.questionBox!.entries[0].mine, false);
+  assert.equal(newBo.screen.state!.questionBox!.entries[0].supported, false);
+  assert.equal(newBo.screen.state!.questionBox!.entries[0].support, 1);
+  assert.equal(
+    newAri.send("supportHostQuestion", { pin: game.pin, id }).error,
+    undefined,
+  );
+  game.control("end", { confirmed: true });
+});
