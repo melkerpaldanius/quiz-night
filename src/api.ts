@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { withoutAnswer } from "./answers.ts";
-import { isMoment, isOver } from "./assignment.ts";
+import { isMoment } from "./assignment.ts";
 import { asked, onlyCards } from "./cards.ts";
 import { isLocalHost, type LocalIdentity } from "./identity.ts";
 import { eachOnce } from "./words.ts";
@@ -140,7 +140,7 @@ function assignmentActions({ sessions, now }: ApiOptions) {
   const closed = () =>
     fail("Assignment closed. The last date has passed.", 410);
   async function task({ id }: Call) {
-    const found = await sessions.assignment(id, now());
+    const found = await sessions.assignment(id, now);
     if (found === "closed") return closed();
     if (!found) return fail("Assignment closed.", 404);
     return large({
@@ -158,23 +158,17 @@ function assignmentActions({ sessions, now }: ApiOptions) {
     const { answers, attemptId } = body;
     if (attemptId !== undefined && !validOperationId(attemptId))
       return fail("Invalid assignment attempt ID.");
-    if (isOver(found.until, now()) && !(await sessions.isSaved(id, attemptId)))
-      return closed();
-    if (
-      !seenAs(name) ||
-      !Array.isArray(answers) ||
-      answers.length !== quiz.questions.length ||
-      quiz.questions.some((q, i) => !valid(q, answers[i]))
-    )
-      return fail("Check your name and answers.");
-    const score = await sessions.submit(
-      id,
-      attemptId,
-      gradeAssignment(quiz, name, answers),
-      now(),
-    );
+    const report =
+      seenAs(name) &&
+      Array.isArray(answers) &&
+      answers.length === quiz.questions.length &&
+      quiz.questions.every((q, i) => valid(q, answers[i]))
+        ? gradeAssignment(quiz, name, answers)
+        : undefined;
+    const score = await sessions.submit(id, attemptId, report, now);
     if (score === "missing") return fail("Assignment closed.", 404);
     if (score === "closed") return closed();
+    if (score === "invalid") return fail("Check your name and answers.");
     if (score === null)
       return fail(
         "This attempt was already submitted with different details.",

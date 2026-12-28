@@ -117,11 +117,9 @@ export function assignmentWriter(
   function submit(
     task: string,
     attempt: string | undefined,
-    report: Report,
-    now: number,
+    report: Report | undefined,
+    now: () => number,
   ) {
-    const { name, score } = report.ranks[0];
-    const fingerprint = submissionFingerprint(report);
     // A failed insert must leave nothing, so that the attempt can be sent again.
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -131,10 +129,16 @@ export function assignmentWriter(
         return "missing" as const;
       }
       const previous = receipt(task, attempt);
-      if (isOver(lastDate(db, task), now) && !previous) {
+      if (!previous && isOver(lastDate(db, task), now())) {
         db.exec("COMMIT");
         return "closed" as const;
       }
+      if (!report) {
+        db.exec("COMMIT");
+        return "invalid" as const;
+      }
+      const { name, score } = report.ranks[0];
+      const fingerprint = submissionFingerprint(report);
       if (!previous) {
         if (attempt !== undefined)
           addReceipt.run(task, attempt, fingerprint, score);
@@ -147,15 +151,11 @@ export function assignmentWriter(
         ? Number(previous.score)
         : null;
     } catch (error) {
-      db.exec("ROLLBACK");
+      if (db.isTransaction) db.exec("ROLLBACK");
       throw error;
     }
   }
-  return {
-    submit,
-    isSaved: (task: string, attempt?: string) =>
-      receipt(task, attempt) !== undefined,
-  };
+  return submit;
 }
 
 // Domain operations hide both the session database and the local snapshot codec.
@@ -164,20 +164,19 @@ export interface SessionStorage {
   // When now is supplied, check the last date before reading the snapshot.
   assignment(
     id: string,
-    now?: number,
+    now?: () => number,
   ): Promise<{ quiz: Quiz; until: number | undefined } | "closed" | undefined>;
-  // Used to allow a saved attempt through validation after its deadline.
-  isSaved(id: string, attempt?: string): Promise<boolean>;
-  // Atomically recheck existence and deadline, compare any receipt, and save
-  // the receipt, attempt and report. Identical retries return the saved score;
-  // a different name or answers for that attempt returns null. A missing ID
-  // means each request is a new attempt.
+  // Read the clock inside the atomic submission, then check the deadline and
+  // receipt before persisting the receipt, attempt and report. An undefined
+  // report represents invalid answers and never writes. Identical retries
+  // return the saved score and changed details return null. Without an attempt
+  // ID each valid request counts as a new attempt.
   submit(
     id: string,
     attempt: string | undefined,
-    report: Report,
-    now: number,
-  ): Promise<number | null | "missing" | "closed">;
+    report: Report | undefined,
+    now: () => number,
+  ): Promise<number | null | "missing" | "closed" | "invalid">;
   add(id: string, quiz: Quiz): Promise<void>;
   setLastDate(id: string, until: number | null): Promise<boolean>;
   stop(id: string): Promise<void>;
@@ -192,24 +191,21 @@ export function localSessions(
   codec: Pick<QuizStorage, "encode" | "decode">,
   save: (report: Report) => void,
 ): SessionStorage {
-  const writer = assignmentWriter(db, save);
+  const submit = assignmentWriter(db, save);
   return {
     async assignment(id, now) {
-      const until = lastDate(db, id);
-      if (now !== undefined && isOver(until, now)) return "closed";
-      const row = db.prepare("SELECT body FROM tasks WHERE id=?").get(id);
-      return row
-        ? {
-            quiz: codec.decode<Quiz>(String(row.body)),
-            until,
-          }
-        : undefined;
-    },
-    async isSaved(id, attempt) {
-      return writer.isSaved(id, attempt);
+      const row = db
+        .prepare(
+          "SELECT body, until FROM tasks LEFT JOIN assignment_details ON task=id WHERE id=?",
+        )
+        .get(id);
+      if (!row) return undefined;
+      const until = (row.until ?? undefined) as number | undefined;
+      if (now && isOver(until, now())) return "closed";
+      return { quiz: codec.decode<Quiz>(String(row.body)), until };
     },
     async submit(id, attempt, report, now) {
-      return writer.submit(id, attempt, report, now);
+      return submit(id, attempt, report, now);
     },
     async add(id, quiz) {
       addAssignment(db, id, codec.encode(quiz));
