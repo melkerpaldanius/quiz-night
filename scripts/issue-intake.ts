@@ -53,6 +53,12 @@ const approvalSchema = z.strictObject({
   writes: z.array(writeIntent),
 });
 
+const editorIdentity = z.strictObject({ login: z.string(), id: z.number() });
+const editAttribution = z.strictObject({
+  complete: z.literal(true),
+  editors: z.array(editorIdentity),
+});
+
 // A trusted broker supplies this record, never the ticket or the agent.
 const ownerScopeSchema = z.strictObject({
   kind: z.literal("ordinary-project-work"),
@@ -60,7 +66,7 @@ const ownerScopeSchema = z.strictObject({
   number: issueMetadata.shape.number,
   revision: revisionId,
   editHistoryComplete: z.literal(true),
-  editors: z.array(z.strictObject({ login: z.string(), id: z.number() })),
+  editors: z.array(editorIdentity),
   writes: z.array(writeIntent),
 });
 
@@ -72,9 +78,28 @@ export function scopeRevision(scope: unknown) {
   );
 }
 
+function isOrdinaryWrite({ operation, target }: z.infer<typeof writeIntent>) {
+  const [head, base, extra] = target.split(":");
+  if (
+    extra !== undefined ||
+    (operation !== "branch-push" && operation !== "pr-open") ||
+    base !== (operation === "pr-open" ? "refs/heads/main" : undefined)
+  )
+    return false;
+  return (
+    /^refs\/heads\/codex\/[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(head) &&
+    !head.includes("..") &&
+    !head.endsWith(".") &&
+    head
+      .split("/")
+      .every((part) => part && !part.startsWith(".") && !part.endsWith(".lock"))
+  );
+}
+
 function ownerScopeDecision(
   request: z.infer<typeof requestSchema>,
   record: unknown,
+  attribution: z.infer<typeof editAttribution>,
 ) {
   const scope = ownerScopeSchema.safeParse(record);
   if (!scope.success) return deny("invalid-scope");
@@ -88,19 +113,12 @@ function ownerScopeDecision(
     )
   )
     return deny("wrong-editor");
+  // Every entry on both sides already matches the same pinned identity.
+  if (data.editors.length !== attribution.editors.length)
+    return deny("attribution-changed");
   if (request.expectedScope !== scopeRevision(data))
     return deny("scope-changed");
-  // Ordinary project work only permits publishing the designated work branch and opening its PR.
-  if (
-    data.writes.some(
-      ({ operation, target }) =>
-        !["branch-push", "pr-open"].includes(operation) ||
-        !/^refs\/heads\/codex\/[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(target) ||
-        target.includes("..") ||
-        target.endsWith("/"),
-    )
-  )
-    return deny("invalid-scope");
+  if (!data.writes.every(isOrdinaryWrite)) return deny("invalid-scope");
   if (request.mode !== "write") return allow("owner-project-revision");
   const intent = writeIntent.safeParse(request.intent);
   if (!intent.success) return deny("invalid-intent");
@@ -150,12 +168,7 @@ export function decideIntake(input: unknown, ownerApproval?: unknown) {
   if (mode === "discover") return allow("eligible-metadata");
 
   if (!revisionId.safeParse(revision).success) return deny("invalid-revision");
-  const attribution = z
-    .strictObject({
-      complete: z.literal(true),
-      editors: z.array(z.strictObject({ login: z.string(), id: z.number() })),
-    })
-    .safeParse(request.data.attribution);
+  const attribution = editAttribution.safeParse(request.data.attribution);
   if (!attribution.success) return deny("invalid-attribution");
   if (
     attribution.data.editors.some(
@@ -169,7 +182,7 @@ export function decideIntake(input: unknown, ownerApproval?: unknown) {
     ownerApproval !== null &&
     "kind" in ownerApproval
   )
-    return ownerScopeDecision(request.data, ownerApproval);
+    return ownerScopeDecision(request.data, ownerApproval, attribution.data);
   const approval = approvalSchema.safeParse(ownerApproval);
   if (!approval.success) return deny("invalid-approval");
 

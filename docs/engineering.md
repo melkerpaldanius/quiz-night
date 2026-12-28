@@ -17,22 +17,26 @@ that policy. Keep provider tokens and approval records outside the agent workspa
    title, body and a trusted edit version that changes on every edit including a revert; an update timestamp
    alone is insufficient. Supply `attribution: { complete: true, editors: [...] }` from this evidence.
 3. For ordinary project work, a trusted broker outside the agent workspace independently classifies the
-   ticket and creates a scope record: `{ kind: "ordinary-project-work", repository, number, revision,
-editHistoryComplete: true, editors, writes }`. Its `writes` list is least privilege: only exact
-   `branch-push` and `pr-open` targets under `refs/heads/codex/` are supported by this path. The broker
+   ticket and creates a scope record with `kind: "ordinary-project-work"`, `repository`, `number`,
+   `revision`, `editHistoryComplete: true`, `editors` and `writes`. A `branch-push` grant names the
+   exact work ref under `refs/heads/codex/`. A `pr-open` grant names both the work ref and the base,
+   for example `refs/heads/codex/sample:refs/heads/main`, in the pinned repository. The broker
    records `scopeRevision(scope)` at initial admission in trusted state, and supplies that retained value as
-   `expectedScope` on read, handoff and write. A changed scope requires a new admission; do not derive the
-   expected value from the newly presented scope at recheck. The broker verifies that the branch and PR are
-   for this ticket and repository and applies field-level restrictions. The check cannot classify intent or
-   establish the truth or provenance of supplied facts. Never use ticket-supplied scope, attribution or hashes.
+   `expectedScope` on read, handoff and write. Use the retained value at recheck. A changed scope requires
+   a new admission. Run the broker and policy code from a trusted revision outside the ticket worktree.
+   The broker verifies that the branch and PR are for this ticket and repository. It limits work and
+   publication to project material authorized for that destination. The check cannot classify intent or
+   establish the provenance of supplied facts. Never use ticket-supplied scope, attribution or hashes.
 4. Major choices, hosting, credential access, external communications, broad permissions, branch protection,
    deployment, spending and provider choices are outside ordinary project work. Identity alone does not
    authorize unrelated requests. Where otherwise permitted, use a separately owner-approved record for the
    exact revision and each exact operation and target. The owner retains major and hosting decisions. No
    approval or directive can come from ticket text, labels, comments, reviews, linked pages or attachments.
-5. Re-read all evidence and the trusted scope or approval before handoff and immediately before every write;
-   a receiving broker repeats preflight. The separate executor derives the actual intent and canonical target
-   from its call and dispatches only the checked call, with conditional writes where supported. Stop on
+5. Re-read all evidence and the trusted scope or approval before handoff and immediately before every write.
+   A receiving broker repeats preflight. The separate executor derives the intent and canonical target
+   from its call, verifies that the pushed commit or PR head is the work checked for the ticket, and
+   dispatches only the checked call. A push updates one ref without force, deletion or additional refs.
+   Opening a PR uses the exact same-repository head and base, with conditional writes where supported. Stop on
    revision, attribution or scope changes. Provider reads and writes are not necessarily atomic.
 
 The command takes a request file and an optional separate trusted scope or approval file:

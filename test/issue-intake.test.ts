@@ -383,13 +383,73 @@ test("owner project intake binds revision, scope and exact permitted writes", ()
   );
 });
 
+test("owner project intake rejects changed attribution at every recheck", () => {
+  const updatedAttribution = { complete: true, editors: [ticket.author] };
+  for (const mode of ["read", "handoff", "write"]) {
+    assert.deepEqual(
+      decideIntake(
+        { ...projectRequest, mode, attribution: updatedAttribution },
+        projectScope,
+      ),
+      { allowed: false, reason: "attribution-changed" },
+    );
+    const updatedScope = {
+      ...projectScope,
+      editors: updatedAttribution.editors,
+    };
+    assert.equal(
+      decideIntake(
+        {
+          ...projectRequest,
+          mode,
+          attribution: updatedAttribution,
+          expectedScope: scopeRevision(updatedScope),
+        },
+        updatedScope,
+      ).allowed,
+      true,
+    );
+  }
+});
+
+test("ordinary writes use canonical refs and bind the PR destination", () => {
+  const mainPR = {
+    operation: "pr-open",
+    target: "refs/heads/codex/synthetic:refs/heads/main",
+  };
+  const check = (intent: typeof mainPR, grant = intent) => {
+    const scope = { ...projectScope, writes: [grant] };
+    return decideIntake(
+      { ...projectRequest, intent, expectedScope: scopeRevision(scope) },
+      scope,
+    );
+  };
+  assert.equal(check(mainPR).reason, "authorized-project-write");
+  assert.equal(
+    check({ ...mainPR, target: projectIntent.target }).reason,
+    "invalid-scope",
+  );
+  const otherBase = {
+    ...mainPR,
+    target: mainPR.target.replace(/main$/, "other"),
+  };
+  assert.equal(check(otherBase).reason, "invalid-scope");
+  assert.equal(check(otherBase, mainPR).reason, "out-of-scope");
+  for (const name of ["bad//ref", "bad/.hidden", "bad.lock/ref", "bad."]) {
+    assert.equal(
+      check({ ...projectIntent, target: `refs/heads/codex/${name}` }).reason,
+      "invalid-scope",
+    );
+  }
+});
+
 test("command enforces the ordinary scope at its file boundary", () => {
   const directory = mkdtempSync(join(tmpdir(), "quiz-scope-"));
   const input = join(directory, "request.json");
   const record = join(directory, "scope.json");
   const intent = {
-    operation: "branch-push",
-    target: "refs/heads/codex/synthetic",
+    operation: "pr-open",
+    target: "refs/heads/codex/synthetic:refs/heads/main",
   };
   const scope = {
     kind: "ordinary-project-work",
@@ -412,6 +472,20 @@ test("command enforces the ordinary scope at its file boundary", () => {
       allowed: true,
       reason: "authorized-project-write",
     });
+    writeFileSync(
+      input,
+      JSON.stringify({
+        ...request,
+        intent: { ...intent, target: intent.target.replace(/main$/, "other") },
+      }),
+    );
+    const wrongBase = run();
+    assert.equal(wrongBase.status, 1);
+    assert.deepEqual(JSON.parse(wrongBase.stdout), {
+      allowed: false,
+      reason: "out-of-scope",
+    });
+    writeFileSync(input, JSON.stringify(request));
     writeFileSync(record, JSON.stringify({ ...scope, writes: [] }));
     const denied = run();
     assert.equal(denied.status, 1);
