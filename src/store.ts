@@ -70,13 +70,34 @@ export class Store implements QuizStorage {
   private db: DatabaseSync;
   private images: string;
   private codec: SnapshotCodec;
-  constructor(dir: string) {
+  private readonly ownerNamespace?: string;
+  constructor(dir: string, ownerNamespace?: string) {
+    if (ownerNamespace !== undefined && (typeof ownerNamespace !== "string" || ownerNamespace.length === 0))
+      throw new Error("Owner namespace is required");
     this.images = join(dir, "images");
     this.codec = new SnapshotCodec(new LocalSnapshotAssets(this.images));
     this.db = new DatabaseSync(join(dir, "quizzes.sqlite"));
+    this.ownerNamespace = ownerNamespace;
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS quizzes (id TEXT PRIMARY KEY, body TEXT NOT NULL)",
     );
+    if (ownerNamespace !== undefined)
+      this.db.exec(
+        "CREATE TABLE IF NOT EXISTS owned_quizzes (owner TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (owner, id))",
+      );
+  }
+
+  private get table() {
+    return this.ownerNamespace === undefined ? "quizzes" : "owned_quizzes";
+  }
+  private get key() {
+    return this.ownerNamespace === undefined ? [] : [this.ownerNamespace];
+  }
+  private whereId() {
+    return this.ownerNamespace === undefined ? "id=?" : "owner=? AND id=?";
+  }
+  private withId(id: string) {
+    return [...this.key, id];
   }
 
   // Quizzes, assigned copies and reports can all refer to the same immutable file.
@@ -95,9 +116,15 @@ export class Store implements QuizStorage {
   }
   private write(quiz: Quiz) {
     const body = this.encode(quiz);
-    this.db
-      .prepare("INSERT OR REPLACE INTO quizzes VALUES (?,?)")
-      .run(quiz.id, body);
+    if (this.ownerNamespace === undefined) {
+      this.db
+        .prepare("INSERT OR REPLACE INTO quizzes VALUES (?,?)")
+        .run(quiz.id, body);
+    } else {
+      this.db
+        .prepare("INSERT OR REPLACE INTO owned_quizzes VALUES (?,?,?)")
+        .run(this.ownerNamespace, quiz.id, body);
+    }
   }
   // Keep the comparison and write in one SQLite transaction. A retry whose
   // requested content is already saved succeeds even with its old version.
@@ -125,7 +152,9 @@ export class Store implements QuizStorage {
     }
   }
   get(id: string) {
-    const row = this.db.prepare("SELECT body FROM quizzes WHERE id=?").get(id);
+    const row = this.db
+      .prepare(`SELECT body FROM ${this.table} WHERE ${this.whereId()}`)
+      .get(...this.withId(id));
     return row ? this.decode<Quiz>(String(row.body)) : undefined;
   }
   // Reads the names of photos and sounds and leaves the files alone, because all
@@ -154,15 +183,17 @@ export class Store implements QuizStorage {
   cover(id: string) {
     const row = this.db
       .prepare(
-        "SELECT json_extract(body,'$.image') AS image FROM quizzes WHERE id=?",
+        `SELECT json_extract(body,'$.image') AS image FROM ${this.table} WHERE ${this.whereId()}`,
       )
-      .get(id);
+      .get(...this.withId(id));
     if (!row?.image) return;
     return this.decode<Quiz>(JSON.stringify({ image: row.image })).image;
   }
   // Tells whether a saved quiz has changed, without reading its photos.
   stamp(id: string) {
-    const row = this.db.prepare("SELECT body FROM quizzes WHERE id=?").get(id);
+    const row = this.db
+      .prepare(`SELECT body FROM ${this.table} WHERE ${this.whereId()}`)
+      .get(...this.withId(id));
     return row && checksum(String(row.body));
   }
   list(warnings: string[] = []) {
@@ -174,8 +205,12 @@ export class Store implements QuizStorage {
   private readAll<T>(warnings: string[], read: (body: string) => T) {
     const quizzes: T[] = [];
     for (const row of this.db
-      .prepare("SELECT id,body FROM quizzes ORDER BY rowid DESC")
-      .iterate()) {
+      .prepare(
+        this.ownerNamespace === undefined
+          ? "SELECT id,body FROM quizzes ORDER BY rowid DESC"
+          : "SELECT id,body FROM owned_quizzes WHERE owner=? ORDER BY rowid DESC",
+      )
+      .iterate(...this.key)) {
       try {
         quizzes.push(read(String(row.body)));
       } catch (e) {
@@ -209,9 +244,21 @@ export class Store implements QuizStorage {
     }
   }
   delete(id: string) {
-    this.db.prepare("DELETE FROM quizzes WHERE id=?").run(id);
+    this.db
+      .prepare(`DELETE FROM ${this.table} WHERE ${this.whereId()}`)
+      .run(...this.withId(id));
   }
   close() {
     this.db.close();
+  }
+}
+
+// The namespace is supplied by the caller and treated as an opaque owner key.
+// Local Store instances keep using the legacy, unassigned table above.
+export class OwnerScopedStore extends Store {
+  constructor(dir: string, ownerNamespace: string) {
+    if (typeof ownerNamespace !== "string" || ownerNamespace.length === 0)
+      throw new Error("Owner namespace is required");
+    super(dir, ownerNamespace);
   }
 }

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Store } from "../src/store.ts";
+import { OwnerScopedStore, Store } from "../src/store.ts";
 import { starters } from "../src/starter.ts";
 import { validate } from "../src/quiz.ts";
 
@@ -97,6 +97,83 @@ test("conditional writes reject stale edits and retry across reopening", (t) => 
   assert.equal(reopened.saveIfVersion(second, version(original)), undefined);
   assert.deepEqual(reopened.get(original.id), first);
   reopened.close();
+});
+
+test("ownerless stores do not create an owner table", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-schema-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const local = new Store(dir);
+  t.after(() => local.close());
+  const schema = new DatabaseSync(join(dir, "quizzes.sqlite"));
+  assert.equal(schema.prepare("SELECT name FROM sqlite_master WHERE name='owned_quizzes'").get(), undefined);
+  schema.close();
+  assert.throws(() => new OwnerScopedStore(dir, ""), /Owner namespace is required/);
+});
+
+test("owner namespaces isolate reads and deletes from old local data", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-owners-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const legacy = validate({ ...starters[0], id: "shared-id", title: "Local" });
+  const db = new DatabaseSync(join(dir, "quizzes.sqlite"));
+  db.exec("CREATE TABLE quizzes (id TEXT PRIMARY KEY, body TEXT NOT NULL)");
+  db.prepare("INSERT INTO quizzes VALUES (?,?)").run(legacy.id, JSON.stringify(legacy));
+  db.close();
+  const local = new Store(dir);
+  const a = new OwnerScopedStore(dir, "opaque-owner-a");
+  const b = new OwnerScopedStore(dir, "opaque-owner-b");
+  t.after(() => { local.close(); a.close(); b.close(); });
+  assert.deepEqual(local.get(legacy.id), legacy);
+  assert.equal(a.get(legacy.id), undefined);
+  assert.deepEqual(a.legacyList([]), []);
+  const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+  const first = validate({ ...legacy, title: "A", image });
+  const second = validate({ ...legacy, title: "B" });
+  a.save(first);
+  b.save(second);
+  assert.deepEqual(a.get(legacy.id), first);
+  assert.deepEqual(b.get(legacy.id), second);
+  assert.deepEqual(local.get(legacy.id), legacy);
+  assert.deepEqual(a.legacyList([]), [first]);
+  assert.deepEqual(b.legacyList([]), [second]);
+  assert.deepEqual(local.legacyList([]), [legacy]);
+  assert.equal(a.list()[0]?.title, "A");
+  assert.equal(b.list()[0]?.title, "B");
+  assert.equal(local.list()[0]?.title, "Local");
+  assert.equal(a.cover(legacy.id), image);
+  assert.equal(b.cover(legacy.id), undefined);
+  assert.notEqual(a.stamp(legacy.id), b.stamp(legacy.id));
+  const bStamp = b.stamp(legacy.id);
+  a.delete(legacy.id);
+  assert.equal(a.stamp(legacy.id), undefined);
+  assert.equal(a.cover(legacy.id), undefined);
+  assert.equal(b.stamp(legacy.id), bStamp);
+  assert.deepEqual(b.get(legacy.id), second);
+  assert.deepEqual(local.get(legacy.id), legacy);
+  const reopened = new Store(dir);
+  assert.deepEqual(reopened.get(legacy.id), legacy);
+  reopened.close();
+});
+
+test("owner conditional writes compare and delete only their own version", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-owners-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const a = new OwnerScopedStore(dir, "opaque-owner-a");
+  const b = new OwnerScopedStore(dir, "opaque-owner-b");
+  t.after(() => { a.close(); b.close(); });
+  const first = validate({ ...starters[0], id: "shared-id", title: "A" });
+  const second = validate({ ...starters[0], id: "shared-id", title: "B" });
+  const av = a.saveIfVersion(first, undefined);
+  const bv = b.saveIfVersion(second, undefined);
+  assert.ok(av);
+  assert.ok(bv);
+  assert.deepEqual(a.saveIfVersion(first, "stale-version"), av);
+  const changed = { ...first, title: "A updated" };
+  assert.ok(a.saveIfVersion(changed, av.version));
+  assert.equal(b.saveIfVersion({ ...second, title: "stale" }, av.version), undefined);
+  assert.equal(a.deleteIfVersion(first.id, av.stamp, av.version), false);
+  assert.equal(b.deleteIfVersion(second.id, bv.stamp, bv.version), true);
+  assert.equal(b.get(second.id), undefined);
+  assert.deepEqual(a.get(first.id), changed);
 });
 
 test("a rejected write leaves the old quiz readable and allows retry", (t) => {
