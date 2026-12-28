@@ -29,10 +29,227 @@ test("handover contains compiled launchers and web assets without personal data 
 import { cpSync, mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
+import { once, on } from "node:events";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { io } from "socket.io-client";
+import { EventEmitter } from "node:events";
+import { startWithSignals } from "../src/lifecycle.ts";
+
+test("startup signals wait for launch and close the new application once", async () => {
+  const signals = new EventEmitter();
+  let finish!: (app: { close: () => Promise<void> }) => void;
+  let closes = 0;
+  let exits = 0;
+  let handlers = 0;
+  const starting = new Promise<{ close: () => Promise<void> }>((resolve) => {
+    finish = resolve;
+  });
+  const result = startWithSignals(
+    () => starting,
+    (handler) => {
+      const interrupt = () => handler("SIGINT");
+      const terminate = () => handler("SIGTERM");
+      signals.on("SIGINT", interrupt);
+      signals.on("SIGTERM", terminate);
+      handlers =
+        signals.listenerCount("SIGINT") + signals.listenerCount("SIGTERM");
+      return () => {
+        signals.off("SIGINT", interrupt);
+        signals.off("SIGTERM", terminate);
+      };
+    },
+    () => exits++,
+    (error) => {
+      throw error;
+    },
+  );
+  signals.emit("SIGTERM");
+  finish({
+    async close() {
+      closes++;
+    },
+  });
+  assert.equal(await result, undefined);
+  assert.equal(handlers, 2);
+  assert.equal(closes, 1);
+  assert.equal(exits, 1);
+  assert.equal(
+    signals.listenerCount("SIGINT") + signals.listenerCount("SIGTERM"),
+    0,
+  );
+});
+
+test("signals after startup share one shutdown and do not close a reused server", async () => {
+  let handler!: (signal: "SIGINT" | "SIGTERM") => void;
+  let closes = 0;
+  let exits = 0;
+  const started = (close?: () => Promise<void>) =>
+    startWithSignals(
+      async () => ({ close }),
+      (onSignal) => {
+        handler = onSignal;
+        return () => {};
+      },
+      () => exits++,
+      (error) => {
+        throw error;
+      },
+    );
+  await started(async () => {
+    closes++;
+  });
+  handler("SIGINT");
+  handler("SIGTERM");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closes, 1);
+  assert.equal(exits, 1);
+  await started();
+  handler("SIGTERM");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closes, 1);
+  assert.equal(exits, 2);
+});
+
+test("the source entry point exits cleanly on SIGTERM after readiness", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz signal startup-"));
+  const child = spawn(process.execPath, [resolve("src/start.ts")], {
+    cwd: dir,
+    env: { HOME: dir, QUIZ_DIR: dir, PORT: "0", QUIZ_NO_OPEN: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => child.kill());
+  let output = "";
+  const ready = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(Error("Startup timed out " + output)),
+      8000,
+    );
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      reject(Error(`Exited before readiness (${code}, ${signal}): ${output}`));
+    });
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+      if (output.includes("running at http://127.0.0.1:")) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    child.stderr.on("data", (chunk) => (output += chunk));
+  });
+  await ready;
+  child.kill("SIGTERM");
+  const [code, signal] = await once(child, "close", {
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.equal(code, 0, output);
+  assert.equal(signal, null);
+});
+
+test(
+  "repeated SIGTERM waits for deferred cleanup",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const moduleUrl = new URL("../src/lifecycle.ts", import.meta.url).href;
+    const script = `
+    import { startWithSignals, registerProcessSignals } from ${JSON.stringify(moduleUrl)};
+    await startWithSignals(
+      async () => ({ close: () => new Promise(resolve => {
+        process.send("closing"); process.once("message", resolve);
+      }) }),
+      handler => registerProcessSignals(signal => { process.send("signal"); handler(signal); }),
+      code => process.exit(code), error => { console.error(error); process.exit(1); },
+    );
+    setInterval(() => {}, 1000);
+    process.send("ready");
+  `;
+    const child = spawn(
+      process.execPath,
+      ["--input-type=module", "-e", script],
+      {
+        stdio: ["ignore", "pipe", "pipe", "ipc"],
+      },
+    );
+    t.after(() => child.kill("SIGKILL"));
+    const messages = on(child, "message", {
+      signal: AbortSignal.timeout(8000),
+    });
+    const next = async () => (await messages.next()).value?.[0];
+    const exited = once(child, "exit");
+    assert.equal(await next(), "ready");
+    child.kill("SIGTERM");
+    assert.equal(await next(), "signal");
+    assert.equal(await next(), "closing");
+    child.kill("SIGTERM");
+    assert.equal(
+      await Promise.race([next(), exited.then(() => "exited")]),
+      "signal",
+    );
+    child.send("finish");
+    assert.deepEqual(await exited, [0, null]);
+    await messages.return?.();
+  },
+);
+
+test("rejected shutdown removes listeners and reports the error once", async () => {
+  const signals = new EventEmitter();
+  let rejectClose!: (error: Error) => void;
+  const failure = new Error("close failed");
+  let closes = 0;
+  const errors: unknown[] = [];
+  await startWithSignals(
+    async () => ({
+      close: () => {
+        closes++;
+        return new Promise<void>((_, reject) => {
+          rejectClose = reject;
+        });
+      },
+    }),
+    (handler) => {
+      const stop = () => handler("SIGTERM");
+      signals.on("SIGTERM", stop);
+      return () => signals.off("SIGTERM", stop);
+    },
+    () => assert.fail("must not exit successfully"),
+    (error) => errors.push(error),
+  );
+  signals.emit("SIGTERM");
+  signals.emit("SIGTERM");
+  rejectClose(failure);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closes, 1);
+  assert.deepEqual(errors, [failure]);
+  assert.equal(signals.listenerCount("SIGTERM"), 0);
+});
+
+test("startup and deferred shutdown failures remove signal listeners", async () => {
+  for (const failDuringClose of [false, true]) {
+    const signals = new EventEmitter();
+    const error = new Error("failure");
+    const starting = startWithSignals(
+      async () => {
+        if (!failDuringClose) throw error;
+        return {
+          close: async () => {
+            throw error;
+          },
+        };
+      },
+      (handler) => {
+        const stop = () => handler("SIGTERM");
+        signals.on("SIGTERM", stop);
+        return () => signals.off("SIGTERM", stop);
+      },
+      () => assert.fail("must not exit successfully"),
+      () => assert.fail("startup failure is propagated"),
+    );
+    if (failDuringClose) signals.emit("SIGTERM");
+    await assert.rejects(starting, error);
+    assert.equal(signals.listenerCount("SIGTERM"), 0);
+  }
+});
 
 function copyPortableRelease() {
   const base = mkdtempSync(join(tmpdir(), "Quiz release & test-"));

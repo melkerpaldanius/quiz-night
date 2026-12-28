@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { Agent, request } from "node:http";
 import { dataFolder, browserCommand } from "./platform.ts";
+import { registerProcessSignals, startWithSignals } from "./lifecycle.ts";
 
 process.umask(0o077);
 const dir = dataFolder(process.platform, homedir(), process.env);
@@ -70,7 +71,16 @@ function openBrowser(url: string) {
   });
 }
 try {
-  const app = await start();
+  const app = await startWithSignals(
+    start,
+    registerProcessSignals,
+    (code) => process.exit(code),
+    (err) => {
+      console.error("Could not stop Quiz Night. " + String(err));
+      process.exitCode = 1;
+    },
+  );
+  if (!app) process.exit(0);
   console.log(
     "Quiz Night " +
       (app.close ? "running" : "is already open") +
@@ -82,13 +92,6 @@ try {
       "Keep this window open and the computer awake. Press Control-C to stop.",
     );
     console.log("Saved games and quizzes: " + dir);
-    const close = app.close;
-    const stop = () => {
-      console.log("Stopping Quiz Night…");
-      void close().then(() => process.exit(0));
-    };
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
   }
   if (process.argv.includes("--open") && process.env.QUIZ_NO_OPEN !== "1")
     openBrowser(app.url);
