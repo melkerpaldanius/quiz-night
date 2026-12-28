@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Server } from "socket.io";
+import type { LiveReportResult } from "../src/liveReport.ts";
 import { games } from "../src/game.ts";
 import { localPrincipal } from "../src/identity.ts";
 import type { Question, Quiz, Report, State } from "../src/types.ts";
@@ -16,8 +17,10 @@ type Handler = (body: object, ack: (reply: Reply) => void) => void;
 type Setup = {
   photos?: Parameters<typeof games>[3];
   quiz?: Partial<Quiz>;
-  // Throws while the report cannot be saved.
-  save?: (report: Report) => void;
+  save?: (
+    report: Report,
+    key: string,
+  ) => LiveReportResult | void | Promise<LiveReportResult | void>;
   // No time at all, unless a test sets it or asks for that of a real evening.
   timings?: Parameters<typeof games>[4] | "real";
   // What a host chooses beside Start game.
@@ -35,6 +38,18 @@ const quizOf = (questions: Question[], settings?: Partial<Quiz>): Quiz => ({
   questions,
 });
 
+function recordReports(reports: Report[], save: Setup["save"]) {
+  return (report: Report, key: string) => {
+    const record = (outcome: LiveReportResult | void): LiveReportResult => {
+      const result = outcome ?? { status: "committed", id: key };
+      if (result.status === "committed") reports.push(report);
+      return result;
+    };
+    const result = save?.(report, key);
+    return result instanceof Promise ? result.then(record) : record(result);
+  };
+}
+
 // Plays against the game rules directly, without a server or a network.
 export function room(
   questions: Question[] = [item()],
@@ -50,10 +65,7 @@ export function room(
   games(
     io as unknown as Server,
     () => quiz,
-    (report) => {
-      save?.(report);
-      reports.push(report);
-    },
+    recordReports(reports, save),
     photos,
     timings === "real"
       ? undefined
@@ -84,11 +96,13 @@ export function room(
       handlers.get(event)!(body, (ack) => (reply = ack));
       return reply;
     }
+    const sendAsync = (event: string, body: object) =>
+      new Promise<Reply>((resolve) => handlers.get(event)!(body, resolve));
     // A message from a client that does not wait for a reply.
     const tell = (event: string, body: object) =>
       (handlers.get(event) as (body: object) => void)(body);
     const drop = () => handlers.get("disconnect")!({}, () => {});
-    return { screen, send, tell, drop };
+    return { screen, send, sendAsync, tell, drop };
   }
   return { device, reports, start };
 }

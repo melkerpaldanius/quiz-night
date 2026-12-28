@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import { isLocalHost } from "./identity.ts";
 import {
@@ -8,6 +8,7 @@ import {
   votingDeadline,
 } from "./votingDeadline.ts";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
+import type { LiveReportResult, LiveReportWriter } from "./liveReport.ts";
 
 import { isAnimal } from "./animals.ts";
 import { withoutAnswer } from "./answers.ts";
@@ -55,6 +56,9 @@ type Player = {
   since: number;
 };
 type Session = {
+  reportKey: string;
+  reportSnapshot?: Report;
+  saving?: Promise<Reply>;
   questionBox: ReturnType<typeof questionBox<Player>>;
   questionBoxUpdate?: NodeJS.Timeout;
   cheersOff?: boolean;
@@ -400,6 +404,7 @@ function recordRound(g: Session, players: Player[]) {
 // Why a new player cannot join, if there is a reason.
 function newcomerProblem(g: Session, socket: Socket, name: string) {
   if (g.phase === "finished") return "Game over";
+  if (g.reportSnapshot) return "The report is being saved.";
   if (g.closed) return "The host does not let in any new players";
   if (g.viewers.has(socket)) return "Already joined";
   if (!seenAs(name) || name.length > 24)
@@ -458,7 +463,7 @@ type Room = {
   revision: number;
   getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>;
   closed?: boolean;
-  save: (report: Report) => void;
+  save: LiveReportWriter;
   photos?: Photos;
   timings: Timings;
 };
@@ -496,7 +501,8 @@ function stay(g: Session, { loadingMs = 20_000 }: Timings) {
 
 // Starts the countdown over, or clears it. Every other phase has its own timer.
 function schedule(room: Room, g: Session) {
-  if (g.phase !== "loading" && g.phase !== "results") return;
+  if (g.reportSnapshot || (g.phase !== "loading" && g.phase !== "results"))
+    return;
   clearTimeout(g.timer);
   const ms = stay(g, room.timings);
   g.deadline = ms ? Date.now() + ms : 0;
@@ -629,25 +635,61 @@ function startRound(room: Room, g: Session, index: number): Reply {
   return {};
 }
 
-function finish(room: Room, g: Session): Reply {
-  try {
-    room.save({
-      title: g.quiz.title,
-      date: new Date().toISOString(),
-      ranks: ranks(g),
-      ...(g.teams && { teams: teamScores(g, g.teams) }),
-      rounds: g.rounds,
-    });
-  } catch {
-    const problem = "Could not save report. Check disk space and retry.";
-    return stop(room, g, problem);
+function settleReport(room: Room, g: Session, result: LiveReportResult): Reply {
+  g.saving = undefined;
+  if (room.current !== g) return { error: "Game unavailable" };
+  switch (result.status) {
+    case "not-written":
+      g.reportSnapshot = undefined;
+      return stop(
+        room,
+        g,
+        "Could not save report. Check disk space and retry.",
+      );
+    case "uncertain":
+      return stop(
+        room,
+        g,
+        "Could not save report. Retry to confirm it was saved.",
+      );
+    case "conflict":
+      return stop(
+        room,
+        g,
+        "Could not save report. A different report was already saved for this game.",
+      );
+    case "committed":
+      g.reportSnapshot = undefined;
+      g.paused = g.problem = undefined;
+      g.phase = "finished";
+      publish(g);
+      return {};
   }
+}
+
+function finish(room: Room, g: Session): Reply | Promise<Reply> {
+  if (g.saving) return g.saving;
+  g.reportSnapshot ??= structuredClone({
+    title: g.quiz.title,
+    date: new Date().toISOString(),
+    ranks: ranks(g),
+    ...(g.teams && { teams: teamScores(g, g.teams) }),
+    rounds: g.rounds,
+  });
   clearTimeout(g.timer);
-  g.paused = g.problem = undefined;
   g.deadline = 0;
-  g.phase = "finished";
-  publish(g);
-  return {};
+  let result: ReturnType<LiveReportWriter>;
+  try {
+    result = room.save(g.reportSnapshot, g.reportKey);
+  } catch {
+    return settleReport(room, g, { status: "uncertain" });
+  }
+  if (!(result instanceof Promise)) return settleReport(room, g, result);
+  g.saving = result.then(
+    (outcome) => settleReport(room, g, outcome),
+    () => settleReport(room, g, { status: "uncertain" }),
+  );
+  return g.saving;
 }
 
 function close(room: Room) {
@@ -741,6 +783,7 @@ function startLoaded(
   // reveal and the report all agree. The saved quiz is never changed.
   quiz = mix === true ? mixQuiz(quiz) : mixOrderings(quiz);
   room.current = {
+    reportKey: randomUUID(),
     // Without a time there is no speed to reward.
     quiz: untimed ? { ...quiz, samePoints: true } : quiz,
     untimed,
@@ -934,7 +977,7 @@ function castVote(
   return { myCorrect: voteStatus(g, player).myCorrect };
 }
 
-function skipQuestion(room: Room, g: Session): Reply {
+function skipQuestion(room: Room, g: Session): Reply | Promise<Reply> {
   if (g.phase !== "question" || Date.now() >= endOfVoting(g, room.timings))
     return { error: "The question is no longer open." };
   clearTimeout(g.timer);
@@ -949,17 +992,27 @@ function skipQuestion(room: Room, g: Session): Reply {
   g.displayed = undefined;
   g.phase = "results";
   const reply = goOn(room, g);
+  if (reply instanceof Promise)
+    return reply.then((value) => {
+      if (value.error && room.current === g) publish(g);
+      return value;
+    });
   if (reply.error) publish(g);
   return reply;
 }
 
-function advance(room: Room, g: Session, socket: Socket): Reply {
+function advance(
+  room: Room,
+  g: Session,
+  socket: Socket,
+): Reply | Promise<Reply> {
   if (g.pendingHostId === socket.id) delete g.pendingHostId;
   return goOn(room, g);
 }
 
 // What comes next, for a host's button and for the timer alike.
-function goOn(room: Room, g: Session): Reply {
+function goOn(room: Room, g: Session): Reply | Promise<Reply> {
+  if (g.reportSnapshot && g.phase !== "finished") return finish(room, g);
   if (g.phase === "finished") return { error: "Game over" };
   if (g.phase === "locked" || g.phase === "spotlight")
     return { error: "Wait for the results." };
@@ -1107,6 +1160,8 @@ function guestQuestions(room: Room, socket: Socket) {
     const player = g?.viewers.get(socket);
     if (!g || !player || pin !== g.pin)
       return { error: "Join the game first." };
+    if (g.reportSnapshot && g.phase !== "finished")
+      return { error: "The report is being saved." };
     return questionBoxChanged(
       g,
       g.questionBox[action](player, action === "submit" ? text : id),
@@ -1120,21 +1175,34 @@ function moderateQuestionBox(g: Session, { action, id }: Message) {
   return questionBoxChanged(g, g.questionBox.moderate(action, id));
 }
 
+function hostAction(
+  room: Room,
+  socket: Socket,
+  event: HostEvent,
+  body: Message,
+  anytime: boolean,
+): Session | Reply {
+  const g = room.current;
+  if (!g || !isHost(socket) || g.viewers.get(socket) !== null)
+    return { error: "Host only" };
+  const { pin, index, phase } = body;
+  const current = g.index === index && g.phase === phase;
+  if (g.pin !== pin || !(anytime || current))
+    return { error: "The game has already moved on." };
+  if (g.reportSnapshot && event !== "next" && event !== "podium")
+    return { error: "The report is being saved." };
+  return g;
+}
+
 function hostControls(room: Room, socket: Socket) {
   function control(
     event: HostEvent,
-    apply: (g: Session, body: Message) => Reply,
+    apply: (g: Session, body: Message) => Reply | Promise<Reply>,
     anytime = false,
   ) {
     listen(socket, event, (body) => {
-      const { pin, index, phase } = body;
-      const g = room.current;
-      if (!g || !isHost(socket) || g.viewers.get(socket) !== null)
-        return { error: "Host only" };
-      const current = g.index === index && g.phase === phase;
-      if (g.pin !== pin || !(anytime || current))
-        return { error: "The game has already moved on." };
-      return apply(g, body);
+      const action = hostAction(room, socket, event, body, anytime);
+      return "quiz" in action ? apply(action, body) : action;
     });
   }
   control("allowCheers", allowCheers);
@@ -1201,7 +1269,7 @@ function connect(room: Room, socket: Socket) {
 export function games(
   io: Server,
   getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>,
-  save: (r: Report) => void,
+  save: LiveReportWriter,
   photos?: Photos,
   timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
 ) {

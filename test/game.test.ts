@@ -2,11 +2,14 @@ import { localPrincipal } from "../src/identity.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
+import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { io, type Socket } from "socket.io-client";
 import type { Quiz, State, Report } from "../src/types.ts";
 import { games } from "../src/game.ts";
+import type { LiveReportWriter } from "../src/liveReport.ts";
+import { localReportWriter } from "../src/liveReportStorage.ts";
 import { item } from "./question.ts";
 import { breakdown, place } from "../src/scoring.ts";
 
@@ -39,7 +42,7 @@ function clientFactory(port: number, clients: Socket[]) {
 async function setup(
   t: test.TestContext,
   current: Quiz = quiz,
-  failOnce = false,
+  writes: boolean | LiveReportWriter = false,
   photos?: Parameters<typeof games>[3],
   timings = { lockedMs: 2, spotlightMs: 2 },
 ) {
@@ -56,13 +59,16 @@ async function setup(
       if (id === "missing-photo") throw Error("ENOENT /path/to/file");
       return id === current.id ? current : undefined;
     },
-    (r) => {
-      if (failOnce) {
-        failOnce = false;
-        throw Error("full disk");
-      }
-      reports.push(r);
-    },
+    typeof writes === "function"
+      ? writes
+      : (r, key) => {
+          if (writes) {
+            writes = false;
+            return { status: "not-written" };
+          }
+          reports.push(r);
+          return { status: "committed", id: key };
+        },
     photos,
     timings,
   );
@@ -381,6 +387,80 @@ test(
     );
     assert.equal(reports.length, 1);
     assert.equal(reports[0].rounds[0].participants, 2);
+  },
+);
+
+function loseFirstReportAcknowledgment(t: test.TestContext) {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("CREATE TABLE reports(body TEXT)");
+  const persist = localReportWriter(db, { encode: JSON.stringify });
+  const held = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const keys: string[] = [];
+  const save: LiveReportWriter = async (report, key) => {
+    keys.push(key);
+    const outcome = persist(report, key);
+    assert.deepEqual(outcome, { status: "committed", id: key });
+    if (keys.length === 1) {
+      entered.resolve();
+      await held.promise;
+      throw Error("acknowledgment lost after commit");
+    }
+    return outcome;
+  };
+  const count = () => db.prepare("SELECT count(*) AS n FROM reports").get()?.n;
+  return { save, keys, entered: entered.promise, release: held.resolve, count };
+}
+
+test(
+  "two connected hosts share a pending write and retry a committed report after a lost acknowledgment",
+  { timeout: 5000 },
+  async (t) => {
+    const pending = loseFirstReportAcknowledgment(t);
+    const { host, a, pin, token, connect } = await setup(
+      t,
+      { ...quiz, questions: [item()] },
+      pending.save,
+    );
+    await send(host, "next");
+    const results = state(host, "results");
+    await send(host, "next");
+    await results;
+    const first = send(host, "next");
+    await pending.entered;
+
+    const otherHost = await connect(true);
+    await send(otherHost, "resume", { pin });
+    a.disconnect();
+    const returning = await connect();
+    await send(returning, "join", { pin, token });
+    assert.equal(seen.get(returning)?.phase, "results");
+    const second = send(otherHost, "podium");
+    assert.match(
+      (await send(otherHost, "end", { pin, confirmed: true })).error,
+      /being saved/,
+    );
+    assert.match(
+      (await send(await connect(), "join", { pin, name: "Late" })).error,
+      /being saved/,
+    );
+    assert.equal(seen.get(returning)?.phase, "results");
+    assert.equal(pending.keys.length, 1);
+
+    pending.release();
+    for (const ack of await Promise.all([first, second]))
+      assert.match(ack.error, /Retry to confirm/);
+    assert.equal(seen.get(otherHost)?.phase, "results");
+    assert.match(
+      (await send(otherHost, "end", { pin, confirmed: true })).error,
+      /being saved/,
+    );
+    const finished = state(returning, "finished");
+    assert.deepEqual(await send(otherHost, "next"), {});
+    await finished;
+    assert.deepEqual(pending.keys, [pending.keys[0], pending.keys[0]]);
+    assert.equal(pending.count(), 1);
   },
 );
 
@@ -1115,7 +1195,7 @@ async function delayedGame(t: test.TestContext) {
     server,
     () =>
       new Promise<Quiz>((resolve, reject) => pending.push({ resolve, reject })),
-    () => {},
+    (_, key) => ({ status: "committed", id: key }),
   );
   http.listen(0, "127.0.0.1");
   await once(http, "listening");
