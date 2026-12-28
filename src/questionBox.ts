@@ -87,8 +87,87 @@ function view<Player>(
   };
 }
 
+export type QuestionBoxSnapshot<Player> = {
+  version: 1;
+  open: boolean;
+  featured?: number;
+  entries: {
+    id: number;
+    text: string;
+    author: Player;
+    support: Player[];
+    status: Entry<Player>["status"];
+  }[];
+};
+
+// Include IDs retained by the box even if their players have been removed.
+// This is an in-memory contract, not a room or persistence boundary.
+export function questionBoxFromSnapshot(
+  input: unknown,
+  participants: ReadonlySet<string>,
+) {
+  const snapshot = input as QuestionBoxSnapshot<string>;
+  if (
+    !snapshot ||
+    snapshot.version !== 1 ||
+    typeof snapshot.open !== "boolean" ||
+    !Array.isArray(snapshot.entries) ||
+    snapshot.entries.length > questionsPerGame
+  )
+    throw new Error("Invalid question box snapshot");
+  const submitted = new Map<string, Set<string>>();
+  const entries = Array.from(snapshot.entries, (entry, index) => {
+    if (
+      !entry ||
+      entry.id !== index + 1 ||
+      typeof entry.text !== "string" ||
+      !entry.text.trim() ||
+      entry.text !== entry.text.trim() ||
+      entry.text.length > hostQuestionLength ||
+      typeof entry.author !== "string" ||
+      !participants.has(entry.author) ||
+      !["pending", "approved", "rejected"].includes(entry.status) ||
+      !Array.isArray(entry.support) ||
+      (entry.status === "pending" && entry.support.length !== 0) ||
+      Array.from(entry.support).some(
+        (id) =>
+          typeof id !== "string" ||
+          !participants.has(id) ||
+          id === entry.author,
+      ) ||
+      new Set(entry.support).size !== entry.support.length
+    )
+      throw new Error("Invalid question box entry");
+    const mine = submitted.get(entry.author) ?? new Set<string>();
+    if (mine.has(entry.text) || mine.size >= questionsPerPlayer)
+      throw new Error("Invalid question box quota");
+    mine.add(entry.text);
+    submitted.set(entry.author, mine);
+    return {
+      id: entry.id,
+      text: entry.text,
+      author: entry.author,
+      status: entry.status,
+      support: new Set(entry.support),
+    };
+  });
+  const featured =
+    snapshot.featured === undefined
+      ? undefined
+      : entries.find((entry) => entry.id === snapshot.featured);
+  if (
+    snapshot.featured !== undefined &&
+    (!snapshot.open || featured?.status !== "approved")
+  )
+    throw new Error("Invalid featured question");
+  return makeQuestionBox<string>({ open: snapshot.open, entries, featured });
+}
+
 export function questionBox<Player>() {
-  const box: Box<Player> = { open: false, entries: [] };
+  return makeQuestionBox<Player>({ open: false, entries: [] });
+}
+
+function makeQuestionBox<Player>(box: Box<Player>) {
   const { entries } = box;
 
   function submit(player: Player, input: unknown) {
@@ -122,6 +201,15 @@ export function questionBox<Player>() {
   }
 
   return {
+    snapshot: (): QuestionBoxSnapshot<Player> => ({
+      version: 1,
+      open: box.open,
+      featured: box.featured?.id,
+      entries: entries.map(({ support, ...entry }) => ({
+        ...entry,
+        support: [...support],
+      })),
+    }),
     submit,
     support,
     moderate: (action: unknown, id: unknown) => moderate(box, action, id),
