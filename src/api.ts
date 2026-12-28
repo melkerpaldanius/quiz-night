@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
 import { isMoment, isOver } from "./assignment.ts";
@@ -11,7 +11,11 @@ import { withoutMeme } from "./meme.ts";
 import { mixOrderings } from "./mix.ts";
 import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
-import { UnreadableSnapshot, type Store } from "./store.ts";
+import {
+  UnreadableSnapshot,
+  quizVersion as version,
+  type QuizStorage,
+} from "./store.ts";
 import {
   addAssignment,
   assignmentWriter,
@@ -44,9 +48,6 @@ const fail = (error: string, status = 400): Reply => ({
 const validOperationId = (id: unknown): id is string =>
   typeof id === "string" && /^[a-f0-9]{32}$/.test(id);
 
-const version = (q?: Quiz) =>
-  q ? createHash("sha256").update(JSON.stringify(q)).digest("hex") : undefined;
-
 function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
   let score = 0;
   const rounds = quiz.questions.map((question, i) => {
@@ -68,7 +69,7 @@ function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
 
 type ApiOptions = {
   db: DatabaseSync;
-  store: Store;
+  store: QuizStorage;
   save: (report: Report) => void;
   hosts: Set<string>;
   identity: LocalIdentity;
@@ -103,7 +104,7 @@ const changedElsewhere = () =>
 const validKey = (key: unknown): key is string =>
   typeof key === "string" && /^[a-zA-Z0-9-]{1,100}$/.test(key);
 
-function save(store: Store, quiz: Quiz, { body, id }: Call): Reply {
+function save(store: QuizStorage, quiz: Quiz, { body, id }: Call): Reply {
   const { creationId } = body;
   if (
     creationId !== undefined &&
@@ -112,35 +113,22 @@ function save(store: Store, quiz: Quiz, { body, id }: Call): Reply {
     return fail("Invalid quiz creation ID");
   const key = creationId ?? (quiz.id || id || randomUUID());
   if (!validKey(key)) return fail("Invalid quiz identifier");
-  const current = version(store.get(key));
   const saved = { ...quiz, id: key };
-  const done = () =>
-    reply({ id: key, version: version(saved), stamp: store.stamp(key) });
-  // The reply to the same request may have been lost. What it asked for is
-  // already so, and only something else is a conflict.
-  if (current === version(saved)) return done();
-  if (current !== body.version) return changedElsewhere();
-  store.save(saved);
-  return done();
+  const result = store.saveIfVersion(saved, body.version);
+  return result ? reply({ id: key, ...result }) : changedElsewhere();
 }
 
 // The list knows a quiz by its stamp. A page that was open while Quiz Night was
 // updated from 1.1 sends a version instead.
-function remove(store: Store, { body, id }: Call): Reply {
+function remove(store: QuizStorage, { body, id }: Call): Reply {
   if (!validKey(id)) return fail("Invalid quiz identifier");
-  const stamp = store.stamp(id);
-  const known =
-    body.stamp === undefined
-      ? body.version === version(store.get(id))
-      : body.stamp === stamp;
-  // A quiz that is already gone is what a repeated request asked for.
-  if (stamp && !known) return changedElsewhere();
-  store.delete(id);
+  if (!store.deleteIfVersion(id, body.stamp, body.version))
+    return changedElsewhere();
   return reply({ id });
 }
 
 // One quiz with its photos, and the version that a save has to name.
-function open(store: Store, id: string): Reply {
+function open(store: QuizStorage, id: string): Reply {
   const quiz = store.get(id);
   return quiz
     ? large({ quiz, version: version(quiz) })
@@ -206,7 +194,7 @@ function assignmentActions({ db, store, save, now }: ApiOptions) {
   return { task, submitAnswers };
 }
 
-function assign(db: DatabaseSync, store: Store, id: string) {
+function assign(db: DatabaseSync, store: QuizStorage, id: string) {
   const quiz = store.get(id);
   if (!quiz) return fail("Quiz missing");
   if (quiz.questions.some(isLiveOnly))
@@ -233,7 +221,7 @@ function changeLastDate(db: DatabaseSync, { id, body: { until } }: Call) {
     : fail("Assignment closed.", 404);
 }
 
-function report(db: DatabaseSync, store: Store, id: string) {
+function report(db: DatabaseSync, store: QuizStorage, id: string) {
   const row = db.prepare("SELECT body FROM reports WHERE rowid=?").get(id);
   if (!row) return fail("Report unavailable.", 404);
   return large(store.decode<Report>(String(row.body)));
@@ -252,7 +240,11 @@ function damaged(db: DatabaseSync) {
 }
 
 // Pages already open during an update still expect full quizzes and versions.
-function libraryQuizzes(store: Store, warnings: string[], summaries: boolean) {
+function libraryQuizzes(
+  store: QuizStorage,
+  warnings: string[],
+  summaries: boolean,
+) {
   if (summaries) return { quizzes: store.list(warnings) };
   const quizzes = store.legacyList(warnings);
   return {

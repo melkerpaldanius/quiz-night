@@ -45,7 +45,29 @@ function writePhoto(path: string, bytes: Buffer) {
 const checksum = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
-export class Store {
+export const quizVersion = (quiz?: Quiz) =>
+  quiz ? checksum(JSON.stringify(quiz)) : undefined;
+
+// A synchronous boundary for the local API. Conditional saves compare the
+// version and persist the quiz atomically, accepting an identical retry.
+export interface QuizStorage {
+  encode(snapshot: Quiz | Report): string;
+  decode<T extends Quiz | Report>(body: string): T;
+  save(quiz: Quiz): void;
+  saveIfVersion(
+    quiz: Quiz,
+    expected: unknown,
+  ): { version: string; stamp: string | undefined } | undefined;
+  get(id: string): Quiz | undefined;
+  cover(id: string): string | undefined;
+  stamp(id: string): string | undefined;
+  list(warnings?: string[]): QuizSummary[];
+  legacyList(warnings: string[]): Quiz[];
+  delete(id: string): void;
+  deleteIfVersion(id: string, stamp: unknown, version: unknown): boolean;
+}
+
+export class Store implements QuizStorage {
   private db: DatabaseSync;
   private images: string;
   constructor(dir: string) {
@@ -92,10 +114,38 @@ export class Store {
     }
   }
   save(quiz: Quiz) {
-    const body = this.encode(validate(quiz));
+    this.write(validate(quiz));
+  }
+  private write(quiz: Quiz) {
+    const body = this.encode(quiz);
     this.db
       .prepare("INSERT OR REPLACE INTO quizzes VALUES (?,?)")
       .run(quiz.id, body);
+  }
+  // Keep the comparison and write in one SQLite transaction. A retry whose
+  // requested content is already saved succeeds even with its old version.
+  saveIfVersion(quiz: Quiz, expected: unknown) {
+    const validated = validate(quiz);
+    const version = checksum(JSON.stringify(validated));
+    // Let competing processes finish a short write on this path only.
+    this.db.exec("PRAGMA busy_timeout = 1000");
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      const current = quizVersion(this.get(validated.id));
+      if (current !== version && current !== expected) {
+        this.db.exec("COMMIT");
+        return undefined;
+      }
+      if (current !== version) this.write(validated);
+      const stamp = this.stamp(validated.id);
+      this.db.exec("COMMIT");
+      return { version, stamp };
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw error;
+    } finally {
+      this.db.exec("PRAGMA busy_timeout = 0");
+    }
   }
   get(id: string) {
     const row = this.db.prepare("SELECT body FROM quizzes WHERE id=?").get(id);
@@ -157,6 +207,28 @@ export class Store {
       }
     }
     return quizzes;
+  }
+  deleteIfVersion(id: string, stamp: unknown, version: unknown) {
+    this.db.exec("PRAGMA busy_timeout = 1000");
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      const current = this.stamp(id);
+      const known = stamp === undefined
+        ? version === quizVersion(this.get(id))
+        : stamp === current;
+      if (current && !known) {
+        this.db.exec("COMMIT");
+        return false;
+      }
+      this.delete(id);
+      this.db.exec("COMMIT");
+      return true;
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw error;
+    } finally {
+      this.db.exec("PRAGMA busy_timeout = 0");
+    }
   }
   delete(id: string) {
     this.db.prepare("DELETE FROM quizzes WHERE id=?").run(id);
