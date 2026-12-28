@@ -197,8 +197,13 @@ async function captureEditor(host) {
   await host
     .getByLabel("Paste questions")
     .fill(
-      "Which planet is closest to the Sun?\n* Mercury\nMars\n\nWhich numbers are even?\n* 2\n3\n* 4",
+      'Which notice mentions evacuation?\tAll entrances remain open\t"\n* Exit by the stairs\nThe lifts are closed\n"',
     );
+  await click(host, "Insert questions");
+  await host
+    .getByRole("status")
+    .filter({ hasText: "fits both formats" })
+    .waitFor();
   await save("import");
   await click(host, "Local AI");
   await host.getByLabel("Topic").fill("Planets in our solar system");

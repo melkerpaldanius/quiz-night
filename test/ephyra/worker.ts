@@ -527,7 +527,7 @@ async function answer(r: Json): Promise<unknown> {
     case "validate":
       return attempt(() => quizzes.validate(r.quiz, { fromFile: r.fromFile }));
     case "paste":
-      return attempt(() => quizzes.parsePaste(r.text));
+      return attempt(() => quizzes.parsePaste(r.text, r.format));
     case "questionBox":
       return questionsForHost(r.steps);
     case "ratings":
@@ -550,7 +550,10 @@ async function answer(r: Json): Promise<unknown> {
             : reply({
                 response: JSON.stringify({ questions: r.questions }),
               })) as Json);
-        return { text, parsed: attempt(() => quizzes.parsePaste(text)) };
+        return {
+          text,
+          parsed: attempt(() => quizzes.parsePaste(text, "text")),
+        };
       } catch {
         return { rejected: true };
       }

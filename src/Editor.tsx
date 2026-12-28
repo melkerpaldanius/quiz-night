@@ -13,6 +13,8 @@ import {
   blank,
   fewestAnswers,
   parsePaste,
+  AmbiguousPaste,
+  type PasteFormat,
   hasChoiceKey,
 } from "./quizDraft.ts";
 import { maxAnswers, maxSpellings } from "./answers.ts";
@@ -590,36 +592,49 @@ function PastePanel({
   importQuiz: (source: Blob) => Promise<void>;
 }) {
   const { run, setError } = state;
-  function insert() {
+  const [choice, setChoice] = useState<{ source: string; message: string }>();
+  const ambiguity = choice?.source === paste && choice.message;
+  function insert(format?: PasteFormat) {
+    let incoming;
     try {
-      if (paste.trimStart().startsWith("{")) {
-        void run("Importing…", () => importQuiz(new Blob([paste])));
-        return;
-      }
-      insertQuestions(state, parsePaste(paste));
+      incoming = parsePaste(paste, format);
+      insertQuestions(state, incoming);
       setPaste("");
     } catch (e) {
+      if (e instanceof AmbiguousPaste) {
+        setError("");
+        return setChoice({ source: paste, message: e.message });
+      }
+      if (!incoming && !format && paste.trimStart().startsWith("{"))
+        return void run("Importing…", () => importQuiz(new Blob([paste])));
       setError((e as Error).message);
     }
   }
   return (
     <div className="qe-panel">
       <p>
-        One question per block. Add 2–6 answers, mark correct ones with * and
-        leave a blank line between questions. You can also paste rows from a
-        spreadsheet, with the question in the first column, or an entire Quiz
-        Night JSON export.
+        Paste text blocks separated by blank lines, spreadsheet rows starting
+        with the question, or a Quiz Night JSON export. Give each question 2–6
+        answers and mark correct ones with *.
       </p>
       <textarea
         aria-label="Paste questions"
         rows={7}
         value={paste}
-        placeholder={
-          "Capital of France?\n* Paris\nLondon\n\nWhich are even?\n* 2\n3\n* 4"
-        }
+        placeholder={"Capital of France?\n* Paris\nLondon"}
         onChange={(e) => setPaste(e.target.value)}
       />
-      <button onClick={insert}>Insert questions</button>
+      {ambiguity && <p role="status">{ambiguity}</p>}
+      <div className="row">
+        <button onClick={() => insert(ambiguity ? "text" : undefined)}>
+          {ambiguity ? "Insert as text" : "Insert questions"}
+        </button>
+        {ambiguity && (
+          <button onClick={() => insert("spreadsheet")}>
+            Insert as spreadsheet
+          </button>
+        )}
+      </div>
     </div>
   );
 }

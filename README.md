@@ -214,7 +214,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 | Import or paste | Local AI |
 | --- | --- |
-| ![Import panel with two pasted questions and starred correct choices](docs/screens/import.png) | ![Optional local AI panel with a topic ready for Ollama](docs/screens/generator.png) |
+| ![Import panel asking whether to insert a paste as text or as a spreadsheet](docs/screens/import.png) | ![Optional local AI panel with a topic ready for Ollama](docs/screens/generator.png) |
 
 </details>
 

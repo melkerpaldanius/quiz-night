@@ -28,6 +28,63 @@ const compiled = await build({
   outdir: "dist",
   write: false,
 });
+async function checkPasteFormats(page, click, save) {
+  const paste = page.getByLabel("Paste questions");
+  const source = 'a\ta\t"\n* a\n"';
+  const notice = page
+    .getByRole("status")
+    .filter({ hasText: "fits both formats" });
+  await click("Paste quiz");
+  await paste.fill(source);
+  await click("Insert questions");
+  await notice.waitFor();
+  assert.equal(await paste.inputValue(), source);
+  assert.equal(
+    await page
+      .getByRole("navigation", { name: "Questions" })
+      .getByRole("button")
+      .count(),
+    1,
+  );
+  const text = page.getByRole("button", { name: "Insert as text" });
+  assert.equal(
+    await text.evaluate((button) => button === document.activeElement),
+    true,
+  );
+  await page.keyboard.press("Enter");
+  await paste.waitFor({ state: "hidden" });
+
+  await click("Paste quiz");
+  await paste.fill(source);
+  await click("Insert questions");
+  await click("Insert as spreadsheet");
+  await paste.waitFor({ state: "hidden" });
+
+  await click("Paste quiz");
+  await paste.fill(source);
+  await click("Insert questions");
+  await paste.fill("Pick one?\t* One\tTwo");
+  await notice.waitFor({ state: "hidden" });
+  await click("Insert questions");
+  await paste.waitFor({ state: "hidden" });
+
+  const { questions } = await save();
+  assert.deepEqual(
+    questions
+      .slice(1)
+      .map(({ prompt, options, correct }) => [
+        prompt,
+        options.map(({ text }) => text),
+        correct,
+      ]),
+    [
+      ['a\ta\t"', ["a", '"'], [0]],
+      ["a", ["a", "a"], [1]],
+      ["Pick one?", ["One", "Two"], [0]],
+    ],
+  );
+}
+
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -147,8 +204,9 @@ try {
     correct: [],
   });
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+  await checkPasteFormats(page, click, save);
   console.log(
-    "Passed browser edit, generate (stub), photos via upload, paste and drop, export and re-import",
+    "Passed browser edit, generate (stub), photos via upload, paste and drop, export, re-import and paste format choice",
   );
 } finally {
   await browser.close();
