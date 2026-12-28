@@ -23,6 +23,8 @@ const requestSchema = z.object({
   ticket: issueMetadata,
   revision: z.unknown().optional(),
   intent: z.unknown().optional(),
+  expectedScope: z.unknown().optional(),
+  attribution: z.unknown().optional(),
 });
 const revisionId = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const writeIntent = z.strictObject({
@@ -50,6 +52,84 @@ const approvalSchema = z.strictObject({
   revision: revisionId,
   writes: z.array(writeIntent),
 });
+
+const editorIdentity = z.strictObject({ login: z.string(), id: z.number() });
+const editAttribution = z.strictObject({
+  complete: z.literal(true),
+  editors: z.array(editorIdentity),
+});
+
+// A trusted broker supplies this record, never the ticket or the agent.
+const ownerScopeSchema = z.strictObject({
+  kind: z.literal("ordinary-project-work"),
+  repository: repositoryIdentity,
+  number: issueMetadata.shape.number,
+  revision: revisionId,
+  editHistoryComplete: z.literal(true),
+  editors: z.array(editorIdentity),
+  writes: z.array(writeIntent),
+});
+
+export function scopeRevision(scope: unknown) {
+  const parsed = ownerScopeSchema.parse(scope);
+  return (
+    "sha256:" +
+    createHash("sha256").update(JSON.stringify(parsed), "utf8").digest("hex")
+  );
+}
+
+function isOrdinaryWrite({ operation, target }: z.infer<typeof writeIntent>) {
+  const [head, base, extra] = target.split(":");
+  if (
+    extra !== undefined ||
+    (operation !== "branch-push" && operation !== "pr-open") ||
+    base !== (operation === "pr-open" ? "refs/heads/main" : undefined)
+  )
+    return false;
+  return (
+    /^refs\/heads\/codex\/[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(head) &&
+    !head.includes("..") &&
+    !head.endsWith(".") &&
+    head
+      .split("/")
+      .every((part) => part && !part.startsWith(".") && !part.endsWith(".lock"))
+  );
+}
+
+function ownerScopeDecision(
+  request: z.infer<typeof requestSchema>,
+  record: unknown,
+  attribution: z.infer<typeof editAttribution>,
+) {
+  const scope = ownerScopeSchema.safeParse(record);
+  if (!scope.success) return deny("invalid-scope");
+  const data = scope.data;
+  if (!sameRepository(data.repository) || data.number !== request.ticket.number)
+    return deny("scope-mismatch");
+  if (data.revision !== request.revision) return deny("revision-changed");
+  if (
+    data.editors.some(
+      (editor) => editor.login !== owner.login || editor.id !== owner.id,
+    )
+  )
+    return deny("wrong-editor");
+  // Every entry on both sides already matches the same pinned identity.
+  if (data.editors.length !== attribution.editors.length)
+    return deny("attribution-changed");
+  if (request.expectedScope !== scopeRevision(data))
+    return deny("scope-changed");
+  if (!data.writes.every(isOrdinaryWrite)) return deny("invalid-scope");
+  if (request.mode !== "write") return allow("owner-project-revision");
+  const intent = writeIntent.safeParse(request.intent);
+  if (!intent.success) return deny("invalid-intent");
+  return data.writes.some(
+    (grant) =>
+      grant.operation === intent.data.operation &&
+      grant.target === intent.data.target,
+  )
+    ? allow("authorized-project-write")
+    : deny("out-of-scope");
+}
 
 export function contentRevision(
   title: string,
@@ -88,7 +168,21 @@ export function decideIntake(input: unknown, ownerApproval?: unknown) {
   if (mode === "discover") return allow("eligible-metadata");
 
   if (!revisionId.safeParse(revision).success) return deny("invalid-revision");
+  const attribution = editAttribution.safeParse(request.data.attribution);
+  if (!attribution.success) return deny("invalid-attribution");
+  if (
+    attribution.data.editors.some(
+      (editor) => editor.login !== owner.login || editor.id !== owner.id,
+    )
+  )
+    return deny("wrong-editor");
   if (ownerApproval === undefined) return deny("missing-approval");
+  if (
+    typeof ownerApproval === "object" &&
+    ownerApproval !== null &&
+    "kind" in ownerApproval
+  )
+    return ownerScopeDecision(request.data, ownerApproval, attribution.data);
   const approval = approvalSchema.safeParse(ownerApproval);
   if (!approval.success) return deny("invalid-approval");
 
