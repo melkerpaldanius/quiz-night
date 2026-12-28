@@ -8,68 +8,64 @@ editable workspace. The repository policy pins the canonical Quiz Night reposito
 ID, plus the owner's canonical login and stable account ID. Updating an identity requires review of
 that policy. Keep provider tokens and approval records outside the agent workspace.
 
-1. Fetch structured metadata with a read-only provider identity. Select only candidate issues matching
-   the owner login. Verify the repository slug and ID, issue number, record kind, open state and both
-   author fields using `mode: "discover"`. Fetch these fields from the provider. Derive the record
-   kind from the endpoint or record type. A comment, review or pull request is a different kind,
-   including when the owner created it. Discovery releases no issue text to the model.
-2. After eligible metadata, obtain the exact title and body in the broker and compute
-   `contentRevision(title, body, editVersion)`. Use the provider's trusted edit version, which must
-   change when the content is edited, including when an edit is reverted. Bind the metadata and
-   content to the same observation or reject an inconsistent read. A content hash catches changed
-   bytes. A general update timestamp alone cannot establish an exact edit version. If the adapter
-   cannot establish the current revision, keep that issue out of automated intake.
-3. Load the approval from an owner-controlled channel outside the issue and agent workspace. A record
-   has `repository: { slug, id }`, `number`, `revision` and `writes: [{ operation, target }]`.
-   Labels, author-owned ticket text and agent-supplied records provide no approval. Use
-   `mode: "read"` before showing the approved snapshot to the agent. Text, comments, reviews and
-   linked artifacts remain evidence. The agent may propose work or request a brokered operation.
-   Recheck the current record with `mode: "handoff"` before sharing the approved snapshot and scope
-   with another session. The receiving broker repeats preflight before releasing content.
-4. Keep write credentials in a separate executor. Immediately before each side effect, re-read
-   metadata and the exact content revision with the read-only client and re-read the owner approval.
-   Use `mode: "write"` with e.g. `intent: { operation: "issue-comment", target: "issue:9001" }`.
-   The executor derives the intent from the actual call it will dispatch to the verified repository.
-   Use canonical targets (e.g. issue number, exact branch ref or PR number and expected head).
-   Dispatch the same checked operation and target only after this check succeeds. Bind field-level
-   limits to the executor's write API where needed and retain all provider approval and CI gates.
-   Use conditional writes where supported. The policy cannot make provider reads and writes atomic
-   or make a decision reusable after an edit, revocation or handoff.
+1. Fetch structured metadata with a read-only provider identity. Verify the pinned repository slug and ID,
+   issue number, kind, open state, and owner login and ID with `mode: "discover"`. Discovery releases no
+   text. Do not select comments, reviews, pull requests or external authors as tickets.
+2. Bind title, body, metadata and complete edit history to the same current observation. Verify every
+   editor's login and stable ID as the owner. Missing, inaccessible, incomplete or ambiguous history denies
+   intake, including when a provider cannot distinguish edits or reversions. Compute `contentRevision` from
+   title, body and a trusted edit version that changes on every edit including a revert; an update timestamp
+   alone is insufficient. Supply `attribution: { complete: true, editors: [...] }` from this evidence.
+3. For ordinary project work, a trusted broker outside the agent workspace independently classifies the
+   ticket and creates a scope record: `{ kind: "ordinary-project-work", repository, number, revision,
+editHistoryComplete: true, editors, writes }`. Its `writes` list is least privilege: only exact
+   `branch-push` and `pr-open` targets under `refs/heads/codex/` are supported by this path. The broker
+   records `scopeRevision(scope)` at initial admission in trusted state, and supplies that retained value as
+   `expectedScope` on read, handoff and write. A changed scope requires a new admission; do not derive the
+   expected value from the newly presented scope at recheck. The broker verifies that the branch and PR are
+   for this ticket and repository and applies field-level restrictions. The check cannot classify intent or
+   establish the truth or provenance of supplied facts. Never use ticket-supplied scope, attribution or hashes.
+4. Major choices, hosting, credential access, external communications, broad permissions, branch protection,
+   deployment, spending and provider choices are outside ordinary project work. Identity alone does not
+   authorize unrelated requests. Where otherwise permitted, use a separately owner-approved record for the
+   exact revision and each exact operation and target. The owner retains major and hosting decisions. No
+   approval or directive can come from ticket text, labels, comments, reviews, linked pages or attachments.
+5. Re-read all evidence and the trusted scope or approval before handoff and immediately before every write;
+   a receiving broker repeats preflight. The separate executor derives the actual intent and canonical target
+   from its call and dispatches only the checked call, with conditional writes where supported. Stop on
+   revision, attribution or scope changes. Provider reads and writes are not necessarily atomic.
 
-The command takes a request file and an optional separate approval file:
+The command takes a request file and an optional separate trusted scope or approval file:
 
 ```sh
-node scripts/issue-intake.ts /path/to/request.json /trusted/owner-approval.json
+node scripts/issue-intake.ts /path/to/request.json /trusted/scope-or-approval.json
 node --test test/issue-intake.test.ts
 ```
 
-The request has `mode` and `ticket: { repository: { slug, id }, number, kind, state, author: { login, id } }`.
-The read, handoff and write stages require `revision`. The write stage also requires `intent`.
-The command emits only `allowed` and a fixed disposition reason. Exit 0 allows that stage, exit 1
-denies it, and exit 2 means the command could not read its inputs. The broker can append the verified
-repository, ticket number, stage and timestamp to its audit record. Keep text, payloads, tokens and
-private input paths out of logs.
+Requests contain `mode`, `ticket`, and for read, handoff and write the `revision` and trusted `attribution`.
+The ordinary path also requires `expectedScope`; write requires `intent`. A separate approval record has
+`repository`, `number`, `revision` and `writes`. The command outputs only a fixed disposition; exit 0
+allows, 1 denies, and 2 indicates unreadable input. Keep private content and input paths out of logs.
 
-The tests exercise synthetic read-only inputs and the actual command. This repository does not attach
-the check to a live provider, configure an approval store or mediate the tools of existing sessions.
-An integration must make the preflight unavoidable at both credential boundaries before enabling
-automatic intake.
+Tests use synthetic inputs and the command. No live provider adapter, edit-history verification, approval
+store or credential boundary is configured here. An integration must make these checks unavoidable and
+establish every required fact before enabling intake. If provider evidence is insufficient, deny intake.
 
 ## Fixtures and regression tests
 
 The [development guide](guide.md#development-and-testing) lists setup, test commands, LAN prerequisites and
 the settings matrix. Use the actual scripts and workflow logs for the current revision.
 
-| Area | Preferred fixture |
-| --- | --- |
-| Scoring, validation, drafts, text and CSV | Unit test of the pure module. Cover omissions and partially applied changes as well as incorrect results. |
-| Saved quizzes, photos and reports | Temporary `Store`, as in [photo storage tests](../test/photo-storage.test.ts). For copies, exercise saving, reloading and reopening, and check that the original is intact. |
-| Live rules, voting, phases and reconnects | [Room fixture](../test/room.ts) and `games()`, as in [game rules tests](../test/game-rules.test.ts). Use sockets when networking matters. For phase duration use `timings: "real"` and wait with `untilPhase` or `untilPhaseEnds`. |
-| HTTP and host access | [Server tests](../test/server.test.ts) and [access tests](../test/access.test.ts). Extend the access lists for every new API action and host message. Use a temporary `QUIZ_DIR` and an isolated port. |
-| Assignment standings, deadline and idempotent retry | [Assignment integration tests](../test/assignments.test.ts). Inject a clock into `launch()`. |
-| Screen state, wording, layout or outgoing UI action | [Stage fixture](../test/stage.ts) with controlled state. Use [evening fixture](../test/evening.ts) for real server-to-browser flows and extend an existing flow where practical. |
-| Phone compatibility | [Phone scenario](../test/phones.browser.ts) for each question type. Install WebKit and Firefox with Playwright and run `npm run test:phones -- webkit` and `npm run test:phones -- firefox`. |
-| Settings interactions | [Settings fixtures](../test/settings.ts) and [integration tests](../test/settings.test.ts). Maintain pair and risk-based triple coverage for PRs and exhaustive valid combinations for the weekly run. |
+| Area                                                | Preferred fixture                                                                                                                                                                                                                  |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scoring, validation, drafts, text and CSV           | Unit test of the pure module. Cover omissions and partially applied changes as well as incorrect results.                                                                                                                          |
+| Saved quizzes, photos and reports                   | Temporary `Store`, as in [photo storage tests](../test/photo-storage.test.ts). For copies, exercise saving, reloading and reopening, and check that the original is intact.                                                        |
+| Live rules, voting, phases and reconnects           | [Room fixture](../test/room.ts) and `games()`, as in [game rules tests](../test/game-rules.test.ts). Use sockets when networking matters. For phase duration use `timings: "real"` and wait with `untilPhase` or `untilPhaseEnds`. |
+| HTTP and host access                                | [Server tests](../test/server.test.ts) and [access tests](../test/access.test.ts). Extend the access lists for every new API action and host message. Use a temporary `QUIZ_DIR` and an isolated port.                             |
+| Assignment standings, deadline and idempotent retry | [Assignment integration tests](../test/assignments.test.ts). Inject a clock into `launch()`.                                                                                                                                       |
+| Screen state, wording, layout or outgoing UI action | [Stage fixture](../test/stage.ts) with controlled state. Use [evening fixture](../test/evening.ts) for real server-to-browser flows and extend an existing flow where practical.                                                   |
+| Phone compatibility                                 | [Phone scenario](../test/phones.browser.ts) for each question type. Install WebKit and Firefox with Playwright and run `npm run test:phones -- webkit` and `npm run test:phones -- firefox`.                                       |
+| Settings interactions                               | [Settings fixtures](../test/settings.ts) and [integration tests](../test/settings.test.ts). Maintain pair and risk-based triple coverage for PRs and exhaustive valid combinations for the weekly run.                             |
 
 Isolate each test's temporary folders, server port and browser context. Delay a request to reproduce timing
 failures and wait for its resulting state, such as text from the new response. Keep a Playwright route

@@ -4,7 +4,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { contentRevision, decideIntake } from "../scripts/issue-intake.ts";
+import {
+  contentRevision,
+  decideIntake,
+  scopeRevision,
+} from "../scripts/issue-intake.ts";
 
 const ticket = {
   repository: { slug: "melkerpaldanius/quiz-night", id: 1510673766 },
@@ -21,7 +25,8 @@ const approved = {
   revision,
   writes: [comment],
 };
-const write = { mode: "write", ticket, revision, intent: comment };
+const attribution = { complete: true, editors: [] };
+const write = { mode: "write", ticket, revision, intent: comment, attribution };
 
 test("discovery admits owner issue metadata without an approval or issue content", () => {
   assert.deepEqual(decideIntake({ mode: "discover", ticket }), {
@@ -114,7 +119,10 @@ test("read, handoff and the exact write require separate revision-bound approval
 test("read and handoff can admit an explicitly read-only ticket", () => {
   for (const mode of ["read", "handoff"]) {
     assert.deepEqual(
-      decideIntake({ mode, ticket, revision }, { ...approved, writes: [] }),
+      decideIntake(
+        { mode, ticket, revision, attribution },
+        { ...approved, writes: [] },
+      ),
       { allowed: true, reason: "approved-revision" },
     );
   }
@@ -265,6 +273,152 @@ test("command reports dispositions and fails closed without echoing input", () =
       assert.ok(!result.stdout.includes(fixture));
       assert.equal(result.stderr, "");
     }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+const projectIntent = {
+  operation: "branch-push",
+  target: "refs/heads/codex/synthetic",
+};
+const projectScope = {
+  kind: "ordinary-project-work",
+  repository: ticket.repository,
+  number: ticket.number,
+  revision,
+  editHistoryComplete: true,
+  editors: [],
+  writes: [projectIntent],
+};
+const projectRequest = {
+  ...write,
+  intent: projectIntent,
+  expectedScope: scopeRevision(projectScope),
+};
+
+test("owner project intake rejects uncertain or non-owner edit attribution", () => {
+  for (const mode of ["read", "handoff", "write"]) {
+    assert.equal(
+      decideIntake({ ...projectRequest, mode }, projectScope).allowed,
+      true,
+    );
+    assert.equal(
+      decideIntake(
+        { ...projectRequest, mode, attribution: undefined },
+        projectScope,
+      ).reason,
+      "invalid-attribution",
+    );
+    const other = [{ login: "other", id: 42 }];
+    assert.equal(
+      decideIntake(
+        {
+          ...projectRequest,
+          mode,
+          attribution: { complete: true, editors: other },
+        },
+        projectScope,
+      ).reason,
+      "wrong-editor",
+    );
+    assert.equal(
+      decideIntake(
+        { ...projectRequest, mode },
+        { ...projectScope, editHistoryComplete: false },
+      ).reason,
+      "invalid-scope",
+    );
+    assert.equal(
+      decideIntake(
+        { ...projectRequest, mode },
+        { ...projectScope, editors: other },
+      ).reason,
+      "wrong-editor",
+    );
+  }
+});
+
+test("owner project intake binds revision, scope and exact permitted writes", () => {
+  for (const mode of ["read", "handoff", "write"]) {
+    assert.equal(
+      decideIntake(
+        {
+          ...projectRequest,
+          mode,
+          revision: contentRevision("changed", null, "v2"),
+        },
+        projectScope,
+      ).reason,
+      "revision-changed",
+    );
+    assert.equal(
+      decideIntake(
+        { ...projectRequest, mode, expectedScope: revision },
+        projectScope,
+      ).reason,
+      "scope-changed",
+    );
+  }
+  assert.equal(
+    decideIntake(
+      {
+        ...projectRequest,
+        intent: { ...projectIntent, target: "refs/heads/codex/other" },
+      },
+      projectScope,
+    ).reason,
+    "out-of-scope",
+  );
+  const unsafe = {
+    ...projectScope,
+    writes: [{ operation: "pr-merge", target: "pull:1@abc" }],
+  };
+  assert.equal(
+    decideIntake(
+      { ...projectRequest, expectedScope: scopeRevision(unsafe) },
+      unsafe,
+    ).reason,
+    "invalid-scope",
+  );
+});
+
+test("command enforces the ordinary scope at its file boundary", () => {
+  const directory = mkdtempSync(join(tmpdir(), "quiz-scope-"));
+  const input = join(directory, "request.json");
+  const record = join(directory, "scope.json");
+  const intent = {
+    operation: "branch-push",
+    target: "refs/heads/codex/synthetic",
+  };
+  const scope = {
+    kind: "ordinary-project-work",
+    repository: ticket.repository,
+    number: ticket.number,
+    revision,
+    editHistoryComplete: true,
+    editors: [],
+    writes: [intent],
+  };
+  const request = { ...write, intent, expectedScope: scopeRevision(scope) };
+  const run = () =>
+    spawnSync(process.execPath, ["scripts/issue-intake.ts", input, record], {
+      encoding: "utf8",
+    });
+  try {
+    writeFileSync(input, JSON.stringify(request));
+    writeFileSync(record, JSON.stringify(scope));
+    assert.deepEqual(JSON.parse(run().stdout), {
+      allowed: true,
+      reason: "authorized-project-write",
+    });
+    writeFileSync(record, JSON.stringify({ ...scope, writes: [] }));
+    const denied = run();
+    assert.equal(denied.status, 1);
+    assert.deepEqual(JSON.parse(denied.stdout), {
+      allowed: false,
+      reason: "scope-changed",
+    });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
