@@ -341,6 +341,104 @@ test("a second start finds an existing Quiz Night window without resetting it", 
   assert.equal((await fetch(server.url + "/api/check")).status, 200);
 });
 
+async function checkStartupProcess(
+  t: test.TestContext,
+  entry: string,
+  dir: string,
+  port: string,
+  proxyEnv = {},
+) {
+  const child = spawn(process.execPath, [resolve(entry)], {
+    cwd: dir,
+    env: { HOME: dir, QUIZ_DIR: dir, PORT: port, ...proxyEnv },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => child.kill());
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += chunk));
+  child.stderr.on("data", (chunk) => (output += chunk));
+  const [status] = await once(child, "close", {
+    signal: AbortSignal.timeout(8000),
+  });
+  return { status, output };
+}
+
+test("startup checks loopback directly when Node uses an HTTP proxy", async (t) => {
+  const { launch } = await import("../src/server.ts");
+  const dir = mkdtempSync(join(tmpdir(), "quiz proxy data-"));
+  const server = await launch(dir, 0);
+  t.after(() => server.close());
+  for (const entry of ["src/start.ts", "release/Quiz Night/app/server.mjs"]) {
+    const { status, output } = await checkStartupProcess(
+      t,
+      entry,
+      dir,
+      new URL(server.url).port,
+      { NODE_USE_ENV_PROXY: "1", HTTP_PROXY: "http://127.0.0.1:9" },
+    );
+    assert.equal(status, 0, output);
+    assert.match(output, /already open/);
+  }
+});
+
+async function startBusyPortFixture(
+  t: test.TestContext,
+  handler: import("node:http").RequestListener,
+) {
+  const server = createServer(handler);
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  await once(server, "listening");
+  return String((server.address() as import("node:net").AddressInfo).port);
+}
+
+test("startup rejects redirects from an occupied port", async (t) => {
+  const { storageId } = await import("../src/server.ts");
+  const dir = mkdtempSync(join(tmpdir(), "quiz redirect data-"));
+  const paths: string[] = [];
+  const port = await startBusyPortFixture(t, (req, res) => {
+    paths.push(req.url ?? "");
+    res.writeHead(302, {
+      Location: "/other",
+      "X-Quiz-Night": "running",
+      "X-Quiz-Storage": storageId(dir),
+    });
+    res.end();
+  });
+  const { status, output } = await checkStartupProcess(
+    t,
+    "src/start.ts",
+    dir,
+    port,
+  );
+  assert.equal(status, 1, output);
+  assert.match(output, /Port .* is busy/);
+  assert.deepEqual(paths, ["/api/check"]);
+});
+
+test("startup bounds the wait for response headers from an occupied port", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz slow response data-"));
+  const port = await startBusyPortFixture(t, (_, res) => {
+    const socket = res.socket;
+    assert.ok(socket);
+    socket.write("HTTP/1.1 503 Busy\r\nX-Test: ");
+    // Keep the connection active without completing the response headers.
+    const writes = setInterval(() => socket.write("x"), 100);
+    socket.once("close", () => clearInterval(writes));
+  });
+  const { status, output } = await checkStartupProcess(
+    t,
+    "src/start.ts",
+    dir,
+    port,
+  );
+  assert.equal(status, 1, output);
+  assert.match(output, /Port .* is busy/);
+});
+
 async function readWorksheet(page: import("playwright").Page) {
   return page.evaluate(() => {
     const sizes = [];
