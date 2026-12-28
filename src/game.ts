@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Server, Socket } from "socket.io";
 import { isLocalHost } from "./identity.ts";
 import {
@@ -37,6 +38,8 @@ import {
 } from "./teams.ts";
 import { readAnswer, readAs, seenAs } from "./text.ts";
 import { questionBox } from "./questionBox.ts";
+import { boxOrphans, readLobby } from "./lobbySnapshot.ts";
+import { validate } from "./quiz.ts";
 import { eachOnce, hasWord, hideWord, shownResult } from "./words.ts";
 
 type CancelTimeout = () => void;
@@ -533,6 +536,7 @@ type Room = {
   runtime: Runtime;
   current?: Session;
   revision: number;
+  pendingWork: number;
   getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>;
   closed?: boolean;
   save: LiveReportWriter;
@@ -708,6 +712,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
 }
 
 function settleReport(room: Room, g: Session, result: LiveReportResult): Reply {
+  room.pendingWork--;
   g.saving = undefined;
   if (room.current !== g) return { error: "Game unavailable" };
   switch (result.status) {
@@ -750,6 +755,7 @@ function finish(room: Room, g: Session): Reply | Promise<Reply> {
   });
   g.timer?.();
   g.deadline = 0;
+  room.pendingWork++;
   let result: ReturnType<LiveReportWriter>;
   try {
     result = room.save(g.reportSnapshot, g.reportKey);
@@ -821,22 +827,59 @@ function start(
   const revision = room.revision;
   const unavailable = startUnavailable(room, socket, revision);
   if (unavailable) return unavailable;
+  room.pendingWork++;
   let quiz: ReturnType<Room["getQuiz"]>;
   try {
     quiz =
       typeof message.id === "string" ? room.getQuiz(message.id) : undefined;
   } catch {
+    room.pendingWork--;
     return loadFailure();
   }
-  const complete = (loaded: Quiz | undefined) =>
-    startUnavailable(room, socket, revision) ??
-    startLoaded(room, socket, message, loaded);
+  function complete(loaded: Quiz | undefined) {
+    try {
+      return (
+        startUnavailable(room, socket, revision) ??
+        startLoaded(room, socket, message, loaded)
+      );
+    } finally {
+      room.pendingWork--;
+    }
+  }
   return quiz instanceof Promise
     ? quiz.then(
         complete,
-        () => startUnavailable(room, socket, revision) ?? loadFailure(),
+        () => {
+          room.pendingWork--;
+          return startUnavailable(room, socket, revision) ?? loadFailure();
+        },
       )
     : complete(quiz);
+}
+
+function newLobby(
+  runtime: Runtime,
+  quiz: Quiz,
+  pin: string,
+  reportKey: string,
+): Session {
+  return {
+    runtime,
+    reportKey,
+    quiz,
+    pin,
+    index: 0,
+    openedAt: 0,
+    phase: "lobby",
+    deadline: 0,
+    questionBox: questionBox<string>(),
+    players: new Map(),
+    viewers: new Map(),
+    rounds: [],
+    counted: [],
+    approved: [],
+    removed: new Set(),
+  };
 }
 
 function startLoaded(
@@ -857,29 +900,16 @@ function startLoaded(
     mix === true
       ? mixQuiz(quiz, room.runtime.random)
       : mixOrderings(quiz, room.runtime.random);
-  room.current = {
-    runtime: room.runtime,
-    reportKey: randomUUID(),
-    // Without a time there is no speed to reward.
-    quiz: untimed ? { ...quiz, samePoints: true } : quiz,
-    untimed,
-    pin,
-    cover: coverOf(room, quiz),
-    index: 0,
-    openedAt: 0,
-    phase: "lobby",
-    deadline: 0,
-    questionBox: questionBox<string>(),
-    players: new Map(),
-    viewers: new Map([[socket, null]]),
-    // The start request can finish after its tab navigated away. Confirm
-    // the live screen on resume or when that host advances the game.
-    pendingHostId: socket.id,
-    rounds: [],
-    counted: [],
-    approved: [],
-    removed: new Set(),
-  };
+  // Without a time there is no speed to reward.
+  if (untimed) quiz = { ...quiz, samePoints: true };
+  const lobby = newLobby(room.runtime, quiz, pin, randomUUID());
+  lobby.untimed = untimed;
+  lobby.cover = coverOf(room, quiz);
+  lobby.viewers.set(socket, null);
+  // The start request can finish after its tab navigated away. Confirm
+  // the live screen on resume or when that host advances the game.
+  lobby.pendingHostId = socket.id;
+  room.current = lobby;
   publish(room.current);
   return { pin };
 }
@@ -1352,6 +1382,124 @@ function connect(room: Room, socket: Socket) {
   guestQuestions(room, socket);
 }
 
+// Only exactly canonical quiz data can cross the boundary. The validator also
+// checks keys and media, but its normalizations must leave the mixed quiz intact.
+function canonicalLobbyQuiz(input: unknown, untimed?: true): Quiz {
+  let quiz: Quiz;
+  try {
+    quiz = validate(input);
+  } catch {
+    throw Error("Invalid lobby quiz");
+  }
+  const canonical: Quiz = JSON.parse(JSON.stringify(quiz));
+  if (
+    !isDeepStrictEqual(canonical, input) ||
+    !asked(canonical.questions).length ||
+    (untimed && !canonical.samePoints)
+  )
+    throw Error("Invalid lobby quiz");
+  return canonical;
+}
+
+function takeLobbySnapshot(room: Room) {
+  const g = room.current;
+  if (
+    room.closed ||
+    room.pendingWork ||
+    g?.phase !== "lobby" ||
+    g.pendingHostId ||
+    g.viewers.size ||
+    g.update ||
+    g.questionBoxUpdate ||
+    g.timer ||
+    g.loading ||
+    g.saving ||
+    g.reportSnapshot
+  )
+    throw Error("Lobby is not ready for handoff");
+  const players = [...g.players].map(([token, p]) => {
+    // vacate supplies the time when the last screen actually disconnects.
+    if (p.lostAt === undefined)
+      throw Error("Lobby player has no disconnect time");
+    return {
+      token,
+      id: p.id,
+      joinKey: p.joinKey,
+      name: p.rank.name,
+      animal: p.rank.animal,
+      team: p.team,
+      lostAt: p.lostAt,
+    };
+  });
+  const questionBox = g.questionBox.snapshot();
+  const snapshot = {
+    version: 1 as const,
+    phase: g.phase,
+    pin: g.pin,
+    reportKey: g.reportKey,
+    quiz: canonicalLobbyQuiz(
+      JSON.parse(JSON.stringify(g.quiz)),
+      g.untimed ? true : undefined,
+    ),
+    untimed: g.untimed,
+    closed: g.closed,
+    cheersOff: g.cheersOff,
+    auto: g.auto,
+    paused: g.paused,
+    problem: g.problem,
+    teamCount: g.teams?.length ?? 0,
+    players,
+    removed: [...g.removed],
+    orphanIds: boxOrphans(questionBox, new Set(players.map(({ id }) => id))),
+    questionBox,
+  };
+  readLobby(snapshot);
+  close(room);
+  return snapshot;
+}
+
+function restoreLobby(room: Room, input: unknown) {
+  if (room.closed || room.current || room.pendingWork)
+    throw Error("Room is not ready for handoff");
+  const snapshot = readLobby(input);
+  const quiz = canonicalLobbyQuiz(snapshot.quiz, snapshot.untimed);
+  const players = new Map<string, Player>();
+  for (const {
+    id,
+    token,
+    name,
+    animal,
+    lostAt,
+    joinKey,
+    team,
+  } of snapshot.players) {
+    players.set(token, {
+      id,
+      rank: { name, score: 0, ...(animal && { animal }) },
+      lostAt,
+      joinKey,
+      team,
+      since: 0,
+    });
+  }
+  const g: Session = {
+    ...newLobby(room.runtime, quiz, snapshot.pin, snapshot.reportKey),
+    untimed: snapshot.untimed,
+    closed: snapshot.closed,
+    cheersOff: snapshot.cheersOff,
+    auto: snapshot.auto,
+    paused: snapshot.paused,
+    problem: snapshot.problem,
+    teams: snapshot.teams,
+    questionBox: snapshot.box,
+    players,
+    removed: new Set(snapshot.removed),
+  };
+  room.revision++;
+  room.current = g;
+  g.cover = coverOf(room, quiz);
+}
+
 export function games(
   io: Server,
   getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>,
@@ -1360,10 +1508,24 @@ export function games(
   timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
   runtime: Runtime = localRuntime,
 ) {
-  const room: Room = { revision: 0, getQuiz, save, photos, timings, runtime };
+  const room: Room = {
+    revision: 0,
+    pendingWork: 0,
+    getQuiz,
+    save,
+    photos,
+    timings,
+    runtime,
+  };
   io.httpServer.once("close", () => {
     room.closed = true;
     close(room);
   });
   io.on("connection", (socket) => connect(room, socket));
+  // Process-internal handoff. Both rooms use the same time basis, and the
+  // caller keeps snapshots private: they contain existing reconnect secrets.
+  return {
+    takeLobbySnapshot: () => takeLobbySnapshot(room),
+    restoreLobby: (snapshot: unknown) => restoreLobby(room, snapshot),
+  };
 }

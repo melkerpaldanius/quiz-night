@@ -17,6 +17,7 @@ type Handler = (body: object, ack: (reply: Reply) => void) => void;
 type Setup = {
   photos?: Parameters<typeof games>[3];
   quiz?: Partial<Quiz>;
+  getQuiz?: Parameters<typeof games>[1];
   save?: (
     report: Report,
     key: string,
@@ -54,7 +55,7 @@ function recordReports(reports: Report[], save: Setup["save"]) {
 // Plays against the game rules directly, without a server or a network.
 export function room(
   questions: Question[] = [item()],
-  { photos, quiz: settings, save, timings, start, runtime }: Setup = {},
+  { photos, quiz: settings, getQuiz, save, timings, start, runtime }: Setup = {},
 ) {
   const quiz = quizOf(questions, settings);
   const reports: Report[] = [];
@@ -63,9 +64,9 @@ export function room(
     httpServer: { once() {} },
     on: (_event: string, run: typeof connect) => (connect = run),
   };
-  games(
+  const lobby = games(
     io as unknown as Server,
-    () => quiz,
+    getQuiz ?? (() => quiz),
     recordReports(reports, save),
     photos,
     timings === "real"
@@ -106,7 +107,7 @@ export function room(
     const drop = () => handlers.get("disconnect")!({}, () => {});
     return { screen, send, sendAsync, tell, drop };
   }
-  return { device, reports, start };
+  return { ...lobby, device, reports, start };
 }
 
 type Room = ReturnType<typeof room>;
