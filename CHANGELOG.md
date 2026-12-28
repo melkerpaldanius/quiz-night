@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Fixed
 
+- Ask which format to use when pasted question blocks also form spreadsheet rows, so tabs, quotes and multiline cells import as intended.
+
 - Show the final podium after the live report is saved. Retry an unconfirmed save without creating a duplicate.
 - Start Quiz Night on the configured local port when Node.js is set to use an HTTP proxy.
 

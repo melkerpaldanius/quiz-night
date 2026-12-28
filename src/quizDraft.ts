@@ -108,25 +108,42 @@ function questionFromRow(row: Row): Question {
   return pasted(prompt, readAnswers(cells));
 }
 
-// A paste with tabs can be either format. Keep valid blocks when only some
-// rows look like questions, and report row errors when a table is more likely.
-export function parsePaste(source: string): Question[] {
+export type PasteFormat = "text" | "spreadsheet";
+
+export class AmbiguousPaste extends Error {
+  constructor() {
+    super("This paste fits both formats. Choose how to insert it.");
+  }
+}
+
+export function parsePaste(source: string, format?: PasteFormat): Question[] {
+  if (format === "text") return parseBlocks(source);
   const rows = spreadsheetRows(source);
+  if (format === "spreadsheet") {
+    if (!rows.length) throw Error("Paste rows with tabs between cells.");
+    return rows.map(questionFromRow);
+  }
+
   const whole = rows.filter((row) => !rowProblem(row)).length;
-  if (whole && whole === rows.length) return rows.map(questionFromRow);
   // Rows with an empty first cell beside rows with several cells are a table,
   // too. As text, one question would swallow the answers of the next.
   const several = (row?: Row) =>
     (row?.cells.filter((text) => text).length ?? 0) > 1;
   if (rows.some(({ offset }) => offset) && rows.some((row) => several(row)))
     return rows.map(questionFromRow);
+  let blocks;
   try {
-    return parseBlocks(source);
+    blocks = parseBlocks(source);
   } catch (problem) {
     if ((whole && whole * 2 >= rows.length) || several(rows[0]))
       return rows.map(questionFromRow);
     throw problem;
   }
+
+  // A quoted spreadsheet cell can contain newlines that also form a valid
+  // question block. Leave the choice to the host when both readings work.
+  if (whole && whole === rows.length) throw new AmbiguousPaste();
+  return blocks;
 }
 
 function parseBlocks(source: string): Question[] {

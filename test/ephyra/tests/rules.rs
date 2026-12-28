@@ -556,7 +556,7 @@ fn blocks() -> impl Gen<Value = Vec<Block>> {
     gens::vec(block).len(1..=4)
 }
 
-/// guide.md: blocks separated by blank lines, each correct answer starred.
+/// guide.md: text blocks keep their lines, even when the paste fits both formats.
 #[ephyra::test(gen = (blocks(), gens::bool()), tests = 20_000)]
 fn pasted_questions_keep_every_word(blocks: Vec<Block>, windows: bool) {
     let end = if windows { "\r\n" } else { "\n" };
@@ -573,7 +573,11 @@ fn pasted_questions_keep_every_word(blocks: Vec<Block>, windows: bool) {
         })
         .collect::<Vec<_>>()
         .join(&end.repeat(2));
-    let out = ask(&json!({"do": "paste", "text": text}));
+    let out = ask(&json!({"do": "paste", "text": text, "format": "text"}));
+    if !text.contains('\t') {
+        let automatic = ask(&json!({"do": "paste", "text": text}));
+        assert_eq!(automatic, out, "blocks without tabs need no format choice");
+    }
     let Some(list) = out["value"].as_array() else {
         panic!("refused a well-formed paste: {}", out["error"]);
     };
@@ -622,6 +626,8 @@ fn spreadsheet_rows_keep_every_word(blocks: Vec<Block>, windows: bool, empty: us
         .collect::<Vec<_>>()
         .join(end);
     let out = ask(&json!({"do": "paste", "text": text}));
+    let explicit = ask(&json!({"do": "paste", "text": text, "format": "spreadsheet"}));
+    assert_eq!(out, explicit, "ordinary copied rows need no format choice");
     let Some(list) = out["value"].as_array() else {
         panic!("refused well-formed rows: {}", out["error"]);
     };

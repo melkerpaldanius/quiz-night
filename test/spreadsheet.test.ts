@@ -4,8 +4,8 @@ import { parsePaste, validate } from "../src/quiz.ts";
 
 const rows = (...lines: string[][]) =>
   lines.map((cells) => cells.join("\t")).join("\r\n");
-const short = (source: string) =>
-  parsePaste(source).map(({ type, prompt, options, correct }) => [
+const short = (source: string, format?: Parameters<typeof parsePaste>[1]) =>
+  parsePaste(source, format).map(({ type, prompt, options, correct }) => [
     type,
     prompt,
     options.map(({ text }) => text),
@@ -147,4 +147,60 @@ test("the lines of a cell are joined by one space, also around empty ones", () =
   assert.deepEqual(short(rows([cell, "* Paris", "London"])), [
     ["single", "Capital of France?", ["Paris", "London"], [0]],
   ]);
+});
+
+test("format choice preserves every word when the same paste fits both formats", () => {
+  const source = 'a\ta\t"\n* a\n"';
+  for (const paste of [source, source.replaceAll("\n", "\r\n")]) {
+    assert.throws(() => parsePaste(paste), /fits both formats/);
+    assert.deepEqual(short(paste, "text"), [
+      ["single", 'a\ta\t"', ["a", '"'], [0]],
+    ]);
+    assert.deepEqual(short(paste, "spreadsheet"), [
+      ["single", "a", ["a", "a"], [1]],
+    ]);
+  }
+});
+
+test("a copied multiline spreadsheet answer can contain several lines of instructions", () => {
+  const source = rows([
+    "Which notice mentions evacuation?",
+    "All entrances remain open",
+    '"\n* Exit by the stairs\nThe lifts are closed\n"',
+  ]);
+  assert.throws(() => parsePaste(source), /fits both formats/);
+  assert.deepEqual(short(source, "spreadsheet"), [
+    [
+      "single",
+      "Which notice mentions evacuation?",
+      ["All entrances remain open", "Exit by the stairs The lifts are closed"],
+      [1],
+    ],
+  ]);
+  assert.deepEqual(short(source, "text"), [
+    [
+      "single",
+      'Which notice mentions evacuation?\tAll entrances remain open\t"',
+      ["Exit by the stairs", "The lifts are closed", '"'],
+      [0],
+    ],
+  ]);
+});
+
+test("a tab and loose quote stay in an unambiguous text paste with multiple blocks", () => {
+  const source = 'a\ta\t"\r\n* a\r\n"\r\n\r\nSecond?\r\n* yes\r\nno';
+  assert.deepEqual(short(source), [
+    ["single", 'a\ta\t"', ["a", '"'], [0]],
+    ["single", "Second?", ["yes", "no"], [0]],
+  ]);
+});
+
+test("commas and quotes stay literal in blocks and spreadsheet cells", () => {
+  assert.deepEqual(short('Choose, please?\n* "yes, indeed"\nno, thanks'), [
+    ["single", "Choose, please?", ['"yes, indeed"', "no, thanks"], [0]],
+  ]);
+  assert.deepEqual(short('Choose, please?\t* "yes, indeed"\tno, thanks'), [
+    ["single", "Choose, please?", ['"yes, indeed"', "no, thanks"], [0]],
+  ]);
+  assert.throws(() => parsePaste("Question,*Yes,No"), /Question 1 needs/);
 });

@@ -251,6 +251,8 @@ You can also collect questions in a spreadsheet, select the rows and paste them.
 
 Several stars make a multiple select question. Empty cells at the end of a row and empty rows are ignored, and a line break inside a cell becomes a space. If a row cannot be used, the editor gives its number and what is wrong, and adds nothing.
 
+If the same paste fits both formats, choose **Insert as text** to keep the separate lines as answers, or **Insert as spreadsheet** to keep each cell as one question or answer. The editor keeps the paste until you choose.
+
 **Copy quiz** in the editor shows the quiz with its photos and sounds as selected text. Press ⌘C or Ctrl+C, then use **Paste quiz** in a new draft. **Export** downloads JSON including the pictures and sounds. Choose **Import or paste → Import quiz** to create a separate quiz. Importing inside an existing draft replaces its contents when saved.
 
 **Local AI** drafts questions using Ollama on the host at `127.0.0.1:11434`. Install Ollama and download a text model first. Set `QUIZ_MODEL` to choose an installed model, or let the app select one.
