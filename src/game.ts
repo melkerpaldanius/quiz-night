@@ -39,6 +39,57 @@ import { readAnswer, readAs, seenAs } from "./text.ts";
 import { questionBox } from "./questionBox.ts";
 import { eachOnce, hasWord, hideWord, shownResult } from "./words.ts";
 
+type CancelTimeout = () => void;
+
+type Runtime = {
+  now: () => number;
+  // Run asynchronously and return a cancellation function. Only timers
+  // marked keepAlive keep a local process running.
+  scheduleTimeout: (
+    callback: () => void,
+    ms: number,
+    options?: { keepAlive: boolean },
+  ) => CancelTimeout;
+  random: (max: number) => number;
+  // Production adapters must use a cryptographically secure source here.
+  anonymousRandom: (max: number) => number;
+};
+
+const localRuntime: Runtime = {
+  now: () => Date.now(),
+  scheduleTimeout(callback, ms, options) {
+    const handle = setTimeout(callback, ms);
+    if (!options?.keepAlive) handle.unref();
+    return () => clearTimeout(handle);
+  },
+  random: (max) => Math.floor(Math.random() * max),
+  anonymousRandom: randomInt,
+};
+
+// A scheduler may already have handed off a callback when it is canceled.
+function armTimeout(
+  runtime: Runtime,
+  callback: () => void,
+  ms: number,
+  options?: { keepAlive: boolean },
+): CancelTimeout {
+  let pending = true;
+  const cancel = runtime.scheduleTimeout(
+    () => {
+      if (!pending) return;
+      pending = false;
+      callback();
+    },
+    ms,
+    options,
+  );
+  return () => {
+    if (!pending) return;
+    pending = false;
+    cancel();
+  };
+}
+
 type Player = {
   cheerAfter?: number;
   rank: Rank;
@@ -56,13 +107,14 @@ type Player = {
   since: number;
 };
 type Session = {
+  runtime: Runtime;
   reportKey: string;
   reportSnapshot?: Report;
   saving?: Promise<Reply>;
   questionBox: ReturnType<typeof questionBox<Player>>;
-  questionBoxUpdate?: NodeJS.Timeout;
+  questionBoxUpdate?: CancelTimeout;
   cheersOff?: boolean;
-  cheers?: { counts: number[]; timer: NodeJS.Timeout };
+  cheers?: { counts: number[]; timer: CancelTimeout };
   quiz: Quiz;
   pin: string;
   index: number;
@@ -95,8 +147,8 @@ type Session = {
   teams?: string[];
   // Join keys of removed players, whose phones may still try to come back.
   removed: Set<string>;
-  timer?: NodeJS.Timeout;
-  update?: NodeJS.Timeout;
+  timer?: CancelTimeout;
+  update?: CancelTimeout;
   rosterChanged?: boolean;
 };
 type Reply = {
@@ -190,7 +242,7 @@ function describe(g: Session): State {
     ...progress(g),
     phase,
     deadline,
-    serverTime: Date.now(),
+    serverTime: g.runtime.now(),
     ranks: shownRanks(g),
     teams: shownTeams(g),
     secret: isSecret(g) || undefined,
@@ -224,7 +276,7 @@ function describe(g: Session): State {
 
 function publish(g: Session, only?: Socket) {
   if (!only) {
-    clearTimeout(g.update);
+    g.update?.();
     g.update = undefined;
     g.rosterChanged = false;
   }
@@ -271,22 +323,27 @@ function publish(g: Session, only?: Socket) {
 // Coalesce bursts of votes and joins. Only the joining socket needs the current photos.
 function queueUpdate(g: Session, rosterChanged = false) {
   if (rosterChanged) g.rosterChanged = true;
-  g.update ??= setTimeout(() => {
-    if (g.phase === "lobby") return publish(g);
-    const count = [...g.players.values()].filter((p) => p.vote).length;
-    const changed = g.rosterChanged
-      ? { ranks: shownRanks(g), teams: shownTeams(g) }
-      : {};
-    for (const [socket, player] of g.viewers)
-      socket.emit("progress", {
-        count,
-        ...voteStatus(g, player),
-        ...changed,
-        waiting: g.loading?.waiting.size,
-      });
-    g.rosterChanged = false;
-    g.update = undefined;
-  }, 50);
+  g.update ??= armTimeout(
+    g.runtime,
+    () => {
+      if (g.phase === "lobby") return publish(g);
+      const count = [...g.players.values()].filter((p) => p.vote).length;
+      const changed = g.rosterChanged
+        ? { ranks: shownRanks(g), teams: shownTeams(g) }
+        : {};
+      for (const [socket, player] of g.viewers)
+        socket.emit("progress", {
+          count,
+          ...voteStatus(g, player),
+          ...changed,
+          waiting: g.loading?.waiting.size,
+        });
+      g.rosterChanged = false;
+      g.update = undefined;
+    },
+    50,
+    { keepAlive: true },
+  );
 }
 
 function awardPoints(g: Session, players: Player[]) {
@@ -390,7 +447,8 @@ function recordRound(g: Session, players: Player[]) {
   let results: Result[] = [];
   for (const player of players) if (player.vote) results.push(player.vote);
   // Registration order could link an anonymous choice back to its author.
-  if (isNameless(question)) results = shuffle(results, randomInt);
+  if (isNameless(question))
+    results = shuffle(results, g.runtime.anonymousRandom);
   if (question.type === "popular")
     question = settlePopularVote(g, question, results);
   if (isClosest(question)) settleClosest(question, results);
@@ -418,7 +476,7 @@ function vacate(g: Session, socket: Socket) {
   const player = g.viewers.get(socket);
   g.viewers.delete(socket);
   if (player && ![...g.viewers.values()].includes(player))
-    player.lostAt = Date.now();
+    player.lostAt = g.runtime.now();
 }
 
 // Gives a player who has joined before their place back.
@@ -459,6 +517,7 @@ type Photos = {
 // Each server owns one room. Sockets can stay connected across sessions,
 // so resolve the active game when a message arrives.
 type Room = {
+  runtime: Runtime;
   current?: Session;
   revision: number;
   getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>;
@@ -474,10 +533,10 @@ function timedPhase(
   duration: number,
   advance: () => void,
 ) {
-  clearTimeout(g.timer);
+  g.timer?.();
   g.phase = phase;
-  g.deadline = Date.now() + duration;
-  g.timer = setTimeout(advance, duration).unref();
+  g.deadline = g.runtime.now() + duration;
+  g.timer = armTimeout(g.runtime, advance, duration);
   publish(g);
 }
 
@@ -503,10 +562,10 @@ function stay(g: Session, { loadingMs = 20_000 }: Timings) {
 function schedule(room: Room, g: Session) {
   if (g.reportSnapshot || (g.phase !== "loading" && g.phase !== "results"))
     return;
-  clearTimeout(g.timer);
+  g.timer?.();
   const ms = stay(g, room.timings);
-  g.deadline = ms ? Date.now() + ms : 0;
-  if (ms) g.timer = setTimeout(() => goOn(room, g), ms).unref();
+  g.deadline = ms ? g.runtime.now() + ms : 0;
+  if (ms) g.timer = armTimeout(g.runtime, () => goOn(room, g), ms);
 }
 
 // The next step failed. A game that moves on by itself stops here, because a
@@ -541,9 +600,9 @@ function endOfVoting(g: Session, timings: Timings) {
 // Every answer, arrival and lost phone can change who is left to wait for.
 function endVotingInTime(room: Room, g: Session) {
   if (g.phase !== "question") return;
-  clearTimeout(g.timer);
-  const ms = endOfVoting(g, room.timings) - Date.now();
-  if (ms < Infinity) g.timer = setTimeout(() => lock(room, g), ms).unref();
+  g.timer?.();
+  const ms = endOfVoting(g, room.timings) - g.runtime.now();
+  if (ms < Infinity) g.timer = armTimeout(g.runtime, () => lock(room, g), ms);
 }
 
 function beginVoting(room: Room, g: Session) {
@@ -551,10 +610,10 @@ function beginVoting(room: Room, g: Session) {
   const { timings } = room;
   const { golden } = g.quiz.questions[g.index];
   const ask = () => {
-    clearTimeout(g.timer);
+    g.timer?.();
     g.phase = "question";
     g.answeredAt = undefined;
-    g.openedAt = Date.now();
+    g.openedAt = g.runtime.now();
     g.deadline = g.untimed ? 0 : g.openedAt + timeFor(g);
     endVotingInTime(room, g);
     publish(g);
@@ -570,7 +629,7 @@ function lock(room: Room, g: Session) {
   // Freeze eligibility when voting closes. Late joins can watch the reveal.
   const players = [...g.players.values()];
   for (const player of players) {
-    player.away = awayAtLock(player, g.openedAt, Date.now(), lostMs);
+    player.away = awayAtLock(player, g.openedAt, g.runtime.now(), lostMs);
   }
   recordRound(g, players);
   timedPhase(g, "locked", timings.lockedMs, () => {
@@ -586,7 +645,7 @@ function lock(room: Room, g: Session) {
 // Stays up until a host goes on, also in a game that moves on by itself. Nobody
 // races against a clock here, so nobody has to wait for the photo.
 function showCard(g: Session) {
-  clearTimeout(g.timer);
+  g.timer?.();
   g.phase = "card";
   g.deadline = 0;
   publish(g);
@@ -671,12 +730,12 @@ function finish(room: Room, g: Session): Reply | Promise<Reply> {
   if (g.saving) return g.saving;
   g.reportSnapshot ??= structuredClone({
     title: g.quiz.title,
-    date: new Date().toISOString(),
+    date: new Date(g.runtime.now()).toISOString(),
     ranks: ranks(g),
     ...(g.teams && { teams: teamScores(g, g.teams) }),
     rounds: g.rounds,
   });
-  clearTimeout(g.timer);
+  g.timer?.();
   g.deadline = 0;
   let result: ReturnType<LiveReportWriter>;
   try {
@@ -698,9 +757,9 @@ function close(room: Room) {
   room.revision++;
   const g = room.current;
   if (!g) return;
-  clearTimeout(g.timer);
-  clearTimeout(g.update);
-  clearTimeout(g.questionBoxUpdate);
+  g.timer?.();
+  g.update?.();
+  g.questionBoxUpdate?.();
   clearCheers(g);
   for (const socket of g.viewers.keys()) socket.emit("closed");
   room.photos?.clear();
@@ -781,8 +840,12 @@ function startLoaded(
   const pin = String(randomInt(100000, 1000000));
   // One mixed copy lasts the whole game, so that a phone that comes back, the
   // reveal and the report all agree. The saved quiz is never changed.
-  quiz = mix === true ? mixQuiz(quiz) : mixOrderings(quiz);
+  quiz =
+    mix === true
+      ? mixQuiz(quiz, room.runtime.random)
+      : mixOrderings(quiz, room.runtime.random);
   room.current = {
+    runtime: room.runtime,
     reportKey: randomUUID(),
     // Without a time there is no speed to reward.
     quiz: untimed ? { ...quiz, samePoints: true } : quiz,
@@ -942,7 +1005,8 @@ function pause(room: Room, g: Session, { paused }: Message): Reply {
 // Phones do not need to know, so leave their screens alone.
 function tellHosts(g: Session, change: Partial<State>) {
   for (const [viewer, player] of g.viewers)
-    if (!player) viewer.emit("progress", { serverTime: Date.now(), ...change });
+    if (!player)
+      viewer.emit("progress", { serverTime: g.runtime.now(), ...change });
 }
 
 function castVote(
@@ -952,8 +1016,8 @@ function castVote(
 ): Reply {
   const g = room.current;
   const player = g?.viewers.get(socket);
-  const now = Date.now();
   if (!player || !g) return { error: "Voting is closed" };
+  const now = g.runtime.now();
   const decision = canVote(g, index, now, !!player.vote);
   if (decision === "closed") return { error: "Voting is closed" };
   if (decision === "duplicate") return { error: "Already voted" };
@@ -978,9 +1042,9 @@ function castVote(
 }
 
 function skipQuestion(room: Room, g: Session): Reply | Promise<Reply> {
-  if (g.phase !== "question" || Date.now() >= endOfVoting(g, room.timings))
+  if (g.phase !== "question" || g.runtime.now() >= endOfVoting(g, room.timings))
     return { error: "The question is no longer open." };
-  clearTimeout(g.timer);
+  g.timer?.();
   g.deadline = 0;
   g.rounds.push({
     question: g.quiz.questions[g.index],
@@ -1081,7 +1145,7 @@ function listen(
 }
 
 function clearCheers(g: Session) {
-  clearTimeout(g.cheers?.timer);
+  g.cheers?.timer?.();
   g.cheers = undefined;
 }
 
@@ -1103,7 +1167,7 @@ function cheer(g: Session | undefined, socket: Socket, body: Message) {
     (g.phase !== "results" && g.phase !== "finished")
   )
     return;
-  const now = Date.now();
+  const now = g.runtime.now();
   if (
     now < (player.cheerAfter ?? 0) ||
     body?.pin !== g.pin ||
@@ -1116,11 +1180,16 @@ function cheer(g: Session | undefined, socket: Socket, body: Message) {
   player.cheerAfter = now + 500;
   if (!g.cheers) {
     const counts = [0, 0, 0];
-    const timer = setTimeout(() => {
-      g.cheers = undefined;
-      for (const [viewer, phone] of g.viewers)
-        if (!phone) viewer.emit("cheers", counts);
-    }, 250);
+    const timer = armTimeout(
+      g.runtime,
+      () => {
+        g.cheers = undefined;
+        for (const [viewer, phone] of g.viewers)
+          if (!phone) viewer.emit("cheers", counts);
+      },
+      250,
+      { keepAlive: true },
+    );
     g.cheers = { counts, timer };
   }
   g.cheers.counts[kind]++;
@@ -1144,13 +1213,17 @@ export type HostEvent =
 // Update the box independently of quiz phases and coalesce bursts of support.
 function questionBoxChanged(g: Session, error?: string): Reply {
   if (error) return { error };
-  g.questionBoxUpdate ??= setTimeout(() => {
-    g.questionBoxUpdate = undefined;
-    for (const [socket, player] of g.viewers)
-      socket.emit("progress", {
-        questionBox: g.questionBox.view(player ?? undefined) ?? null,
-      });
-  }, 50).unref();
+  g.questionBoxUpdate ??= armTimeout(
+    g.runtime,
+    () => {
+      g.questionBoxUpdate = undefined;
+      for (const [socket, player] of g.viewers)
+        socket.emit("progress", {
+          questionBox: g.questionBox.view(player ?? undefined) ?? null,
+        });
+    },
+    50,
+  );
   return {};
 }
 
@@ -1272,8 +1345,9 @@ export function games(
   save: LiveReportWriter,
   photos?: Photos,
   timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
+  runtime: Runtime = localRuntime,
 ) {
-  const room: Room = { revision: 0, getQuiz, save, photos, timings };
+  const room: Room = { revision: 0, getQuiz, save, photos, timings, runtime };
   io.httpServer.once("close", () => {
     room.closed = true;
     close(room);

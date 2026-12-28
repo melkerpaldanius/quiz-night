@@ -23,6 +23,7 @@ type Setup = {
   ) => LiveReportResult | void | Promise<LiveReportResult | void>;
   // No time at all, unless a test sets it or asks for that of a real evening.
   timings?: Parameters<typeof games>[4] | "real";
+  runtime?: Parameters<typeof games>[5];
   // What a host chooses beside Start game.
   start?: { mix?: unknown; untimed?: unknown };
 };
@@ -53,7 +54,7 @@ function recordReports(reports: Report[], save: Setup["save"]) {
 // Plays against the game rules directly, without a server or a network.
 export function room(
   questions: Question[] = [item()],
-  { photos, quiz: settings, save, timings, start }: Setup = {},
+  { photos, quiz: settings, save, timings, start, runtime }: Setup = {},
 ) {
   const quiz = quizOf(questions, settings);
   const reports: Report[] = [];
@@ -70,6 +71,7 @@ export function room(
     timings === "real"
       ? undefined
       : (timings ?? { goldenMs: 0, lockedMs: 0, spotlightMs: 0 }),
+    runtime,
   );
   function device(host = false) {
     const handlers = new Map<string, Handler>();
