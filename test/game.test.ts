@@ -1099,3 +1099,87 @@ test(
     assert.equal(reply.error, "Voting is closed");
   },
 );
+
+async function delayedGame(t: test.TestContext) {
+  const http = createServer();
+  const server = new Server(http);
+  server.use((s, next) => {
+    s.data.principal = localPrincipal(true);
+    next();
+  });
+  const pending: Array<{
+    resolve: (value: Quiz) => void;
+    reject: (error: Error) => void;
+  }> = [];
+  games(
+    server,
+    () =>
+      new Promise<Quiz>((resolve, reject) => pending.push({ resolve, reject })),
+    () => {},
+  );
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert.ok(address && typeof address === "object");
+  const clients: Socket[] = [];
+  t.after(async () => {
+    clients.forEach((client) => client.disconnect());
+    await server.close();
+  });
+  const connect = clientFactory(address.port, clients);
+  async function load(index: number) {
+    while (pending.length <= index)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    return pending[index];
+  }
+  return { connect, load };
+}
+
+test(
+  "delayed quiz loads cannot replace a concurrently started game and failures permit retry",
+  { timeout: 5000 },
+  async (t) => {
+    const { connect, load } = await delayedGame(t);
+    const host = await connect(true);
+    const first = send(host, "start", { id: "1" });
+    const second = send(host, "start", { id: "1" });
+    (await load(1)).resolve(quiz);
+    const winner = await second;
+    assert.match(winner.pin, /^\d{6}$/);
+    (await load(0)).resolve(quiz);
+    const loser = await first;
+    assert.match(loser.error, /already running/);
+    assert.equal(loser.pin, winner.pin);
+    assert.equal((await send(host, "active")).pin, winner.pin);
+    await send(host, "end", { pin: winner.pin, confirmed: true });
+    const failed = send(host, "start", { id: "1" });
+    (await load(2)).reject(Error("private storage error"));
+    assert.match((await failed).error, /Cannot load quiz/);
+    const retry = send(host, "start", { id: "1" });
+    (await load(3)).resolve(quiz);
+    assert.match((await retry).pin, /^\d{6}$/);
+  },
+);
+
+test(
+  "a pending start cannot reopen a room after another host ends the game",
+  { timeout: 5000 },
+  async (t) => {
+    const { connect, load } = await delayedGame(t);
+    const firstHost = await connect(true);
+    const secondHost = await connect(true);
+    const first = send(firstHost, "start", { id: quiz.id });
+    const slow = await load(0);
+    const second = send(secondHost, "start", { id: quiz.id });
+    (await load(1)).resolve(quiz);
+    const { pin } = await second;
+    assert.match(pin, /^\d{6}$/);
+    assert.deepEqual(
+      await send(secondHost, "end", { pin, confirmed: true }),
+      {},
+    );
+    slow.resolve(quiz);
+    assert.match((await first).error, /already moved on/);
+    assert.equal((await send(firstHost, "active")).pin, undefined);
+  },
+);

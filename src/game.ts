@@ -1,7 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import { isLocalHost } from "./identity.ts";
-import { automaticDelay, awayAtLock, canVote, votingDeadline } from "./votingDeadline.ts";
+import {
+  automaticDelay,
+  awayAtLock,
+  canVote,
+  votingDeadline,
+} from "./votingDeadline.ts";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { isAnimal } from "./animals.ts";
@@ -450,7 +455,9 @@ type Photos = {
 // so resolve the active game when a message arrives.
 type Room = {
   current?: Session;
-  getQuiz: (id: string) => Quiz | undefined;
+  revision: number;
+  getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>;
+  closed?: boolean;
   save: (report: Report) => void;
   photos?: Photos;
   timings: Timings;
@@ -475,13 +482,16 @@ const hasScreen = (g: Session) => [...g.viewers.values()].includes(null);
 // button. Nothing when it has to wait for one.
 function stay(g: Session, { loadingMs = 20_000 }: Timings) {
   const meme = g.quiz.questions[g.index]?.meme;
-  return automaticDelay({
-    auto: g.auto,
-    hasScreen: hasScreen(g),
-    phase: g.phase,
-    paused: g.paused,
-    mediaSeconds: meme ? memeTime(meme.text) : 0,
-  }, loadingMs);
+  return automaticDelay(
+    {
+      auto: g.auto,
+      hasScreen: hasScreen(g),
+      phase: g.phase,
+      paused: g.paused,
+      mediaSeconds: meme ? memeTime(meme.text) : 0,
+    },
+    loadingMs,
+  );
 }
 
 // Starts the countdown over, or clears it. Every other phase has its own timer.
@@ -509,14 +519,17 @@ const timeFor = (g: Session) => 1000 * g.quiz.questions[g.index].seconds;
 
 // Keep the room's live players behind the pure deadline decision.
 function endOfVoting(g: Session, timings: Timings) {
-  return votingDeadline({
-    untimed: g.untimed,
-    auto: g.auto,
-    deadline: g.deadline,
-    openedAt: g.openedAt,
-    answeredAt: g.answeredAt,
-    players: g.players.values(),
-  }, timings);
+  return votingDeadline(
+    {
+      untimed: g.untimed,
+      auto: g.auto,
+      deadline: g.deadline,
+      openedAt: g.openedAt,
+      answeredAt: g.answeredAt,
+      players: g.players.values(),
+    },
+    timings,
+  );
 }
 
 // Every answer, arrival and lost phone can change who is left to wait for.
@@ -638,6 +651,9 @@ function finish(room: Room, g: Session): Reply {
 }
 
 function close(room: Room) {
+  // A pending load belongs to the room it saw before yielding, even if a
+  // competing game has already started and closed by the time it returns.
+  room.revision++;
   const g = room.current;
   if (!g) return;
   clearTimeout(g.timer);
@@ -662,24 +678,61 @@ function isHost(socket: Socket) {
   return isLocalHost(socket.data.principal);
 }
 
-function start(room: Room, socket: Socket, message: Message): Reply {
-  const { id, mix } = message;
-  const untimed = message.untimed === true || undefined;
+function loadFailure(): Reply {
+  return {
+    error: "Cannot load quiz. Check the quiz and its photo and sound files.",
+  };
+}
+
+function startUnavailable(
+  room: Room,
+  socket: Socket,
+  revision: number,
+): Reply | undefined {
+  if (room.closed || socket.connected === false)
+    return { error: "Game unavailable" };
   const game = room.current;
-  if (!isHost(socket)) return { error: "Host only" };
   if (game && game.phase !== "finished")
-    return {
-      pin: game.pin,
-      error: "A game is already running. End it first.",
-    };
-  let quiz: Quiz | undefined;
+    return { pin: game.pin, error: "A game is already running. End it first." };
+  if (room.revision !== revision)
+    return { error: "The game has already moved on." };
+}
+
+function start(
+  room: Room,
+  socket: Socket,
+  message: Message,
+): Reply | Promise<Reply> {
+  if (!isHost(socket)) return { error: "Host only" };
+  const revision = room.revision;
+  const unavailable = startUnavailable(room, socket, revision);
+  if (unavailable) return unavailable;
+  let quiz: ReturnType<Room["getQuiz"]>;
   try {
-    quiz = typeof id === "string" ? room.getQuiz(id) : undefined;
+    quiz =
+      typeof message.id === "string" ? room.getQuiz(message.id) : undefined;
   } catch {
-    return {
-      error: "Cannot load quiz. Check the quiz and its photo and sound files.",
-    };
+    return loadFailure();
   }
+  const complete = (loaded: Quiz | undefined) =>
+    startUnavailable(room, socket, revision) ??
+    startLoaded(room, socket, message, loaded);
+  return quiz instanceof Promise
+    ? quiz.then(
+        complete,
+        () => startUnavailable(room, socket, revision) ?? loadFailure(),
+      )
+    : complete(quiz);
+}
+
+function startLoaded(
+  room: Room,
+  socket: Socket,
+  message: Message,
+  quiz: Quiz | undefined,
+): Reply {
+  const { mix } = message;
+  const untimed = message.untimed === true || undefined;
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
   if (!asked(quiz.questions).length) return { error: onlyCards };
   close(room);
@@ -954,7 +1007,7 @@ function watchReadiness(room: Room, socket: Socket) {
 function listen(
   socket: Socket,
   event: string,
-  handle: (body: Message) => Reply,
+  handle: (body: Message) => Reply | Promise<Reply>,
 ) {
   socket.on(event, (...args) => {
     const ack = args.pop();
@@ -967,7 +1020,10 @@ function listen(
       Array.isArray(body)
     )
       return ack({ error: "Invalid message" });
-    ack(handle(body));
+    const result = handle(body);
+    if (result instanceof Promise)
+      void result.then(ack, () => ack({ error: "Game unavailable" }));
+    else ack(result);
   });
 }
 
@@ -1144,12 +1200,15 @@ function connect(room: Room, socket: Socket) {
 
 export function games(
   io: Server,
-  getQuiz: (id: string) => Quiz | undefined,
+  getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>,
   save: (r: Report) => void,
   photos?: Photos,
   timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
 ) {
-  const room: Room = { getQuiz, save, photos, timings };
-  io.httpServer.once("close", () => close(room));
+  const room: Room = { revision: 0, getQuiz, save, photos, timings };
+  io.httpServer.once("close", () => {
+    room.closed = true;
+    close(room);
+  });
   io.on("connection", (socket) => connect(room, socket));
 }

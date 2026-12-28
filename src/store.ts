@@ -67,6 +67,41 @@ export interface QuizStorage {
   deleteIfVersion(id: string, stamp: unknown, version: unknown): boolean;
 }
 
+// Consumers await one complete operation; the local adapter keeps SQLite's
+// comparison and write inside the existing synchronous transaction.
+export interface AsyncQuizStorage {
+  encode: QuizStorage["encode"];
+  decode: QuizStorage["decode"];
+  get(id: string): Promise<Quiz | undefined>;
+  cover(id: string): Promise<string | undefined>;
+  list(warnings?: string[]): Promise<QuizSummary[]>;
+  legacyList(warnings: string[]): Promise<Quiz[]>;
+  saveIfVersion(
+    quiz: Quiz,
+    expected: unknown,
+  ): Promise<{ version: string; stamp: string | undefined } | undefined>;
+  deleteIfVersion(
+    id: string,
+    stamp: unknown,
+    version: unknown,
+  ): Promise<boolean>;
+}
+
+export function asyncQuizStorage(store: QuizStorage): AsyncQuizStorage {
+  return {
+    encode: (snapshot) => store.encode(snapshot),
+    decode: (body) => store.decode(body),
+    get: async (id) => store.get(id),
+    cover: async (id) => store.cover(id),
+    list: async (warnings) => store.list(warnings),
+    legacyList: async (warnings) => store.legacyList(warnings),
+    saveIfVersion: async (quiz, expected) =>
+      store.saveIfVersion(quiz, expected),
+    deleteIfVersion: async (id, stamp, version) =>
+      store.deleteIfVersion(id, stamp, version),
+  };
+}
+
 export class Store implements QuizStorage {
   private db: DatabaseSync;
   private images: string;
@@ -213,9 +248,10 @@ export class Store implements QuizStorage {
     try {
       this.db.exec("BEGIN IMMEDIATE");
       const current = this.stamp(id);
-      const known = stamp === undefined
-        ? version === quizVersion(this.get(id))
-        : stamp === current;
+      const known =
+        stamp === undefined
+          ? version === quizVersion(this.get(id))
+          : stamp === current;
       if (current && !known) {
         this.db.exec("COMMIT");
         return false;
