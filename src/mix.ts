@@ -84,7 +84,7 @@ export function mixQuiz(quiz: Quiz, random = dice): Quiz {
 }
 
 // The copy that one game, assignment or practice uses from start to end.
-export const mixOrderings = <T extends Quiz>(quiz: T): T => ({
+export const mixOrderings = <T extends Quiz>(quiz: T, random = dice): T => ({
   ...quiz,
-  questions: quiz.questions.map((q) => mixOrdering(q)),
+  questions: quiz.questions.map((q) => mixOrdering(q, random)),
 });
