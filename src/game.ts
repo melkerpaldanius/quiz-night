@@ -455,6 +455,7 @@ type Photos = {
 // so resolve the active game when a message arrives.
 type Room = {
   current?: Session;
+  revision: number;
   getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>;
   closed?: boolean;
   save: (report: Report) => void;
@@ -650,6 +651,9 @@ function finish(room: Room, g: Session): Reply {
 }
 
 function close(room: Room) {
+  // A pending load belongs to the room it saw before yielding, even if a
+  // competing game has already started and closed by the time it returns.
+  room.revision++;
   const g = room.current;
   if (!g) return;
   clearTimeout(g.timer);
@@ -680,28 +684,45 @@ function loadFailure(): Reply {
   };
 }
 
+function startUnavailable(
+  room: Room,
+  socket: Socket,
+  revision: number,
+): Reply | undefined {
+  if (room.closed || socket.connected === false)
+    return { error: "Game unavailable" };
+  const game = room.current;
+  if (game && game.phase !== "finished")
+    return { pin: game.pin, error: "A game is already running. End it first." };
+  if (room.revision !== revision)
+    return { error: "The game has already moved on." };
+}
+
 function start(
   room: Room,
   socket: Socket,
   message: Message,
 ): Reply | Promise<Reply> {
-  const game = room.current;
   if (!isHost(socket)) return { error: "Host only" };
-  if (game && game.phase !== "finished")
-    return { pin: game.pin, error: "A game is already running. End it first." };
-  let quiz: Quiz | undefined | Promise<Quiz | undefined>;
+  const revision = room.revision;
+  const unavailable = startUnavailable(room, socket, revision);
+  if (unavailable) return unavailable;
+  let quiz: ReturnType<Room["getQuiz"]>;
   try {
     quiz =
       typeof message.id === "string" ? room.getQuiz(message.id) : undefined;
   } catch {
     return loadFailure();
   }
-  if (quiz instanceof Promise)
-    return quiz.then(
-      (loaded) => startLoaded(room, socket, message, loaded),
-      loadFailure,
-    );
-  return startLoaded(room, socket, message, quiz);
+  const complete = (loaded: Quiz | undefined) =>
+    startUnavailable(room, socket, revision) ??
+    startLoaded(room, socket, message, loaded);
+  return quiz instanceof Promise
+    ? quiz.then(
+        complete,
+        () => startUnavailable(room, socket, revision) ?? loadFailure(),
+      )
+    : complete(quiz);
 }
 
 function startLoaded(
@@ -712,13 +733,6 @@ function startLoaded(
 ): Reply {
   const { mix } = message;
   const untimed = message.untimed === true || undefined;
-  if (room.closed || socket.connected === false)
-    return { error: "Game unavailable" };
-  if (room.current && room.current.phase !== "finished")
-    return {
-      pin: room.current.pin,
-      error: "A game is already running. End it first.",
-    };
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
   if (!asked(quiz.questions).length) return { error: onlyCards };
   close(room);
@@ -1191,7 +1205,7 @@ export function games(
   photos?: Photos,
   timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
 ) {
-  const room: Room = { getQuiz, save, photos, timings };
+  const room: Room = { revision: 0, getQuiz, save, photos, timings };
   io.httpServer.once("close", () => {
     room.closed = true;
     close(room);

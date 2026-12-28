@@ -11,11 +11,7 @@ import { withoutMeme } from "./meme.ts";
 import { mixOrderings } from "./mix.ts";
 import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
-import {
-  UnreadableSnapshot,
-  quizVersion as version,
-  type AsyncQuizStorage,
-} from "./store.ts";
+import { quizVersion as version, type AsyncQuizStorage } from "./store.ts";
 import {
   addAssignment,
   assignmentWriter,
@@ -106,9 +102,14 @@ const validKey = (key: unknown): key is string =>
 
 async function save(
   store: AsyncQuizStorage,
-  quiz: Quiz,
   { body, id }: Call,
 ): Promise<Reply> {
+  let quiz: Quiz;
+  try {
+    quiz = validate(body.quiz);
+  } catch (error) {
+    return fail(String(error));
+  }
   const { creationId } = body;
   if (
     creationId !== undefined &&
@@ -140,17 +141,6 @@ async function open(store: AsyncQuizStorage, id: string): Promise<Reply> {
   return quiz
     ? large({ quiz, version: version(quiz) })
     : fail("Quiz missing. Refresh the library.", 404);
-}
-
-// A refused quiz is the host's to fix. Storage errors are not.
-async function refusing(work: () => Reply | Promise<Reply>): Promise<Reply> {
-  try {
-    return await work();
-  } catch (e) {
-    if (e instanceof UnreadableSnapshot) throw e;
-    if (e instanceof Error && "code" in e) throw e;
-    return fail(String(e));
-  }
 }
 
 function assignmentActions({ db, store, save, now }: ApiOptions) {
@@ -321,11 +311,8 @@ export function createApi(options: ApiOptions) {
     ["library", (call) => library(options, call)],
     ["quiz", ({ id }) => open(store, id)],
     ["cover", async ({ id }) => large({ image: await store.cover(id) })],
-    [
-      "save",
-      (call) => refusing(() => save(store, validate(call.body.quiz), call)),
-    ],
-    ["delete", (call) => refusing(() => remove(store, call))],
+    ["save", (call) => save(store, call)],
+    ["delete", (call) => remove(store, call)],
     ["assign", ({ id }) => assign(db, store, id)],
     [
       "stop",

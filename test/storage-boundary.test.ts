@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { createApi } from "../src/api.ts";
 import { Store, asyncQuizStorage, type QuizStorage } from "../src/store.ts";
 import { starters } from "../src/starter.ts";
@@ -13,6 +14,24 @@ const identity = {
   allowsOrigin: () => true,
   identify: () => ({ profile: "local" as const, role: "host" as const }),
 };
+
+function saveApi(
+  db: DatabaseSync,
+  store: Parameters<typeof createApi>[0]["store"],
+) {
+  const api = createApi({
+    db,
+    store,
+    save: () => {},
+    hosts: new Set(),
+    identity,
+    secret: "secret",
+    port: () => 0,
+    now: () => 0,
+  });
+  return (body: Record<string, unknown>) =>
+    api("save", { body, id: "", token: "secret", laptop: true });
+}
 
 test("an independent storage adapter can retry a failed save and reject a stale edit", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "storage-boundary-"));
@@ -33,7 +52,7 @@ test("an independent storage adapter can retry a failed save and reject a stale 
     saveIfVersion: (quiz, expected) => {
       if (fail) {
         fail = false;
-        throw Object.assign(new Error("unavailable"), { code: "EIO" });
+        throw Error("unavailable");
       }
       return local.saveIfVersion(quiz, expected);
     },
@@ -45,32 +64,15 @@ test("an independent storage adapter can retry a failed save and reject a stale 
     cover: (id) => local.cover(id),
     stamp: (id) => local.stamp(id),
   };
-  const api = createApi({
-    db,
-    store: asyncQuizStorage(adapter),
-    save: () => {},
-    hosts: new Set(),
-    identity,
-    secret: "secret",
-    port: () => 0,
-    now: () => 0,
-  });
-  const call = (body: Record<string, unknown>) => ({
-    body,
-    id: "",
-    token: "secret",
-    laptop: true,
-  });
+  const save = saveApi(db, asyncQuizStorage(adapter));
   const quiz = { ...starters[0], id: "boundary" };
-  await assert.rejects(api("save", call({ quiz })), /unavailable/);
+  assert.equal((await save({ quiz: {} })).status, 400);
+  await assert.rejects(save({ quiz }), /unavailable/);
   assert.equal(local.get(quiz.id), undefined);
-  const saved = await api("save", call({ quiz }));
+  const saved = await save({ quiz });
   assert.equal(saved.status, 200);
-  assert.equal((await api("save", call({ quiz }))).status, 200);
-  assert.equal(
-    (await api("save", call({ quiz: { ...quiz, title: "stale" } }))).status,
-    409,
-  );
+  assert.equal((await save({ quiz })).status, 200);
+  assert.equal((await save({ quiz: { ...quiz, title: "stale" } })).status, 409);
   assert.deepEqual(local.get(quiz.id), quiz);
 });
 
@@ -102,35 +104,30 @@ test("delayed conditional operations preserve conflicts and lost-response retrie
       const result = await base.saveIfVersion(quiz, expected);
       if (result && loseReply) {
         loseReply = false;
-        throw Object.assign(Error("lost reply"), { code: "EIO" });
+        throw Error("lost reply");
       }
       return result;
     },
   };
-  const api = createApi({
-    db,
-    store,
-    save: () => {},
-    hosts: new Set(),
-    identity,
-    secret: "secret",
-    port: () => 0,
-    now: () => 0,
-  });
-  const call = (body: Record<string, unknown>) => ({
-    body,
-    id: "",
-    token: "secret",
-    laptop: true,
-  });
+  const save = saveApi(db, store);
   const quiz = { ...starters[0], id: "delayed" };
-  const first = api("save", call({ quiz }));
-  const competing = api("save", call({ quiz: { ...quiz, title: "other" } }));
+  const first = save({ quiz });
+  const competing = save({ quiz: { ...quiz, title: "other" } });
   assert.equal(calls, 2);
   assert.equal(local.get(quiz.id), undefined);
+  const settled = (request: typeof first) =>
+    request.then(
+      () => "response",
+      () => "rejection",
+    );
+  const pending = Symbol("pending");
+  assert.equal(
+    await Promise.race([settled(first), settled(competing), nextTurn(pending)]),
+    pending,
+  );
   release();
   await assert.rejects(first, /lost reply/);
   assert.equal((await competing).status, 409);
-  assert.equal((await api("save", call({ quiz }))).status, 200);
+  assert.equal((await save({ quiz })).status, 200);
   assert.equal(local.get(quiz.id)?.title, quiz.title);
 });
