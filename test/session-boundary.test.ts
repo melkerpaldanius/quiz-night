@@ -1,0 +1,279 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { createApi } from "../src/api.ts";
+import { starters } from "../src/starter.ts";
+import { localSessions, type SessionStorage } from "../src/submissions.ts";
+import type { AsyncQuizStorage } from "../src/store.ts";
+import { draft, question } from "./evening.ts";
+
+const unused = () => {
+  throw Error("unexpected storage operation");
+};
+const emptySessions: SessionStorage = {
+  assignment: unused,
+  submit: unused,
+  add: unused,
+  setLastDate: unused,
+  stop: unused,
+  report: unused,
+  library: unused,
+};
+const emptyQuizzes: AsyncQuizStorage = {
+  get: unused,
+  cover: unused,
+  list: unused,
+  legacyList: unused,
+  saveIfVersion: unused,
+  deleteIfVersion: unused,
+};
+function testApi(sessions: SessionStorage, now = () => 0) {
+  return createApi({
+    sessions,
+    store: emptyQuizzes,
+    hosts: new Set(),
+    secret: "secret",
+    port: () => 0,
+    now,
+    identity: {
+      profile: "local",
+      allowsOrigin: () => true,
+      identify: () => ({ profile: "local", role: "host" }),
+    },
+  });
+}
+
+function assignmentStorage(t: import("node:test").TestContext) {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(
+    "CREATE TABLE tasks(id TEXT PRIMARY KEY, body TEXT); CREATE TABLE reports(body TEXT)",
+  );
+  const codec = { encode: JSON.stringify, decode: JSON.parse };
+  return localSessions(db, codec, (report) => {
+    db.prepare("INSERT INTO reports VALUES (?)").run(JSON.stringify(report));
+  });
+}
+
+const submitCall = {
+  id: "task",
+  token: "",
+  laptop: false,
+  body: { name: "Ari", answers: [[0]], attemptId: "a".repeat(32) },
+};
+
+test("a submission uses a deadline extended while its snapshot was in flight", async (t) => {
+  const sessions = assignmentStorage(t);
+  await sessions.add("task", draft({ questions: [question()] }));
+  await sessions.setLastDate("task", 10);
+  let now = 9;
+  const read = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const api = testApi(
+    {
+      ...sessions,
+      async assignment(id) {
+        const snapshot = await sessions.assignment(id);
+        read.resolve();
+        await resume.promise;
+        return snapshot;
+      },
+    },
+    () => now,
+  );
+  const pending = api("submit", submitCall);
+  await read.promise;
+  await sessions.setLastDate("task", 20);
+  now = 10;
+  resume.resolve();
+  assert.equal((await pending).status, 200);
+  assert.equal((await sessions.library(now)).reports.length, 1);
+});
+
+test("a delayed write checks the clock when it can save the attempt", async (t) => {
+  const sessions = assignmentStorage(t);
+  await sessions.add("task", draft({ questions: [question()] }));
+  await sessions.setLastDate("task", 10);
+  let now = 9;
+  const ready = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const api = testApi(
+    {
+      ...sessions,
+      async submit(...args) {
+        ready.resolve();
+        await resume.promise;
+        return sessions.submit(...args);
+      },
+    },
+    () => now,
+  );
+  const pending = api("submit", submitCall);
+  await ready.promise;
+  now = 10;
+  resume.resolve();
+  assert.equal((await pending).status, 410);
+  const library = await sessions.library(now);
+  assert.deepEqual(library.reports, []);
+  assert.deepEqual(library.tasks[0].table, []);
+});
+
+// A domain adapter has no SQLite connection or snapshot codec.
+test("assignment reads wait for a domain storage adapter", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const quiz = starters[0];
+  const sessions: SessionStorage = {
+    ...emptySessions,
+    async assignment(id: string) {
+      await gate;
+      return id === "task" ? { quiz, until: undefined } : undefined;
+    },
+  };
+  const api = testApi(sessions);
+  const pending = api("task", {
+    id: "task",
+    body: {},
+    token: "",
+    laptop: false,
+  });
+  release();
+  const result = await pending;
+  assert.equal(result.status, 200);
+  assert.deepEqual(
+    (result.body as typeof quiz).questions.map((q) => q.correct),
+    quiz.questions.map(() => []),
+  );
+});
+
+test("delayed submission retries keep one report and reject changed answers", async () => {
+  const quiz = draft({ questions: [question()] });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const receipts = new Map<string, { fingerprint: string; score: number }>();
+  const reports: unknown[] = [];
+  const sessions = delayedSessions(quiz, gate, receipts, reports);
+  const api = testApi({ ...emptySessions, ...sessions });
+  const submit = (answer: number) =>
+    api("submit", {
+      id: "task",
+      token: "",
+      laptop: false,
+      body: { name: "Ari", answers: [[answer]], attemptId: "a".repeat(32) },
+    });
+  const first = submit(0);
+  const competing = submit(1);
+  await sessions.ready;
+  assert.equal(reports.length, 0);
+  release();
+  await assert.rejects(first, /lost reply/);
+  assert.equal((await competing).status, 409);
+  assert.equal((await submit(0)).status, 200);
+  assert.equal(reports.length, 1);
+});
+
+function delayedSessions(
+  quiz: import("../src/types.ts").Quiz,
+  gate: Promise<void>,
+  receipts: Map<string, { fingerprint: string; score: number }>,
+  reports: unknown[],
+) {
+  let arrived!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  let loseReply = true;
+  return {
+    ready,
+    calls: 0,
+    async assignment(id: string) {
+      return id === "task" ? { quiz, until: undefined } : undefined;
+    },
+    async submit(
+      _id: string,
+      attempt: string | undefined,
+      report: import("../src/types.ts").Report | undefined,
+    ) {
+      assert.ok(report);
+      if (++this.calls === 2) arrived();
+      await gate;
+      const fingerprint = JSON.stringify([
+        report.ranks[0].name,
+        report.rounds.map((r) => r.results[0].answer),
+      ]);
+      const prior = receipts.get(attempt ?? "");
+      if (prior) return prior.fingerprint === fingerprint ? prior.score : null;
+      const score = report.ranks[0].score;
+      receipts.set(attempt ?? "", { fingerprint, score });
+      reports.push(structuredClone(report));
+      if (loseReply) {
+        loseReply = false;
+        throw Error("lost reply");
+      }
+      return score;
+    },
+  };
+}
+
+test("local submission rechecks closure and deletion before saving", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(
+    "CREATE TABLE tasks(id TEXT PRIMARY KEY, body TEXT); CREATE TABLE reports(body TEXT)",
+  );
+  const codec = { encode: JSON.stringify, decode: JSON.parse };
+  const sessions = localSessions(db, codec, (report) => {
+    db.prepare("INSERT INTO reports VALUES (?)").run(JSON.stringify(report));
+  });
+  const quiz = draft({ questions: [question()] });
+  await sessions.add("task", quiz);
+  await sessions.setLastDate("task", 10);
+  const report: import("../src/types.ts").Report = {
+    title: "Assignment",
+    date: "2027-01-01",
+    ranks: [{ name: "Ari", score: 1000 }],
+    rounds: [
+      {
+        question: quiz.questions[0],
+        participants: 1,
+        results: [{ name: "Ari", answer: [0], points: 1000 }],
+      },
+    ],
+  };
+  assert.equal(await sessions.submit("task", "a", report, () => 10), "closed");
+  assert.equal(await sessions.submit("task", "a", report, () => 9), 1000);
+  assert.equal(await sessions.submit("task", "a", report, () => 10), 1000);
+  await sessions.stop("task");
+  assert.equal(await sessions.submit("task", "b", report, () => 9), "missing");
+  db.prepare("INSERT INTO tasks VALUES (?, ?)").run("damaged", "bad json");
+  db.prepare("INSERT INTO assignment_details (task, until) VALUES (?, ?)").run(
+    "damaged",
+    10,
+  );
+  assert.equal(await sessions.assignment("damaged", () => 10), "closed");
+  await assert.rejects(sessions.assignment("damaged", () => 9));
+  assert.equal(db.prepare("SELECT count(*) AS n FROM reports").get()?.n, 1);
+});
+
+test("report lookup uses the domain adapter and handles a missing report", async () => {
+  const report: import("../src/types.ts").Report = {
+    title: "Sample",
+    date: "2027-01-01",
+    ranks: [],
+    rounds: [],
+  };
+  const api = testApi({
+    ...emptySessions,
+    async report(id) {
+      return id === "1" ? report : undefined;
+    },
+  });
+  const call = (id: string) =>
+    api("report", { id, body: {}, token: "secret", laptop: true });
+  assert.deepEqual((await call("1")).body, report);
+  assert.equal((await call("missing")).status, 404);
+});

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createApi } from "../src/api.ts";
+import { localSessions } from "../src/submissions.ts";
 import { Store, asyncQuizStorage, type QuizStorage } from "../src/store.ts";
 import { starters } from "../src/starter.ts";
 
@@ -20,9 +21,12 @@ function saveApi(
   store: Parameters<typeof createApi>[0]["store"],
 ) {
   const api = createApi({
-    db,
+    sessions: localSessions(
+      db,
+      { encode: JSON.stringify, decode: JSON.parse },
+      () => {},
+    ),
     store,
-    save: () => {},
     hosts: new Set(),
     identity,
     secret: "secret",
