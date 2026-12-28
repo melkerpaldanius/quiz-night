@@ -91,6 +91,7 @@ function armTimeout(
 }
 
 type Player = {
+  id: string;
   cheerAfter?: number;
   rank: Rank;
   vote?: Result;
@@ -111,7 +112,7 @@ type Session = {
   reportKey: string;
   reportSnapshot?: Report;
   saving?: Promise<Reply>;
-  questionBox: ReturnType<typeof questionBox<Player>>;
+  questionBox: ReturnType<typeof questionBox<string>>;
   questionBoxUpdate?: CancelTimeout;
   cheersOff?: boolean;
   cheers?: { counts: number[]; timer: CancelTimeout };
@@ -128,7 +129,7 @@ type Session = {
   pendingHostId?: string;
   rounds: Report["rounds"];
   // Who took part in the latest round, and where they stood before it.
-  counted: { player: Player; before: Standing }[];
+  counted: { playerId: string; before: Standing }[];
   // Wrong answers that a host has approved for it, as people read them.
   approved: string[];
   closed?: boolean;
@@ -300,7 +301,7 @@ function publish(g: Session, only?: Socket) {
             ),
             question,
             ...voteStatus(g, player),
-            questionBox: g.questionBox.view(player),
+            questionBox: g.questionBox.view(player.id),
           }
         : {
             ...state,
@@ -348,22 +349,33 @@ function queueUpdate(g: Session, rosterChanged = false) {
 
 function awardPoints(g: Session, players: Player[]) {
   g.counted = players.map((player) => ({
-    player,
+    playerId: player.id,
     before: { ...player.rank, place: player.lastPlace },
   }));
-  countRound(g);
+  countRound(g, players);
+}
+
+// Only lobby players can be removed, so everyone counted in a round is still
+// in the roster when results are regraded.
+function countedPlayers(g: Session): Player[] {
+  const roster = new Map([...g.players.values()].map((p) => [p.id, p]));
+  return g.counted.map(({ playerId }) => {
+    const player = roster.get(playerId);
+    if (!player) throw new Error("Counted player missing from roster");
+    return player;
+  });
 }
 
 // Can be called again when the votes of the round are worth something else.
-function countRound(g: Session) {
+function countRound(g: Session, players: Player[]) {
   const { after, previousOrder } = award(
     g.counted.map(({ before }) => before),
-    g.counted.map(({ player }) => player.vote?.points ?? 0),
+    players.map((player) => player.vote?.points ?? 0),
     isScored(g.quiz.questions[g.index]),
   );
   g.previousOrder = previousOrder;
   after.forEach(({ place, ...rank }, i) => {
-    const { player } = g.counted[i];
+    const player = players[i];
     Object.assign(player.rank, rank);
     player.lastPlace = place;
   });
@@ -391,10 +403,11 @@ function approve(room: Room, g: Session, message: Message): Reply {
   if (approved) g.approved.push(readAs(answer));
   const regraded = withApproved(question, g.approved);
   latest(g).question = withoutMeme(regraded);
-  for (const { player } of g.counted)
+  const players = countedPlayers(g);
+  for (const player of players)
     if (player.vote)
       player.vote.points = points(regraded, player.vote.answer, player.left!);
-  countRound(g);
+  countRound(g, players);
   // Leave time to see the new standings.
   schedule(room, g);
   publish(g);
@@ -856,7 +869,7 @@ function startLoaded(
     openedAt: 0,
     phase: "lobby",
     deadline: 0,
-    questionBox: questionBox<Player>(),
+    questionBox: questionBox<string>(),
     players: new Map(),
     viewers: new Map([[socket, null]]),
     // The start request can finish after its tab navigated away. Confirm
@@ -912,7 +925,7 @@ function join(
   const since = g.rounds.length;
   const rank: Rank = { name: nickname, score: 0 };
   if (isAnimal(animal)) rank.animal = animal;
-  const player: Player = { rank, joinKey, since };
+  const player: Player = { id: randomUUID(), rank, joinKey, since };
   g.players.set(key, player);
   g.viewers.set(socket, player);
   if (g.phase !== "lobby") {
@@ -1219,7 +1232,7 @@ function questionBoxChanged(g: Session, error?: string): Reply {
       g.questionBoxUpdate = undefined;
       for (const [socket, player] of g.viewers)
         socket.emit("progress", {
-          questionBox: g.questionBox.view(player ?? undefined) ?? null,
+          questionBox: g.questionBox.view(player?.id) ?? null,
         });
     },
     50,
@@ -1237,7 +1250,7 @@ function guestQuestions(room: Room, socket: Socket) {
       return { error: "The report is being saved." };
     return questionBoxChanged(
       g,
-      g.questionBox[action](player, action === "submit" ? text : id),
+      g.questionBox[action](player.id, action === "submit" ? text : id),
     );
   }
   listen(socket, "askHost", (body) => receive("submit", body));
