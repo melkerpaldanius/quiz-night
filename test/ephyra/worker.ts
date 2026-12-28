@@ -137,13 +137,13 @@ class SessionDriver {
       httpServer: { once() {} },
       on: (_: string, run: (device: Device) => void) => (this.connect = run),
     };
-    let failSave = false;
     games(
       io as Json,
       (id) => list.find((q) => q.id === id),
-      (report) => {
-        if (this.failSave) throw Error("disk full");
+      (report, key) => {
+        if (this.failSave) return { status: "not-written" };
         this.reports.push(JSON.parse(JSON.stringify(report)));
+        return { status: "committed", id: key };
       },
       new LivePhotos(),
     );

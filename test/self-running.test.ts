@@ -177,7 +177,7 @@ test("the game waits when the last screen is gone, and goes on when one is back"
 test("a report that cannot be saved stops the game, tells the hosts and can be retried", (t) => {
   let full = true;
   const save = () => {
-    if (full) throw Error("disk full");
+    if (full) return { status: "not-written" } as const;
   };
   const game = evening(t, [item(), item()], { save });
   game.next();
@@ -321,7 +321,7 @@ test("ending or closing the game leaves no countdown behind", (t) => {
 
 test("a failed save without the setting is told to the host who asked, and nobody else", (t) => {
   const save = () => {
-    throw Error("disk full");
+    return { status: "not-written" } as const;
   };
   const game = evening(t, [item()], { seconds: 0, save });
   game.next();

@@ -57,7 +57,7 @@ test("a skipped final question stays skipped if saving fails", () => {
   const game = party(
     room([item()], {
       save: () => {
-        if (diskFull) throw Error("full");
+        if (diskFull) return { status: "not-written" } as const;
       },
     }),
     "Ari",
@@ -145,7 +145,7 @@ test("a podium needs results: not in the lobby, during a question or in the reve
 test("a full disk keeps the results on screen, and a retry saves one report", async () => {
   let full = true;
   const save = () => {
-    if (full) throw Error("disk full");
+    if (full) return { status: "not-written" } as const;
   };
   const game = party(room([item(), item()], { save }), "Ari");
   await game.play(right);

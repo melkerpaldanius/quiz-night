@@ -460,7 +460,7 @@ test("a game that moves on by itself leaves time to see the new standings", (t) 
 test("a report that could not be saved gets the approval on the next try", (t) => {
   let full = true;
   const save = () => {
-    if (full) throw Error("disk full");
+    if (full) return { status: "not-written" } as const;
   };
   const game = evening(t, [text()], ["Ari"], { save });
   game.round("Bethoven");

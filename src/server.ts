@@ -18,6 +18,7 @@ import { LivePhotos } from "./photos.ts";
 import { fileURLToPath } from "node:url";
 import { Store, UnreadableSnapshot, asyncQuizStorage } from "./store.ts";
 import { games } from "./game.ts";
+import { localReportWriter } from "./liveReportStorage.ts";
 import { localSessions } from "./submissions.ts";
 import { starters } from "./starter.ts";
 import type { Report } from "./types.ts";
@@ -250,8 +251,8 @@ export async function launchLocal(dir: string, port: number, now = Date.now) {
     now,
   });
   const { server, io, clients } = createConnections(app, identity);
-  games(io, (id) => quizStorage.get(id), save, photos);
   try {
+    games(io, (id) => quizStorage.get(id), localReportWriter(db, store), photos);
     await new Promise<void>((resolve, reject) =>
       server.once("error", reject).listen(port, "0.0.0.0", () => {
         server.off("error", reject);

@@ -139,6 +139,17 @@ and stale input. The full replay compares the same scenario against the pinned
 baseline, including all question types. The simulated clock is used only in the
 test worker. Retain real browser and packaged-release tests for the local runtime.
 
+## Live report persistence
+
+A live game uses one report key. Concurrent finish requests share a write and the room shows the
+final podium only after storage confirms a commit. If storage confirms that no write occurred, a host
+can resume play or approve answers. If the result is uncertain, a host can reconnect and retry the
+same snapshot. Players who already joined can also reconnect while the save is pending.
+
+The [writer contract](../src/liveReport.ts) requires an identical retry to return the same receipt ID.
+A changed snapshot for a committed key yields a conflict. The local adapter stores the receipt and
+report in one SQLite transaction. Existing report links still use their original report IDs.
+
 ## Deterministic replay
 
 `npm run test:integration` includes a small replay against the reviewed
