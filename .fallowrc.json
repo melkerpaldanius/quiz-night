@@ -14,6 +14,7 @@
           "src/api.ts",
           "src/game.ts",
           "src/liveReportStorage.ts",
+          "src/localSnapshotAssets.ts",
           "src/generate.ts",
           "src/network.ts",
           "src/photos.ts",
