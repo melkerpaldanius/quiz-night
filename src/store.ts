@@ -1,19 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
-import {
-  accessSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { accessSync, constants } from "node:fs";
 import { join } from "node:path";
 import { asked } from "./cards.ts";
-import { normalizeNumberKey } from "./scoring.ts";
 import { validate } from "./quiz.ts";
 import { checksum, quizVersion } from "./quizVersion.ts";
+import { LocalSnapshotAssets } from "./localSnapshotAssets.ts";
+import { isSnapshotFile, SnapshotCodec } from "./snapshotCodec.ts";
 import type { Quiz, QuizSummary, Report } from "./types.ts";
 
 export class UnreadableSnapshot extends Error {
@@ -21,24 +13,6 @@ export class UnreadableSnapshot extends Error {
     super(
       "Could not read a saved quiz, photo or sound. Restore the missing files from your backup.",
     );
-  }
-}
-
-// Photos and sounds are files of their own beside the database.
-const isFile = (key: string) => key === "image" || key === "clip";
-
-// A photo's name promises its whole content. Write it under another name first,
-// so that a full disk or a crash cannot leave part of it behind that promise.
-// Earlier versions could, so also replace a file whose content is wrong.
-function writePhoto(path: string, bytes: Buffer) {
-  if (existsSync(path) && readFileSync(path).equals(bytes)) return;
-  const partial = path + ".partial";
-  try {
-    writeFileSync(partial, bytes, { flush: true });
-    renameSync(partial, path);
-  } catch (error) {
-    rmSync(partial, { force: true });
-    throw error;
   }
 }
 
@@ -95,9 +69,10 @@ export function asyncQuizStorage(store: QuizStorage): AsyncQuizStorage {
 export class Store implements QuizStorage {
   private db: DatabaseSync;
   private images: string;
+  private codec: SnapshotCodec;
   constructor(dir: string) {
     this.images = join(dir, "images");
-    mkdirSync(this.images, { recursive: true });
+    this.codec = new SnapshotCodec(new LocalSnapshotAssets(this.images));
     this.db = new DatabaseSync(join(dir, "quizzes.sqlite"));
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS quizzes (id TEXT PRIMARY KEY, body TEXT NOT NULL)",
@@ -106,34 +81,11 @@ export class Store implements QuizStorage {
 
   // Quizzes, assigned copies and reports can all refer to the same immutable file.
   encode(snapshot: Quiz | Report) {
-    return JSON.stringify(snapshot, (key, value) => {
-      if (!isFile(key) || !value) return value;
-      const [prefix, data] = value.split(",");
-      const hash = checksum(value);
-      const path = join(this.images, hash);
-      writePhoto(path, Buffer.from(data, "base64"));
-      return prefix + "," + hash;
-    });
+    return this.codec.encode(snapshot);
   }
   decode<T extends Quiz | Report>(body: string): T {
     try {
-      return JSON.parse(body, (key, value) => {
-        if (value?.type === "number" && typeof value.correct === "string")
-          value.correct = normalizeNumberKey(value.correct);
-        if (!isFile(key)) return value;
-        const [prefix, hash] = value.split(",");
-        // The first release stored photos inline in assignments and reports.
-        if (!/^[a-f0-9]{64}$/.test(hash)) {
-          if (
-            /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(
-              value,
-            )
-          )
-            return value;
-          throw Error("Invalid photo reference");
-        }
-        return prefix + "," + readFileSync(join(this.images, hash), "base64");
-      });
+      return this.codec.decode<T>(body);
     } catch {
       throw new UnreadableSnapshot();
     }
@@ -181,7 +133,7 @@ export class Store implements QuizStorage {
   private summarize(body: string): QuizSummary {
     try {
       const quiz = JSON.parse(body, (key, value) => {
-        if (isFile(key))
+        if (isSnapshotFile(key))
           accessSync(join(this.images, value.split(",")[1]), constants.R_OK);
         return value;
       }) as Quiz;
