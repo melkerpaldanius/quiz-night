@@ -18,6 +18,7 @@ import { LivePhotos } from "./photos.ts";
 import { fileURLToPath } from "node:url";
 import { Store, UnreadableSnapshot, asyncQuizStorage } from "./store.ts";
 import { games } from "./game.ts";
+import { localSessions } from "./submissions.ts";
 import { starters } from "./starter.ts";
 import type { Report } from "./types.ts";
 
@@ -240,9 +241,8 @@ export async function launchLocal(dir: string, port: number, now = Date.now) {
   const send = createSender();
   serveAssets(app, send, photos);
   serveApi(app, send, dir, {
-    db,
+    sessions: localSessions(db, store, save),
     store: quizStorage,
-    save,
     hosts,
     identity,
     secret,

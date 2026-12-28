@@ -16,6 +16,7 @@
           "src/generate.ts",
           "src/network.ts",
           "src/photos.ts",
+          "src/quizVersion.ts",
           "src/platform.ts",
           "src/server.ts",
           "src/start.ts",

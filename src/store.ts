@@ -1,5 +1,4 @@
 import { DatabaseSync } from "node:sqlite";
-import { createHash } from "node:crypto";
 import {
   accessSync,
   constants,
@@ -14,6 +13,7 @@ import { join } from "node:path";
 import { asked } from "./cards.ts";
 import { normalizeNumberKey } from "./scoring.ts";
 import { validate } from "./quiz.ts";
+import { checksum, quizVersion } from "./quizVersion.ts";
 import type { Quiz, QuizSummary, Report } from "./types.ts";
 
 export class UnreadableSnapshot extends Error {
@@ -42,12 +42,6 @@ function writePhoto(path: string, bytes: Buffer) {
   }
 }
 
-const checksum = (text: string) =>
-  createHash("sha256").update(text).digest("hex");
-
-export const quizVersion = (quiz?: Quiz) =>
-  quiz ? checksum(JSON.stringify(quiz)) : undefined;
-
 // A synchronous boundary for the local API. Conditional saves compare the
 // version and persist the quiz atomically, accepting an identical retry.
 export interface QuizStorage {
@@ -70,8 +64,6 @@ export interface QuizStorage {
 // Consumers await one complete operation; the local adapter keeps SQLite's
 // comparison and write inside the existing synchronous transaction.
 export interface AsyncQuizStorage {
-  encode: QuizStorage["encode"];
-  decode: QuizStorage["decode"];
   get(id: string): Promise<Quiz | undefined>;
   cover(id: string): Promise<string | undefined>;
   list(warnings?: string[]): Promise<QuizSummary[]>;
@@ -89,8 +81,6 @@ export interface AsyncQuizStorage {
 
 export function asyncQuizStorage(store: QuizStorage): AsyncQuizStorage {
   return {
-    encode: (snapshot) => store.encode(snapshot),
-    decode: (body) => store.decode(body),
     get: async (id) => store.get(id),
     cover: async (id) => store.cover(id),
     list: async (warnings) => store.list(warnings),

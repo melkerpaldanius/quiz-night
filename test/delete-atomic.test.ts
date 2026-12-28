@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createApi } from "../src/api.ts";
+import { localSessions } from "../src/submissions.ts";
 import { Store, asyncQuizStorage } from "../src/store.ts";
 import { starters } from "../src/starter.ts";
 
@@ -33,9 +34,8 @@ test("a competing save between delete check and delete cannot be lost", async (t
     return value;
   };
   const api = createApi({
-    db,
+    sessions: localSessions(db, a, () => {}),
     store: asyncQuizStorage(a),
-    save: () => {},
     hosts: new Set(),
     secret: "secret",
     identity: {

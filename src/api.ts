@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
 import { withoutAnswer } from "./answers.ts";
 import { isMoment, isOver } from "./assignment.ts";
 import { asked, onlyCards } from "./cards.ts";
@@ -11,14 +10,9 @@ import { withoutMeme } from "./meme.ts";
 import { mixOrderings } from "./mix.ts";
 import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
-import { quizVersion as version, type AsyncQuizStorage } from "./store.ts";
-import {
-  addAssignment,
-  assignmentWriter,
-  lastDate,
-  listAssignments,
-  setLastDate,
-} from "./submissions.ts";
+import { quizVersion as version } from "./quizVersion.ts";
+import type { AsyncQuizStorage } from "./store.ts";
+import type { SessionStorage } from "./submissions.ts";
 import { seenAs } from "./text.ts";
 import type { Answer, Quiz, Report } from "./types.ts";
 
@@ -64,9 +58,8 @@ function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
 }
 
 type ApiOptions = {
-  db: DatabaseSync;
+  sessions: SessionStorage;
   store: AsyncQuizStorage;
-  save: (report: Report) => void;
   hosts: Set<string>;
   identity: LocalIdentity;
   secret: string;
@@ -143,36 +136,30 @@ async function open(store: AsyncQuizStorage, id: string): Promise<Reply> {
     : fail("Quiz missing. Refresh the library.", 404);
 }
 
-function assignmentActions({ db, store, save, now }: ApiOptions) {
-  const { submit, isSaved } = assignmentWriter(db, save);
-  const isClosed = (id: string) => isOver(lastDate(db, id), now());
+function assignmentActions({ sessions, now }: ApiOptions) {
   const closed = () =>
     fail("Assignment closed. The last date has passed.", 410);
-  function assignment(id: string) {
-    const row = db.prepare("SELECT body FROM tasks WHERE id=?").get(id);
-    return row && store.decode<Quiz>(String(row.body));
-  }
-
-  function task({ id }: Call) {
-    if (isClosed(id)) return closed();
-    const quiz = assignment(id);
-    if (!quiz) return fail("Assignment closed.", 404);
+  async function task({ id }: Call) {
+    const found = await sessions.assignment(id, now());
+    if (found === "closed") return closed();
+    if (!found) return fail("Assignment closed.", 404);
     return large({
-      ...quiz,
-      until: lastDate(db, id),
-      questions: quiz.questions.map(withoutAnswer),
+      ...found.quiz,
+      until: found.until,
+      questions: found.quiz.questions.map(withoutAnswer),
     });
   }
-  function submitAnswers({ id, body }: Call) {
-    const quiz = assignment(id);
-    if (!quiz) return fail("Assignment closed.", 404);
+  async function submitAnswers({ id, body }: Call) {
+    const found = await sessions.assignment(id);
+    if (!found || found === "closed") return fail("Assignment closed.", 404);
+    const { quiz } = found;
     const name =
       typeof body.name === "string" ? body.name.trim().slice(0, 30) : "";
     const { answers, attemptId } = body;
     if (attemptId !== undefined && !validOperationId(attemptId))
       return fail("Invalid assignment attempt ID.");
-    // The reply to an attempt in time may have been lost. It still has a score.
-    if (isClosed(id) && !isSaved(id, attemptId)) return closed();
+    if (isOver(found.until, now()) && !(await sessions.isSaved(id, attemptId)))
+      return closed();
     if (
       !seenAs(name) ||
       !Array.isArray(answers) ||
@@ -180,7 +167,14 @@ function assignmentActions({ db, store, save, now }: ApiOptions) {
       quiz.questions.some((q, i) => !valid(q, answers[i]))
     )
       return fail("Check your name and answers.");
-    const score = submit(id, attemptId, gradeAssignment(quiz, name, answers));
+    const score = await sessions.submit(
+      id,
+      attemptId,
+      gradeAssignment(quiz, name, answers),
+      now(),
+    );
+    if (score === "missing") return fail("Assignment closed.", 404);
+    if (score === "closed") return closed();
     if (score === null)
       return fail(
         "This attempt was already submitted with different details.",
@@ -191,7 +185,11 @@ function assignmentActions({ db, store, save, now }: ApiOptions) {
   return { task, submitAnswers };
 }
 
-async function assign(db: DatabaseSync, store: AsyncQuizStorage, id: string) {
+async function assign(
+  sessions: SessionStorage,
+  store: AsyncQuizStorage,
+  id: string,
+) {
   const quiz = await store.get(id);
   if (!quiz) return fail("Quiz missing");
   if (quiz.questions.some(isLiveOnly))
@@ -205,35 +203,25 @@ async function assign(db: DatabaseSync, store: AsyncQuizStorage, id: string) {
   // Answers are graded by their place, so mix once for everyone.
   // The cover is for the library and the lobby.
   const copy = mixOrderings({ ...quiz, questions, image: undefined });
-  addAssignment(db, key, store.encode(copy));
+  await sessions.add(key, copy);
   return reply({ id: key });
 }
 
 // Without a moment, the assignment stays open until the host closes it.
-function changeLastDate(db: DatabaseSync, { id, body: { until } }: Call) {
+async function changeLastDate(
+  sessions: SessionStorage,
+  { id, body: { until } }: Call,
+) {
   if (until !== null && !isMoment(until))
     return fail("Choose a last date and a time.");
-  return setLastDate(db, id, until)
+  return (await sessions.setLastDate(id, until))
     ? reply({})
     : fail("Assignment closed.", 404);
 }
 
-function report(db: DatabaseSync, store: AsyncQuizStorage, id: string) {
-  const row = db.prepare("SELECT body FROM reports WHERE rowid=?").get(id);
-  if (!row) return fail("Report unavailable.", 404);
-  return large(store.decode<Report>(String(row.body)));
-}
-
-function damaged(db: DatabaseSync) {
-  const count = (sql: string) => db.prepare(sql).all();
-  return [
-    ...count("SELECT rowid AS id FROM reports WHERE NOT json_valid(body)").map(
-      ({ id }) => `Report ${id} is damaged and cannot be shown.`,
-    ),
-    ...count("SELECT id FROM tasks WHERE NOT json_valid(body)").map(
-      () => "An assignment is damaged and cannot be shown.",
-    ),
-  ];
+async function report(sessions: SessionStorage, id: string) {
+  const found = await sessions.report(id);
+  return found ? large(found) : fail("Report unavailable.", 404);
 }
 
 // Pages already open during an update still expect full quizzes and versions.
@@ -253,29 +241,21 @@ async function libraryQuizzes(
 }
 
 async function library(
-  { db, store, port, now }: ApiOptions,
+  { sessions, store, port, now }: ApiOptions,
   { body, laptop }: Call,
 ) {
   const warnings: string[] = [];
   const shelf = await libraryQuizzes(store, warnings, body.summaries === true);
-  warnings.push(...damaged(db));
+  const saved = await sessions.library(now());
+  warnings.push(...saved.warnings);
   return large({
     ...shelf,
     warnings,
     addresses: addresses(),
     port: port(),
     laptop,
-    reports: db
-      .prepare(
-        "SELECT CAST(rowid AS TEXT) AS id, json_extract(body,'$.title') AS title, json_extract(body,'$.date') AS date, json_extract(body,'$.ranks') AS ranks, json_extract(body,'$.teams') AS teams FROM reports WHERE json_valid(body) ORDER BY rowid DESC",
-      )
-      .all()
-      .map(({ teams, ...r }) => ({
-        ...r,
-        ranks: JSON.parse(String(r.ranks)),
-        ...(teams && { teams: JSON.parse(String(teams)) }),
-      })),
-    tasks: listAssignments(db, now()),
+    reports: saved.reports,
+    tasks: saved.tasks,
   });
 }
 
@@ -293,7 +273,7 @@ async function generateQuestions({ body }: Call) {
 }
 
 export function createApi(options: ApiOptions) {
-  const { db, store, hosts, identity, secret, port } = options;
+  const { sessions, store, hosts, identity, secret, port } = options;
   const { pair, redeem } = pairingActions(secret, hosts);
   const { task, submitAnswers } = assignmentActions(options);
 
@@ -307,21 +287,21 @@ export function createApi(options: ApiOptions) {
   const hostOnly = new Map<string, Action>([
     ["pair", pair],
     ["network", () => reply({ addresses: addresses(), port: port() })],
-    ["report", ({ id }) => report(db, store, id)],
+    ["report", ({ id }) => report(sessions, id)],
     ["library", (call) => library(options, call)],
     ["quiz", ({ id }) => open(store, id)],
     ["cover", async ({ id }) => large({ image: await store.cover(id) })],
     ["save", (call) => save(store, call)],
     ["delete", (call) => remove(store, call)],
-    ["assign", ({ id }) => assign(db, store, id)],
+    ["assign", ({ id }) => assign(sessions, store, id)],
     [
       "stop",
-      ({ id }) => {
-        db.prepare("DELETE FROM tasks WHERE id=?").run(id);
+      async ({ id }) => {
+        await sessions.stop(id);
         return reply({});
       },
     ],
-    ["lastDate", (call) => changeLastDate(db, call)],
+    ["lastDate", (call) => changeLastDate(sessions, call)],
     ["generate", generateQuestions],
   ]);
 
