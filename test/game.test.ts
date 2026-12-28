@@ -1099,3 +1099,63 @@ test(
     assert.equal(reply.error, "Voting is closed");
   },
 );
+
+test(
+  "delayed quiz loads cannot replace a concurrently started game and failures permit retry",
+  { timeout: 5000 },
+  async (t) => {
+    const http = createServer();
+    const server = new Server(http);
+    server.use((s, next) => {
+      s.data.principal = localPrincipal(true);
+      next();
+    });
+    const pending: Array<{
+      resolve: (value: Quiz) => void;
+      reject: (error: Error) => void;
+    }> = [];
+    games(
+      server,
+      () =>
+        new Promise<Quiz>((resolve, reject) =>
+          pending.push({ resolve, reject }),
+        ),
+      () => {},
+    );
+    http.listen(0, "127.0.0.1");
+    await once(http, "listening");
+    const address = http.address();
+    assert.ok(address && typeof address === "object");
+    const clients: Socket[] = [];
+    t.after(async () => {
+      clients.forEach((client) => client.disconnect());
+      await server.close();
+    });
+    const connect = clientFactory(address.port, clients);
+    const host = await connect(true);
+    const first = send(host, "start", { id: "1" });
+    const second = send(host, "start", { id: "1" });
+    // Wait for both calls to arrive without relying on elapsed time.
+    while (pending.length < 2)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    pending[1].resolve(quiz);
+    const winner = await second;
+    assert.match(winner.pin, /^\d{6}$/);
+    pending[0].resolve(quiz);
+    const loser = await first;
+    assert.match(loser.error, /already running/);
+    assert.equal(loser.pin, winner.pin);
+    assert.equal((await send(host, "active")).pin, winner.pin);
+    await send(host, "end", { pin: winner.pin, confirmed: true });
+    const failed = send(host, "start", { id: "1" });
+    while (pending.length < 3)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    pending[2].reject(Error("private storage error"));
+    assert.match((await failed).error, /Cannot load quiz/);
+    const retry = send(host, "start", { id: "1" });
+    while (pending.length < 4)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    pending[3].resolve(quiz);
+    assert.match((await retry).pin, /^\d{6}$/);
+  },
+);

@@ -16,7 +16,7 @@ import { createApi } from "./api.ts";
 import { composeIdentity, type LocalIdentity } from "./identity.ts";
 import { LivePhotos } from "./photos.ts";
 import { fileURLToPath } from "node:url";
-import { Store, UnreadableSnapshot } from "./store.ts";
+import { Store, UnreadableSnapshot, asyncQuizStorage } from "./store.ts";
 import { games } from "./game.ts";
 import { starters } from "./starter.ts";
 import type { Report } from "./types.ts";
@@ -231,6 +231,7 @@ export { launchLocal as launch };
 // Tests pass their own clock for what depends on the date.
 export async function launchLocal(dir: string, port: number, now = Date.now) {
   const { db, store, save } = openStorage(dir);
+  const quizStorage = asyncQuizStorage(store);
   const photos = new LivePhotos();
   const secret = randomUUID() as string;
   const hosts = new Set([secret]);
@@ -240,7 +241,7 @@ export async function launchLocal(dir: string, port: number, now = Date.now) {
   serveAssets(app, send, photos);
   serveApi(app, send, dir, {
     db,
-    store,
+    store: quizStorage,
     save,
     hosts,
     identity,
@@ -249,7 +250,7 @@ export async function launchLocal(dir: string, port: number, now = Date.now) {
     now,
   });
   const { server, io, clients } = createConnections(app, identity);
-  games(io, (id) => store.get(id), save, photos);
+  games(io, (id) => quizStorage.get(id), save, photos);
   try {
     await new Promise<void>((resolve, reject) =>
       server.once("error", reject).listen(port, "0.0.0.0", () => {

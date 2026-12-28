@@ -14,7 +14,7 @@ import { validate } from "./quiz.ts";
 import {
   UnreadableSnapshot,
   quizVersion as version,
-  type QuizStorage,
+  type AsyncQuizStorage,
 } from "./store.ts";
 import {
   addAssignment,
@@ -69,7 +69,7 @@ function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
 
 type ApiOptions = {
   db: DatabaseSync;
-  store: QuizStorage;
+  store: AsyncQuizStorage;
   save: (report: Report) => void;
   hosts: Set<string>;
   identity: LocalIdentity;
@@ -104,7 +104,11 @@ const changedElsewhere = () =>
 const validKey = (key: unknown): key is string =>
   typeof key === "string" && /^[a-zA-Z0-9-]{1,100}$/.test(key);
 
-function save(store: QuizStorage, quiz: Quiz, { body, id }: Call): Reply {
+async function save(
+  store: AsyncQuizStorage,
+  quiz: Quiz,
+  { body, id }: Call,
+): Promise<Reply> {
   const { creationId } = body;
   if (
     creationId !== undefined &&
@@ -114,31 +118,34 @@ function save(store: QuizStorage, quiz: Quiz, { body, id }: Call): Reply {
   const key = creationId ?? (quiz.id || id || randomUUID());
   if (!validKey(key)) return fail("Invalid quiz identifier");
   const saved = { ...quiz, id: key };
-  const result = store.saveIfVersion(saved, body.version);
+  const result = await store.saveIfVersion(saved, body.version);
   return result ? reply({ id: key, ...result }) : changedElsewhere();
 }
 
 // The list knows a quiz by its stamp. A page that was open while Quiz Night was
 // updated from 1.1 sends a version instead.
-function remove(store: QuizStorage, { body, id }: Call): Reply {
+async function remove(
+  store: AsyncQuizStorage,
+  { body, id }: Call,
+): Promise<Reply> {
   if (!validKey(id)) return fail("Invalid quiz identifier");
-  if (!store.deleteIfVersion(id, body.stamp, body.version))
+  if (!(await store.deleteIfVersion(id, body.stamp, body.version)))
     return changedElsewhere();
   return reply({ id });
 }
 
 // One quiz with its photos, and the version that a save has to name.
-function open(store: QuizStorage, id: string): Reply {
-  const quiz = store.get(id);
+async function open(store: AsyncQuizStorage, id: string): Promise<Reply> {
+  const quiz = await store.get(id);
   return quiz
     ? large({ quiz, version: version(quiz) })
     : fail("Quiz missing. Refresh the library.", 404);
 }
 
 // A refused quiz is the host's to fix. Storage errors are not.
-function refusing(work: () => Reply): Reply {
+async function refusing(work: () => Reply | Promise<Reply>): Promise<Reply> {
   try {
-    return work();
+    return await work();
   } catch (e) {
     if (e instanceof UnreadableSnapshot) throw e;
     if (e instanceof Error && "code" in e) throw e;
@@ -194,8 +201,8 @@ function assignmentActions({ db, store, save, now }: ApiOptions) {
   return { task, submitAnswers };
 }
 
-function assign(db: DatabaseSync, store: QuizStorage, id: string) {
-  const quiz = store.get(id);
+async function assign(db: DatabaseSync, store: AsyncQuizStorage, id: string) {
+  const quiz = await store.get(id);
   if (!quiz) return fail("Quiz missing");
   if (quiz.questions.some(isLiveOnly))
     return fail(
@@ -221,7 +228,7 @@ function changeLastDate(db: DatabaseSync, { id, body: { until } }: Call) {
     : fail("Assignment closed.", 404);
 }
 
-function report(db: DatabaseSync, store: QuizStorage, id: string) {
+function report(db: DatabaseSync, store: AsyncQuizStorage, id: string) {
   const row = db.prepare("SELECT body FROM reports WHERE rowid=?").get(id);
   if (!row) return fail("Report unavailable.", 404);
   return large(store.decode<Report>(String(row.body)));
@@ -240,13 +247,13 @@ function damaged(db: DatabaseSync) {
 }
 
 // Pages already open during an update still expect full quizzes and versions.
-function libraryQuizzes(
-  store: QuizStorage,
+async function libraryQuizzes(
+  store: AsyncQuizStorage,
   warnings: string[],
   summaries: boolean,
 ) {
-  if (summaries) return { quizzes: store.list(warnings) };
-  const quizzes = store.legacyList(warnings);
+  if (summaries) return { quizzes: await store.list(warnings) };
+  const quizzes = await store.legacyList(warnings);
   return {
     quizzes,
     versions: Object.fromEntries(
@@ -255,9 +262,12 @@ function libraryQuizzes(
   };
 }
 
-function library({ db, store, port, now }: ApiOptions, { body, laptop }: Call) {
+async function library(
+  { db, store, port, now }: ApiOptions,
+  { body, laptop }: Call,
+) {
   const warnings: string[] = [];
-  const shelf = libraryQuizzes(store, warnings, body.summaries === true);
+  const shelf = await libraryQuizzes(store, warnings, body.summaries === true);
   warnings.push(...damaged(db));
   return large({
     ...shelf,
@@ -310,7 +320,7 @@ export function createApi(options: ApiOptions) {
     ["report", ({ id }) => report(db, store, id)],
     ["library", (call) => library(options, call)],
     ["quiz", ({ id }) => open(store, id)],
-    ["cover", ({ id }) => large({ image: store.cover(id) })],
+    ["cover", async ({ id }) => large({ image: await store.cover(id) })],
     [
       "save",
       (call) => refusing(() => save(store, validate(call.body.quiz), call)),

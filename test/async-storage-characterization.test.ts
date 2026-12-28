@@ -142,3 +142,23 @@ test("local server serializes competing stale quiz saves and survives reopening"
   const reopened = await (await post("quiz", { id: original.id })).json();
   assert.equal(reopened.quiz.title, winner.quiz.title);
 });
+
+// An await between a room check and publication allows both callers through.
+test("negative control: a delayed load after an early room check replaces a game", async () => {
+  let current: string | undefined;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const naiveStart = async (id: string) => {
+    if (current) return false;
+    await waiting;
+    current = id;
+    return true;
+  };
+  const first = naiveStart("first"),
+    second = naiveStart("second");
+  release();
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(current, "second");
+});

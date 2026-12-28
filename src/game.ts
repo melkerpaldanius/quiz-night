@@ -1,7 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import { isLocalHost } from "./identity.ts";
-import { automaticDelay, awayAtLock, canVote, votingDeadline } from "./votingDeadline.ts";
+import {
+  automaticDelay,
+  awayAtLock,
+  canVote,
+  votingDeadline,
+} from "./votingDeadline.ts";
 import type { Quiz, State, Report, Rank, Result, Question } from "./types.ts";
 
 import { isAnimal } from "./animals.ts";
@@ -450,7 +455,8 @@ type Photos = {
 // so resolve the active game when a message arrives.
 type Room = {
   current?: Session;
-  getQuiz: (id: string) => Quiz | undefined;
+  getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>;
+  closed?: boolean;
   save: (report: Report) => void;
   photos?: Photos;
   timings: Timings;
@@ -475,13 +481,16 @@ const hasScreen = (g: Session) => [...g.viewers.values()].includes(null);
 // button. Nothing when it has to wait for one.
 function stay(g: Session, { loadingMs = 20_000 }: Timings) {
   const meme = g.quiz.questions[g.index]?.meme;
-  return automaticDelay({
-    auto: g.auto,
-    hasScreen: hasScreen(g),
-    phase: g.phase,
-    paused: g.paused,
-    mediaSeconds: meme ? memeTime(meme.text) : 0,
-  }, loadingMs);
+  return automaticDelay(
+    {
+      auto: g.auto,
+      hasScreen: hasScreen(g),
+      phase: g.phase,
+      paused: g.paused,
+      mediaSeconds: meme ? memeTime(meme.text) : 0,
+    },
+    loadingMs,
+  );
 }
 
 // Starts the countdown over, or clears it. Every other phase has its own timer.
@@ -509,14 +518,17 @@ const timeFor = (g: Session) => 1000 * g.quiz.questions[g.index].seconds;
 
 // Keep the room's live players behind the pure deadline decision.
 function endOfVoting(g: Session, timings: Timings) {
-  return votingDeadline({
-    untimed: g.untimed,
-    auto: g.auto,
-    deadline: g.deadline,
-    openedAt: g.openedAt,
-    answeredAt: g.answeredAt,
-    players: g.players.values(),
-  }, timings);
+  return votingDeadline(
+    {
+      untimed: g.untimed,
+      auto: g.auto,
+      deadline: g.deadline,
+      openedAt: g.openedAt,
+      answeredAt: g.answeredAt,
+      players: g.players.values(),
+    },
+    timings,
+  );
 }
 
 // Every answer, arrival and lost phone can change who is left to wait for.
@@ -662,24 +674,51 @@ function isHost(socket: Socket) {
   return isLocalHost(socket.data.principal);
 }
 
-function start(room: Room, socket: Socket, message: Message): Reply {
-  const { id, mix } = message;
-  const untimed = message.untimed === true || undefined;
+function loadFailure(): Reply {
+  return {
+    error: "Cannot load quiz. Check the quiz and its photo and sound files.",
+  };
+}
+
+function start(
+  room: Room,
+  socket: Socket,
+  message: Message,
+): Reply | Promise<Reply> {
   const game = room.current;
   if (!isHost(socket)) return { error: "Host only" };
   if (game && game.phase !== "finished")
+    return { pin: game.pin, error: "A game is already running. End it first." };
+  let quiz: Quiz | undefined | Promise<Quiz | undefined>;
+  try {
+    quiz =
+      typeof message.id === "string" ? room.getQuiz(message.id) : undefined;
+  } catch {
+    return loadFailure();
+  }
+  if (quiz instanceof Promise)
+    return quiz.then(
+      (loaded) => startLoaded(room, socket, message, loaded),
+      loadFailure,
+    );
+  return startLoaded(room, socket, message, quiz);
+}
+
+function startLoaded(
+  room: Room,
+  socket: Socket,
+  message: Message,
+  quiz: Quiz | undefined,
+): Reply {
+  const { mix } = message;
+  const untimed = message.untimed === true || undefined;
+  if (room.closed || socket.connected === false)
+    return { error: "Game unavailable" };
+  if (room.current && room.current.phase !== "finished")
     return {
-      pin: game.pin,
+      pin: room.current.pin,
       error: "A game is already running. End it first.",
     };
-  let quiz: Quiz | undefined;
-  try {
-    quiz = typeof id === "string" ? room.getQuiz(id) : undefined;
-  } catch {
-    return {
-      error: "Cannot load quiz. Check the quiz and its photo and sound files.",
-    };
-  }
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
   if (!asked(quiz.questions).length) return { error: onlyCards };
   close(room);
@@ -954,7 +993,7 @@ function watchReadiness(room: Room, socket: Socket) {
 function listen(
   socket: Socket,
   event: string,
-  handle: (body: Message) => Reply,
+  handle: (body: Message) => Reply | Promise<Reply>,
 ) {
   socket.on(event, (...args) => {
     const ack = args.pop();
@@ -967,7 +1006,10 @@ function listen(
       Array.isArray(body)
     )
       return ack({ error: "Invalid message" });
-    ack(handle(body));
+    const result = handle(body);
+    if (result instanceof Promise)
+      void result.then(ack, () => ack({ error: "Game unavailable" }));
+    else ack(result);
   });
 }
 
@@ -1144,12 +1186,15 @@ function connect(room: Room, socket: Socket) {
 
 export function games(
   io: Server,
-  getQuiz: (id: string) => Quiz | undefined,
+  getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>,
   save: (r: Report) => void,
   photos?: Photos,
   timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
 ) {
   const room: Room = { getQuiz, save, photos, timings };
-  io.httpServer.once("close", () => close(room));
+  io.httpServer.once("close", () => {
+    room.closed = true;
+    close(room);
+  });
   io.on("connection", (socket) => connect(room, socket));
 }
