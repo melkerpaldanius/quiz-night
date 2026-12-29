@@ -29,8 +29,15 @@ const schema = `
   )`;
 
 export function addAssignment(db: DatabaseSync, id: string, body: string) {
-  db.prepare("INSERT INTO tasks VALUES (?,?)").run(id, body);
-  db.prepare("INSERT INTO assignment_details (task) VALUES (?)").run(id);
+  db.exec("SAVEPOINT add_assignment");
+  try {
+    db.prepare("INSERT INTO tasks VALUES (?,?)").run(id, body);
+    db.prepare("INSERT INTO assignment_details (task) VALUES (?)").run(id);
+    db.exec("RELEASE add_assignment");
+  } catch (error) {
+    db.exec("ROLLBACK TO add_assignment; RELEASE add_assignment");
+    throw error;
+  }
 }
 
 export function lastDate(db: DatabaseSync, id: string) {
