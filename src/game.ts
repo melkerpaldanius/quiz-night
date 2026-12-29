@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type { Server, Socket } from "socket.io";
+import type { Server } from "socket.io";
+import type { RoomConnection } from "./roomConnection.ts";
 import { listenRequest } from "./socketRequest.ts";
 import { isLocalHost } from "./identity.ts";
 import {
@@ -127,9 +128,9 @@ type Session = {
   deadline: number;
   displayed?: Question;
   previousOrder?: string[];
-  loading?: { pictures: string[]; clip?: string; waiting: Set<Socket> };
+  loading?: { pictures: string[]; clip?: string; waiting: Set<RoomConnection> };
   players: Map<string, Player>;
-  viewers: Map<Socket, Player | null>;
+  viewers: Map<RoomConnection, Player | null>;
   pendingHostId?: string;
   rounds: Report["rounds"];
   // After lock, only the round owns the results. This index stays server-side.
@@ -291,7 +292,7 @@ function describe(g: Session, results?: Result[]): State {
   return state;
 }
 
-function publish(g: Session, only?: Socket) {
+function publish(g: Session, only?: RoomConnection) {
   if (!only) {
     g.update?.();
     g.update = undefined;
@@ -306,7 +307,7 @@ function publish(g: Session, only?: Socket) {
   // Only the shared screen plays the sound and the meme, and the meme only once
   // the answer is out.
   const question = state.question && withoutClip(withoutMeme(state.question));
-  function send(socket: Socket, player?: Player | null) {
+  function send(socket: RoomConnection, player?: Player | null) {
     const index = player && visible ? g.voteIndices?.get(player.id) : undefined;
     const ownIndex =
       index === undefined ? undefined : visible?.ownIndices[index];
@@ -497,7 +498,7 @@ function recordRound(g: Session, players: Player[]) {
 }
 
 // Why a new player cannot join, if there is a reason.
-function newcomerProblem(g: Session, socket: Socket, name: string) {
+function newcomerProblem(g: Session, socket: RoomConnection, name: string) {
   if (g.phase === "finished") return "Game over";
   if (g.reportSnapshot) return "The report is being saved.";
   if (g.closed) return "The host does not let in any new players";
@@ -509,7 +510,7 @@ function newcomerProblem(g: Session, socket: Socket, name: string) {
 }
 
 // Takes a screen out of the game. The same player may have another tab open.
-function vacate(g: Session, socket: Socket) {
+function vacate(g: Session, socket: RoomConnection) {
   const player = g.viewers.get(socket);
   g.viewers.delete(socket);
   if (player && ![...g.viewers.values()].includes(player))
@@ -517,7 +518,7 @@ function vacate(g: Session, socket: Socket) {
 }
 
 // Gives a player who has joined before their place back.
-function rejoin(g: Session, socket: Socket, token: string): Reply {
+function rejoin(g: Session, socket: RoomConnection, token: string): Reply {
   const player = g.players.get(token);
   if (!player) return { error: "Please join again" };
   vacate(g, socket);
@@ -721,7 +722,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
   // Wait only for screens connected at the start of the round. A host can
   // continue explicitly if a phone is locked or a download has failed. Phones
   // have no sound to load.
-  const loads = ([socket, player]: [Socket, Player | null]) =>
+  const loads = ([socket, player]: [RoomConnection, Player | null]) =>
     socket.id !== g.pendingHostId && (pictures.length || !player);
   g.phase = "loading";
   g.loading = {
@@ -817,7 +818,7 @@ function coverOf({ photos }: Room, { image }: Quiz) {
   }
 }
 
-function isHost(room: Room, socket: Socket) {
+function isHost(room: Room, socket: RoomConnection) {
   try {
     return room.hostAuthority(socket.data.principal) === true;
   } catch {
@@ -834,7 +835,7 @@ function loadFailure(): Reply {
 
 function startUnavailable(
   room: Room,
-  socket: Socket,
+  socket: RoomConnection,
   revision: number,
 ): Reply | undefined {
   if (room.closed || socket.connected === false)
@@ -849,7 +850,7 @@ function startUnavailable(
 
 function start(
   room: Room,
-  socket: Socket,
+  socket: RoomConnection,
   message: Message,
 ): Reply | Promise<Reply> {
   if (!isHost(room, socket)) return { error: "Host only" };
@@ -876,13 +877,10 @@ function start(
     }
   }
   return quiz instanceof Promise
-    ? quiz.then(
-        complete,
-        () => {
-          room.pendingWork--;
-          return startUnavailable(room, socket, revision) ?? loadFailure();
-        },
-      )
+    ? quiz.then(complete, () => {
+        room.pendingWork--;
+        return startUnavailable(room, socket, revision) ?? loadFailure();
+      })
     : complete(quiz);
 }
 
@@ -913,7 +911,7 @@ function newLobby(
 
 function startLoaded(
   room: Room,
-  socket: Socket,
+  socket: RoomConnection,
   message: Message,
   quiz: Quiz | undefined,
 ): Reply {
@@ -943,7 +941,7 @@ function startLoaded(
   return { pin };
 }
 
-function resume(room: Room, socket: Socket, { pin }: Message): Reply {
+function resume(room: Room, socket: RoomConnection, { pin }: Message): Reply {
   const game = room.current;
   if (!isHost(room, socket) || !game || game.pin !== pin)
     return { error: "Game unavailable" };
@@ -958,7 +956,7 @@ function resume(room: Room, socket: Socket, { pin }: Message): Reply {
 
 function join(
   g: Session | undefined,
-  socket: Socket,
+  socket: RoomConnection,
   { pin, name, token, joinKey, animal }: Message,
 ): Reply {
   if (!g || g.pin !== pin) return { error: "Check your game PIN" };
@@ -1028,7 +1026,7 @@ function setTeams(g: Session, { count }: Message): Reply {
 
 function chooseTeam(
   g: Session | undefined,
-  socket: Socket,
+  socket: RoomConnection,
   { pin, team }: Message,
 ): Reply {
   const player = g?.viewers.get(socket);
@@ -1083,7 +1081,7 @@ function tellHosts(g: Session, change: Partial<State>) {
 
 function castVote(
   room: Room,
-  socket: Socket,
+  socket: RoomConnection,
   { index, answer }: Message,
 ): Reply {
   const g = room.current;
@@ -1140,7 +1138,7 @@ function skipQuestion(room: Room, g: Session): Reply | Promise<Reply> {
 function advance(
   room: Room,
   g: Session,
-  socket: Socket,
+  socket: RoomConnection,
 ): Reply | Promise<Reply> {
   if (g.pendingHostId === socket.id) delete g.pendingHostId;
   return goOn(room, g);
@@ -1170,7 +1168,7 @@ function goOn(room: Room, g: Session): Reply | Promise<Reply> {
   return finish(room, g);
 }
 
-function watchReadiness(room: Room, socket: Socket) {
+function watchReadiness(room: Room, socket: RoomConnection) {
   function ready() {
     const game = room.current;
     if (!game?.loading?.waiting.delete(socket)) return;
@@ -1207,7 +1205,7 @@ function allowCheers(g: Session, { enabled }: Message): Reply {
   return {};
 }
 
-function cheer(g: Session | undefined, socket: Socket, body: Message) {
+function cheer(g: Session | undefined, socket: RoomConnection, body: Message) {
   const player = g?.viewers.get(socket);
   if (
     !g ||
@@ -1276,7 +1274,7 @@ function questionBoxChanged(g: Session, error?: string): Reply {
   return {};
 }
 
-function guestQuestions(room: Room, socket: Socket) {
+function guestQuestions(room: Room, socket: RoomConnection) {
   function receive(action: "submit" | "support", { pin, id, text }: Message) {
     const g = room.current;
     const player = g?.viewers.get(socket);
@@ -1290,7 +1288,9 @@ function guestQuestions(room: Room, socket: Socket) {
     );
   }
   listenRequest(socket, "askHost", (body) => receive("submit", body));
-  listenRequest(socket, "supportHostQuestion", (body) => receive("support", body));
+  listenRequest(socket, "supportHostQuestion", (body) =>
+    receive("support", body),
+  );
 }
 
 function moderateQuestionBox(g: Session, { action, id }: Message) {
@@ -1299,7 +1299,7 @@ function moderateQuestionBox(g: Session, { action, id }: Message) {
 
 function hostAction(
   room: Room,
-  socket: Socket,
+  socket: RoomConnection,
   event: HostEvent,
   body: Message,
   anytime: boolean,
@@ -1316,7 +1316,7 @@ function hostAction(
   return g;
 }
 
-function hostControls(room: Room, socket: Socket) {
+function hostControls(room: Room, socket: RoomConnection) {
   function control(
     event: HostEvent,
     apply: (g: Session, body: Message) => Reply | Promise<Reply>,
@@ -1368,7 +1368,7 @@ function hostControls(room: Room, socket: Socket) {
   );
 }
 
-function connect(room: Room, socket: Socket) {
+function connect(room: Room, socket: RoomConnection) {
   watchReadiness(room, socket);
   socket.on("cheer", (body) => cheer(room.current, socket, body));
   listenRequest(socket, "active", () =>
@@ -1382,7 +1382,9 @@ function connect(room: Room, socket: Socket) {
     return reply;
   });
   listenRequest(socket, "vote", (body) => castVote(room, socket, body));
-  listenRequest(socket, "team", (body) => chooseTeam(room.current, socket, body));
+  listenRequest(socket, "team", (body) =>
+    chooseTeam(room.current, socket, body),
+  );
 
   hostControls(room, socket);
   guestQuestions(room, socket);
@@ -1506,8 +1508,7 @@ function restoreLobby(room: Room, input: unknown) {
   g.cover = coverOf(room, quiz);
 }
 
-export function games(
-  io: Server,
+export function createRoom(
   getQuiz: (id: string) => Quiz | undefined | Promise<Quiz | undefined>,
   save: LiveReportWriter,
   photos?: Photos,
@@ -1527,15 +1528,23 @@ export function games(
     runtime,
     hostAuthority,
   };
-  io.httpServer.once("close", () => {
+  const shutdown = () => {
     room.closed = true;
     close(room);
-  });
-  io.on("connection", (socket) => connect(room, socket));
+  };
   // Process-internal handoff. Both rooms use the same time basis, and the
   // caller keeps snapshots private: they contain existing reconnect secrets.
   return {
+    connect: (socket: RoomConnection) => connect(room, socket),
+    shutdown,
     takeLobbySnapshot: () => takeLobbySnapshot(room),
     restoreLobby: (snapshot: unknown) => restoreLobby(room, snapshot),
   };
+}
+
+export function games(io: Server, ...args: Parameters<typeof createRoom>) {
+  const room = createRoom(...args);
+  io.httpServer.once("close", room.shutdown);
+  io.on("connection", room.connect);
+  return room;
 }
