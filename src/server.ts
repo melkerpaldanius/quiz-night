@@ -162,7 +162,7 @@ function serveApi(
     const { status, body, large } = await api(req.params.action, {
       body: req.body,
       id: typeof req.body.id === "string" ? req.body.id : "",
-      token: req.headers.authorization?.slice(7) ?? "",
+      token: /^Bearer (.+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "",
       laptop:
         req.socket.remoteAddress === "127.0.0.1" &&
         req.headers.host === "127.0.0.1:" + options.port(),
