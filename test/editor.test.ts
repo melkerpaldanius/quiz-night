@@ -376,11 +376,16 @@ test("the file of a quiz reads back as the same quiz, and a broken one gives non
     title: "Paris",
     theme: "#5f35f2",
     music: true,
+    samePoints: true,
+    secret: true,
     questions: parsePaste(pasted),
   };
   const file = quizFile(quiz);
   assert.equal(file.type, "application/json");
-  assert.deepEqual(validate(JSON.parse(await file.text())), quiz);
+  assert.deepEqual(
+    validate(JSON.parse(await file.text()), { fromFile: true }),
+    quiz,
+  );
   assert.throws(() => quizFile({ ...quiz, title: "" }));
 });
 
