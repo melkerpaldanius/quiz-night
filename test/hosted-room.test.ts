@@ -19,16 +19,16 @@ import {
 import type { State } from "../src/types.ts";
 import { draft, question } from "./evening.ts";
 
-async function roomFixture(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), "quiz-hosted-room-"));
-  const db = new DatabaseSync(":memory:");
+function createStores(dir: string) {
   const a = new OwnerScopedStore(dir, "a");
   const b = new OwnerScopedStore(dir, "b");
   a.save(draft({ id: "same", title: "A", questions: [question()] }));
   b.save(draft({ id: "same", title: "B", questions: [question()] }));
   b.save(draft({ id: "b-only", title: "Private B", questions: [question()] }));
-  const http = createServer();
-  const server = new Server(http);
+  return { a, b };
+}
+
+function trustRoomHosts(server: Server) {
   const sessions = new Map<string, HostedSession>([
     [
       "verified-a",
@@ -63,7 +63,15 @@ async function roomFixture(t: TestContext) {
     socket.data.principal = account && { role: "host", account };
     next();
   });
-  const selected: string[] = [];
+}
+
+function registerHostedRoom(
+  server: Server,
+  a: OwnerScopedStore,
+  b: OwnerScopedStore,
+  db: DatabaseSync,
+  selected: string[],
+) {
   hostedRoom(server, "a" as AccountId, (owner) => {
     selected.push(owner);
     const store = owner === "a" ? a : b;
@@ -72,6 +80,23 @@ async function roomFixture(t: TestContext) {
       saveReport: ownerScopedReports(db, store, owner).save,
     };
   });
+}
+
+function send(client: Socket, event: string, body: object) {
+  return client.timeout(3000).emitWithAck(event, body);
+}
+
+type Send = typeof send;
+
+async function roomFixture(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-hosted-room-"));
+  const db = new DatabaseSync(":memory:");
+  const { a, b } = createStores(dir);
+  const http = createServer();
+  const server = new Server(http);
+  trustRoomHosts(server);
+  const selected: string[] = [];
+  registerHostedRoom(server, a, b, db, selected);
   http.listen(0, "127.0.0.1");
   await once(http, "listening");
   const address = http.address();
@@ -99,40 +124,54 @@ async function roomFixture(t: TestContext) {
   return { connect, a, b, db, selected };
 }
 
-test("a hosted room binds controls, quiz reads and reports to its verified owner", async (t) => {
-  const { connect, a, b, db, selected } = await roomFixture(t);
-  const host = await connect("verified-a");
-  const other = await connect("verified-b");
-  const guest = await connect("fake");
-  const send = (client: Socket, event: string, body: object) =>
-    client.timeout(3000).emitWithAck(event, body);
-  assert.deepEqual(selected, ["a"]);
+async function startOwnedRoom(host: Socket, other: Socket, sendEvent: Send) {
   assert.equal(
-    (await send(other, "start", { id: "same", owner: "a" })).error,
+    (await sendEvent(other, "start", { id: "same", owner: "a" })).error,
     "Host only",
   );
-  assert.ok((await send(host, "start", { id: "b-only" })).error);
-  const { pin } = await send(host, "start", { id: "same" });
+  assert.ok((await sendEvent(host, "start", { id: "b-only" })).error);
+  const { pin } = await sendEvent(host, "start", { id: "same" });
   assert.match(pin, /^\d{6}$/);
   assert.equal(
-    (await send(other, "resume", { pin, owner: "a" })).error,
+    (await sendEvent(other, "resume", { pin, owner: "a" })).error,
     "Game unavailable",
   );
-  assert.ok((await send(guest, "join", { pin, name: "Guest" })).token);
+  return pin;
+}
+
+async function verifyGuestQuestionAndVote(
+  host: Socket,
+  guest: Socket,
+  pin: string,
+  sendEvent: Send,
+) {
+  assert.ok((await sendEvent(guest, "join", { pin, name: "Guest" })).token);
   const questionState = new Promise<State>((resolve) =>
     guest.once("state", resolve),
   );
   assert.equal(
-    (await send(host, "next", { pin, phase: "lobby", index: 0 })).error,
+    (await sendEvent(host, "next", { pin, phase: "lobby", index: 0 })).error,
     undefined,
   );
   const questionView = await questionState;
   assert.equal(questionView.phase, "question");
   assert.deepEqual(questionView.question?.correct, []);
   assert.equal(
-    (await send(guest, "vote", { pin, index: 0, answer: [0] })).error,
+    (await sendEvent(guest, "vote", { pin, index: 0, answer: [0] })).error,
     undefined,
   );
+}
+
+async function verifyHostResults(
+  host: Socket,
+  other: Socket,
+  guest: Socket,
+  pin: string,
+  a: OwnerScopedStore,
+  b: OwnerScopedStore,
+  db: DatabaseSync,
+  sendEvent: Send,
+) {
   const results = new Promise<State>((resolve) => {
     const listener = (state: State) => {
       if (state.phase === "results") {
@@ -142,18 +181,29 @@ test("a hosted room binds controls, quiz reads and reports to its verified owner
     };
     guest.on("state", listener);
   });
-  await send(host, "next", { pin, phase: "question", index: 0 });
+  await sendEvent(host, "next", { pin, phase: "question", index: 0 });
   await results;
   assert.equal(
-    (await send(other, "next", { pin, phase: "results", index: 0 })).error,
+    (await sendEvent(other, "next", { pin, phase: "results", index: 0 })).error,
     "Host only",
   );
   assert.equal(
-    (await send(host, "next", { pin, phase: "results", index: 0 })).error,
+    (await sendEvent(host, "next", { pin, phase: "results", index: 0 })).error,
     undefined,
   );
   const reportsA = (await ownerScopedReports(db, a, "a").list()).reports;
   assert.equal(reportsA.length, 1);
   assert.equal(reportsA[0].title, "A");
   assert.equal((await ownerScopedReports(db, b, "b").list()).reports.length, 0);
+}
+
+test("a hosted room binds controls, quiz reads and reports to its verified owner", async (t) => {
+  const { connect, a, b, db, selected } = await roomFixture(t);
+  const host = await connect("verified-a");
+  const other = await connect("verified-b");
+  const guest = await connect("fake");
+  assert.deepEqual(selected, ["a"]);
+  const pin = await startOwnedRoom(host, other, send);
+  await verifyGuestQuestionAndVote(host, guest, pin, send);
+  await verifyHostResults(host, other, guest, pin, a, b, db, send);
 });
