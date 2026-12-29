@@ -195,3 +195,60 @@ test("hosted assignment link opens for an anonymous browser", async (t) => {
     .getByRole("heading", { name: "Submitted" })
     .waitFor({ timeout: 5000 });
 });
+
+test("a trusted hosted credential source opens the owner library", async (t) => {
+  const { origin } = await hostedFixture(t);
+  const { build } = await import("esbuild");
+  const built = await build({
+    entryPoints: ["src/app.tsx"],
+    bundle: true,
+    write: false,
+    outfile: "out/app.js",
+    format: "iife",
+    plugins: [
+      {
+        name: "synthetic-host-credentials",
+        setup(build) {
+          build.onResolve({ filter: /^\.\/hostedCredentials\.ts$/ }, () => ({
+            path: "fixture",
+            namespace: "fixture",
+          }));
+          build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
+            contents:
+              'export async function hostedCredentials() { return "synthetic-host"; }',
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+  const js = built.outputFiles.find((file) => file.path.endsWith(".js"));
+  assert.ok(js);
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route("**/app.js", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/javascript",
+      body: js.text,
+    }),
+  );
+  const localCalls: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (["/api/bootstrap", "/api/redeem", "/api/network"].includes(path))
+      localCalls.push(path);
+  });
+  await page.goto(origin + "/");
+  await page
+    .getByRole("button", { name: "Create quiz" })
+    .waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: /Resume game/ }).click();
+  await page.getByRole("button", { name: "Start quiz" }).waitFor();
+  assert.deepEqual(localCalls, []);
+});
