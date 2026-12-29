@@ -87,6 +87,25 @@ the expanded budget is 152. A local run on Node 24.22.3 with three available CPU
 took 6.0 seconds wall time; runtime varies by machine. All eligible pairs and
 risky triples remain checked.
 
+## Local Socket.IO latency benchmark
+
+The integration suite's 100-voter loopback test checks one simultaneous vote round and reports its
+aggregate acknowledgement time. For repeatable per-client latency distributions, build the app and run
+the opt-in synthetic benchmark:
+
+```sh
+npm run build
+node scripts/benchmark-local.mjs
+node scripts/benchmark-local.mjs --players=100 --rounds=5
+```
+
+It starts a temporary local app, joins synthetic clients over loopback WebSockets, discards one warmup
+round and prints JSON with p50/p95/p99 question delivery and answer acknowledgement times, completed
+rounds and a check that host results match the server scoring rule and reported elapsed time. `--players`
+accepts 2 through 100; `--rounds` accepts 1 through 14. It measures one process on one machine, so it
+does not model Wi-Fi, phone hardware, venue traffic or hosting latency and must not be used as a CI
+wall-clock gate. It makes no connections to hosted endpoints.
+
 Isolate each test's temporary folders, server port and browser context. Delay a request to reproduce timing
 failures and wait for its resulting state, such as text from the new response. Keep a Playwright route
 installed until the event under test has been observed. Where the fix is tracked separately, a deliberately
