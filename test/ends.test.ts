@@ -419,7 +419,7 @@ test("steps are never counted as votes, words or a favorite", () => {
 test("phones learn nobody else's steps while the standings are secret", () => {
   const mine = named("Bo", [1, 0, 3]);
   const others = [named("Ari", [9, 0, 2]), named("Cleo", [0, 1, 10])];
-  const seen = ownResults([others[0], mine, others[1]], mine);
+  const seen = ownResults([others[0], mine, others[1]], 1);
   assert.deepEqual(
     seen.map(({ name }) => name),
     ["Bo", undefined, undefined],

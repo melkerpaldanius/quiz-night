@@ -332,7 +332,7 @@ test("equal ratings survive the way to the room, and phones learn no names", () 
   assert.deepEqual(eachOnce([5, 5, 0]), [5, 5, 0]);
   const mine = named("Bo", [5, 5, 0]);
   const others = [named("Ari", [1, 0, 1]), named("Cleo", [0, 2, 2])];
-  const seen = ownResults([others[0], mine, others[1]], mine);
+  const seen = ownResults([others[0], mine, others[1]], 1);
   assert.deepEqual(seen, [
     mine,
     { answer: [0, 2, 2], points: 0 },
