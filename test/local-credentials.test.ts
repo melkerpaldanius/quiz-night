@@ -77,3 +77,63 @@ test("bootstrap falls back to stored credentials only on a non-PIN route", async
     "token:paired",
   ]);
 });
+
+test("credential renewal uses its supplied source and reconnects only for a new token", async () => {
+  const { renewCredentials } = await import("../src/credentialRenewal.ts");
+  const applied: string[] = [];
+  assert.equal(
+    await renewCredentials(
+      () => "old",
+      async () => "new",
+      (token) => applied.push(token),
+    ),
+    true,
+  );
+  assert.deepEqual(applied, ["new"]);
+  assert.equal(
+    await renewCredentials(
+      () => "new",
+      async () => "new",
+      (token) => applied.push(token),
+    ),
+    false,
+  );
+  assert.equal(
+    await renewCredentials(
+      () => "new",
+      async () => undefined,
+      (token) => applied.push(token),
+    ),
+    false,
+  );
+  assert.deepEqual(applied, ["new"]);
+  await assert.rejects(
+    renewCredentials(
+      () => "new",
+      async () => {
+        throw Error("offline");
+      },
+      (token) => applied.push(token),
+    ),
+  );
+  assert.deepEqual(applied, ["new"]);
+});
+
+test("renewal compares the live credential after the refresh resolves", async () => {
+  const { renewCredentials } = await import("../src/credentialRenewal.ts");
+  let current = "old";
+  let finish!: (value: string) => void;
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const applied: string[] = [];
+  const result = renewCredentials(
+    () => current,
+    () => pending,
+    (value) => applied.push(value),
+  );
+  current = "new";
+  finish("new");
+  assert.equal(await result, false);
+  assert.deepEqual(applied, []);
+});
