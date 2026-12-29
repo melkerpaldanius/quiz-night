@@ -5,9 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ## Unreleased
 
 - Add an optional 1–1,000 point speed scoring mode.
+- Show when host sign-in is unavailable in the hosted reference.
 
 ### Fixed
 
+- Open and submit hosted assignment links without a host credential.
 - Open the host session immediately when a pairing link is used from a PIN page.
 - Ask which format to use when pasted question blocks also form spreadsheet rows, so tabs, quotes and multiline cells import as intended.
 
