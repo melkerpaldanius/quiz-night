@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Server, Socket } from "socket.io";
+import { listenRequest } from "./socketRequest.ts";
 import { isLocalHost } from "./identity.ts";
 import {
   automaticDelay,
@@ -1192,29 +1193,6 @@ function watchReadiness(room: Room, socket: Socket) {
   });
 }
 
-function listen(
-  socket: Socket,
-  event: string,
-  handle: (body: Message) => Reply | Promise<Reply>,
-) {
-  socket.on(event, (...args) => {
-    const ack = args.pop();
-    if (typeof ack !== "function") return;
-    const [body] = args;
-    if (
-      args.length !== 1 ||
-      !body ||
-      typeof body !== "object" ||
-      Array.isArray(body)
-    )
-      return ack({ error: "Invalid message" });
-    const result = handle(body);
-    if (result instanceof Promise)
-      void result.then(ack, () => ack({ error: "Game unavailable" }));
-    else ack(result);
-  });
-}
-
 function clearCheers(g: Session) {
   g.cheers?.timer?.();
   g.cheers = undefined;
@@ -1311,8 +1289,8 @@ function guestQuestions(room: Room, socket: Socket) {
       g.questionBox[action](player.id, action === "submit" ? text : id),
     );
   }
-  listen(socket, "askHost", (body) => receive("submit", body));
-  listen(socket, "supportHostQuestion", (body) => receive("support", body));
+  listenRequest(socket, "askHost", (body) => receive("submit", body));
+  listenRequest(socket, "supportHostQuestion", (body) => receive("support", body));
 }
 
 function moderateQuestionBox(g: Session, { action, id }: Message) {
@@ -1344,7 +1322,7 @@ function hostControls(room: Room, socket: Socket) {
     apply: (g: Session, body: Message) => Reply | Promise<Reply>,
     anytime = false,
   ) {
-    listen(socket, event, (body) => {
+    listenRequest(socket, event, (body) => {
       const action = hostAction(room, socket, event, body, anytime);
       return "quiz" in action ? apply(action, body) : action;
     });
@@ -1393,18 +1371,18 @@ function hostControls(room: Room, socket: Socket) {
 function connect(room: Room, socket: Socket) {
   watchReadiness(room, socket);
   socket.on("cheer", (body) => cheer(room.current, socket, body));
-  listen(socket, "active", () =>
+  listenRequest(socket, "active", () =>
     isHost(room, socket) ? { pin: room.current?.pin } : { error: "Host only" },
   );
-  listen(socket, "start", (body) => start(room, socket, body));
-  listen(socket, "resume", (body) => resume(room, socket, body));
-  listen(socket, "join", (body) => {
+  listenRequest(socket, "start", (body) => start(room, socket, body));
+  listenRequest(socket, "resume", (body) => resume(room, socket, body));
+  listenRequest(socket, "join", (body) => {
     const reply = join(room.current, socket, body);
     if (room.current) endVotingInTime(room, room.current);
     return reply;
   });
-  listen(socket, "vote", (body) => castVote(room, socket, body));
-  listen(socket, "team", (body) => chooseTeam(room.current, socket, body));
+  listenRequest(socket, "vote", (body) => castVote(room, socket, body));
+  listenRequest(socket, "team", (body) => chooseTeam(room.current, socket, body));
 
   hostControls(room, socket);
   guestQuestions(room, socket);

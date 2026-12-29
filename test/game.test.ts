@@ -741,6 +741,43 @@ test(
 );
 
 test(
+  "photo readiness progresses with and without acknowledgements",
+  { timeout: 5000 },
+  async (t) => {
+    const { a, b, host, pin } = await setup(t, quiz, false, {
+      present: (q) => ({ ...q, image: "/photos/test" }),
+      clear() {},
+    });
+    const preparing = state(host, "loading");
+    await send(host, "next");
+    assert.equal((await preparing).waiting, 3);
+
+    const first = new Promise<{ waiting: number }>((resolve) =>
+      host.once("progress", resolve),
+    );
+    assert.equal(
+      await host.timeout(2000).emitWithAck("picturesReady", { pin, index: 0 }),
+      undefined,
+    );
+    assert.equal((await first).waiting, 2);
+
+    const second = new Promise<{ waiting: number }>((resolve) =>
+      host.once("progress", resolve),
+    );
+    a.emit("picturesReady", { pin, index: 0 });
+    assert.equal((await second).waiting, 1);
+
+    const opening = state(host, "question");
+    assert.equal(
+      await b.timeout(2000).emitWithAck("picturesReady", { pin, index: 0 }),
+      undefined,
+    );
+    assert.equal((await opening).index, 0);
+    await send(host, "end");
+  },
+);
+
+test(
   "photo readiness ignores stale or repeated signals and releases disconnected screens",
   { timeout: 5000 },
   async (t) => {
@@ -1398,4 +1435,22 @@ test("a pending start rechecks the room host authority after loading", async (t)
   loaded.resolve(quiz);
   assert.equal((await starting).error, "Host only");
   assert.equal((await send(host, "active")).error, "Host only");
+});
+
+test("request listener acknowledges a rejected async handler", async () => {
+  const { listenRequest } = await import("../src/socketRequest.ts");
+  let receive: (...args: unknown[]) => void = () => {};
+  listenRequest(
+    {
+      on(_event, handler) {
+        receive = handler;
+      },
+    },
+    "request",
+    async () => {
+      throw Error("private failure");
+    },
+  );
+  const reply = await new Promise((resolve) => receive({}, resolve));
+  assert.deepEqual(reply, { error: "Game unavailable" });
 });
