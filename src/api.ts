@@ -12,7 +12,7 @@ import { addresses } from "./network.ts";
 import { validate } from "./quiz.ts";
 import { quizVersion as version } from "./quizVersion.ts";
 import type { AsyncQuizStorage } from "./store.ts";
-import type { SessionStorage } from "./submissions.ts";
+import type { GuestAssignments, HostSessions } from "./submissions.ts";
 import { seenAs } from "./text.ts";
 import type { Answer, Quiz, Report } from "./types.ts";
 
@@ -58,7 +58,8 @@ function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
 }
 
 type ApiOptions = {
-  sessions: SessionStorage;
+  hostSessions: HostSessions;
+  guestSessions: GuestAssignments;
   store: AsyncQuizStorage;
   hosts: Set<string>;
   identity: LocalIdentity;
@@ -136,7 +137,7 @@ async function open(store: AsyncQuizStorage, id: string): Promise<Reply> {
     : fail("Quiz missing. Refresh the library.", 404);
 }
 
-function assignmentActions({ sessions, now }: ApiOptions) {
+function assignmentActions({ guestSessions: sessions, now }: ApiOptions) {
   const closed = () =>
     fail("Assignment closed. The last date has passed.", 410);
   async function task({ id }: Call) {
@@ -180,7 +181,7 @@ function assignmentActions({ sessions, now }: ApiOptions) {
 }
 
 async function assign(
-  sessions: SessionStorage,
+  sessions: HostSessions,
   store: AsyncQuizStorage,
   id: string,
 ) {
@@ -203,7 +204,7 @@ async function assign(
 
 // Without a moment, the assignment stays open until the host closes it.
 async function changeLastDate(
-  sessions: SessionStorage,
+  sessions: HostSessions,
   { id, body: { until } }: Call,
 ) {
   if (until !== null && !isMoment(until))
@@ -213,7 +214,7 @@ async function changeLastDate(
     : fail("Assignment closed.", 404);
 }
 
-async function report(sessions: SessionStorage, id: string) {
+async function report(sessions: HostSessions, id: string) {
   const found = await sessions.report(id);
   return found ? large(found) : fail("Report unavailable.", 404);
 }
@@ -235,7 +236,7 @@ async function libraryQuizzes(
 }
 
 async function library(
-  { sessions, store, port, now }: ApiOptions,
+  { hostSessions: sessions, store, port, now }: ApiOptions,
   { body, laptop }: Call,
 ) {
   const warnings: string[] = [];
@@ -267,7 +268,14 @@ async function generateQuestions({ body }: Call) {
 }
 
 export function createApi(options: ApiOptions) {
-  const { sessions, store, hosts, identity, secret, port } = options;
+  const {
+    hostSessions: sessions,
+    store,
+    hosts,
+    identity,
+    secret,
+    port,
+  } = options;
   const { pair, redeem } = pairingActions(secret, hosts);
   const { task, submitAnswers } = assignmentActions(options);
 

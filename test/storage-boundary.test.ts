@@ -20,12 +20,14 @@ function saveApi(
   db: DatabaseSync,
   store: Parameters<typeof createApi>[0]["store"],
 ) {
+  const sessions = localSessions(
+    db,
+    { encode: JSON.stringify, decode: JSON.parse },
+    () => {},
+  );
   const api = createApi({
-    sessions: localSessions(
-      db,
-      { encode: JSON.stringify, decode: JSON.parse },
-      () => {},
-    ),
+    hostSessions: sessions,
+    guestSessions: sessions,
     store,
     hosts: new Set(),
     identity,

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { createApi } from "../src/api.ts";
+import { composeIdentity } from "../src/identity.ts";
 import { starters } from "../src/starter.ts";
 import { localSessions, type SessionStorage } from "../src/submissions.ts";
 import type { AsyncQuizStorage } from "../src/store.ts";
@@ -29,7 +30,8 @@ const emptyQuizzes: AsyncQuizStorage = {
 };
 function testApi(sessions: SessionStorage, now = () => 0) {
   return createApi({
-    sessions,
+    hostSessions: sessions,
+    guestSessions: sessions,
     store: emptyQuizzes,
     hosts: new Set(),
     secret: "secret",
@@ -303,4 +305,44 @@ test("assignment creation rolls back a failed details write and can be retried",
     until: undefined,
   });
   assert.equal((await sessions.library(0)).tasks.length, 1);
+});
+
+test("host and guest session operations use their separately supplied adapters", async (t) => {
+  const host = assignmentStorage(t);
+  const guest = assignmentStorage(t);
+  await host.add(
+    "host-task",
+    draft({ title: "Host", questions: [question()] }),
+  );
+  await guest.add(
+    "guest-task",
+    draft({ title: "Guest", questions: [question()] }),
+  );
+  const hosts = new Set(["paired"]);
+  const api = createApi({
+    hostSessions: host,
+    guestSessions: guest,
+    store: { ...emptyQuizzes, list: async () => [] },
+    hosts,
+    identity: composeIdentity({ profile: "local", hosts }),
+    secret: "laptop",
+    port: () => 0,
+    now: () => 0,
+  });
+  const call = (id: string, token = "") => ({
+    id,
+    token,
+    laptop: false,
+    body: { summaries: true },
+  });
+  assert.equal((await api("library", call(""))).status, 403);
+  const shelf = await api("library", call("", "paired"));
+  assert.deepEqual(
+    (shelf.body as any).tasks.map(({ id }: { id: string }) => id),
+    ["host-task"],
+  );
+  assert.equal((await api("task", call("host-task"))).status, 404);
+  assert.equal((await api("task", call("guest-task"))).status, 200);
+  assert.equal((await api("stop", call("host-task", "paired"))).status, 200);
+  assert.ok(await guest.assignment("guest-task"));
 });

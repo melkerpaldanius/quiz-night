@@ -241,8 +241,10 @@ export async function launchLocal(dir: string, port: number, now = Date.now) {
   const app = createApp(identity);
   const send = createSender();
   serveAssets(app, send, photos);
+  const sessions = localSessions(db, store, save);
   serveApi(app, send, dir, {
-    sessions: localSessions(db, store, save),
+    hostSessions: sessions,
+    guestSessions: sessions,
     store: quizStorage,
     hosts,
     identity,

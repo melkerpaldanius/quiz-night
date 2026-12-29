@@ -167,7 +167,7 @@ export function assignmentWriter(
 
 // Domain operations hide both the session database and the local snapshot codec.
 // A submission is one atomic operation, including the deadline and receipt check.
-export interface SessionStorage {
+export interface GuestAssignments {
   // When now is supplied, check the last date before reading the snapshot.
   assignment(
     id: string,
@@ -184,6 +184,9 @@ export interface SessionStorage {
     report: Report | undefined,
     now: () => number,
   ): Promise<number | null | "missing" | "closed" | "invalid">;
+}
+
+export interface HostSessions {
   add(id: string, quiz: Quiz): Promise<void>;
   setLastDate(id: string, until: number | null): Promise<boolean>;
   stop(id: string): Promise<void>;
@@ -192,6 +195,8 @@ export interface SessionStorage {
     now: number,
   ): Promise<{ warnings: string[]; reports: unknown[]; tasks: Assignment[] }>;
 }
+
+export interface SessionStorage extends GuestAssignments, HostSessions {}
 
 export function localSessions(
   db: DatabaseSync,

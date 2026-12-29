@@ -33,8 +33,10 @@ test("a competing save between delete check and delete cannot be lost", async (t
     );
     return value;
   };
+  const sessions = localSessions(db, a, () => {});
   const api = createApi({
-    sessions: localSessions(db, a, () => {}),
+    hostSessions: sessions,
+    guestSessions: sessions,
     store: asyncQuizStorage(a),
     hosts: new Set(),
     secret: "secret",
