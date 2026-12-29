@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { withoutAnswer } from "./answers.ts";
 import { isMoment } from "./assignment.ts";
 import { asked, onlyCards } from "./cards.ts";
-import { isLocalHost, type LocalIdentity } from "./identity.ts";
+import {
+  isLocalHost,
+  type AccountId,
+  type HostedIdentity,
+  type HostedRequest,
+  type LocalIdentity,
+} from "./identity.ts";
 import { eachOnce } from "./words.ts";
 import { isLiveOnly, points, valid } from "./scoring.ts";
 import { generate, generateDraft } from "./generate.ts";
@@ -16,16 +22,18 @@ import type { GuestAssignments, HostSessions } from "./submissions.ts";
 import { seenAs } from "./text.ts";
 import type { Answer, Quiz, Report } from "./types.ts";
 
-type Call = {
+type ActionCall = {
   // Unchecked JSON from the network. Each action validates what it uses.
   body: Record<string, any>;
   id: string;
+};
+type Call = ActionCall & {
   token: string;
   // Sent from the host computer itself, not over the network.
   laptop: boolean;
 };
 type Reply = { status: number; body: unknown; large?: boolean };
-type Action = (call: Call) => Reply | Promise<Reply>;
+type Action = (call: ActionCall) => Reply | Promise<Reply>;
 
 const reply = (body: unknown): Reply => ({ status: 200, body });
 // Can hold photos. The server shares the connection fairly between phones.
@@ -57,10 +65,10 @@ function gradeAssignment(quiz: Quiz, name: string, answers: Answer[]): Report {
   };
 }
 
-type ApiOptions = {
-  hostSessions: HostSessions;
+type HostData = { hostSessions: HostSessions; store: AsyncQuizStorage };
+
+type ApiOptions = HostData & {
   guestSessions: GuestAssignments;
-  store: AsyncQuizStorage;
   hosts: Set<string>;
   identity: LocalIdentity;
   secret: string;
@@ -96,7 +104,7 @@ const validKey = (key: unknown): key is string =>
 
 async function save(
   store: AsyncQuizStorage,
-  { body, id }: Call,
+  { body, id }: ActionCall,
 ): Promise<Reply> {
   let quiz: Quiz;
   try {
@@ -121,7 +129,7 @@ async function save(
 // updated from 1.1 sends a version instead.
 async function remove(
   store: AsyncQuizStorage,
-  { body, id }: Call,
+  { body, id }: ActionCall,
 ): Promise<Reply> {
   if (!validKey(id)) return fail("Invalid quiz identifier");
   if (!(await store.deleteIfVersion(id, body.stamp, body.version)))
@@ -137,10 +145,13 @@ async function open(store: AsyncQuizStorage, id: string): Promise<Reply> {
     : fail("Quiz missing. Refresh the library.", 404);
 }
 
-function assignmentActions({ guestSessions: sessions, now }: ApiOptions) {
+function assignmentActions({
+  guestSessions: sessions,
+  now,
+}: Pick<ApiOptions, "guestSessions" | "now">) {
   const closed = () =>
     fail("Assignment closed. The last date has passed.", 410);
-  async function task({ id }: Call) {
+  async function task({ id }: ActionCall) {
     const found = await sessions.assignment(id, now);
     if (found === "closed") return closed();
     if (!found) return fail("Assignment closed.", 404);
@@ -150,7 +161,7 @@ function assignmentActions({ guestSessions: sessions, now }: ApiOptions) {
       questions: found.quiz.questions.map(withoutAnswer),
     });
   }
-  async function submitAnswers({ id, body }: Call) {
+  async function submitAnswers({ id, body }: ActionCall) {
     const found = await sessions.assignment(id);
     if (!found || found === "closed") return fail("Assignment closed.", 404);
     const { quiz } = found;
@@ -205,7 +216,7 @@ async function assign(
 // Without a moment, the assignment stays open until the host closes it.
 async function changeLastDate(
   sessions: HostSessions,
-  { id, body: { until } }: Call,
+  { id, body: { until } }: ActionCall,
 ) {
   if (until !== null && !isMoment(until))
     return fail("Choose a last date and a time.");
@@ -236,8 +247,9 @@ async function libraryQuizzes(
 }
 
 async function library(
-  { hostSessions: sessions, store, port, now }: ApiOptions,
-  { body, laptop }: Call,
+  { hostSessions: sessions, store, now }: HostData & { now: () => number },
+  { body }: ActionCall,
+  local?: { port: () => number; laptop: boolean },
 ) {
   const warnings: string[] = [];
   const shelf = await libraryQuizzes(store, warnings, body.summaries === true);
@@ -246,9 +258,11 @@ async function library(
   return large({
     ...shelf,
     warnings,
-    addresses: addresses(),
-    port: port(),
-    laptop,
+    ...(local && {
+      addresses: addresses(),
+      port: local.port(),
+      laptop: local.laptop,
+    }),
     reports: saved.reports,
     tasks: saved.tasks,
   });
@@ -267,43 +281,55 @@ async function generateQuestions({ body }: Call) {
   }
 }
 
+// These actions share domain behavior across the two API profiles.
+type HostAction = (
+  call: ActionCall,
+  data: HostData & { now: () => number },
+) => Reply | Promise<Reply>;
+const hostActions = new Map<string, HostAction>([
+  ["report", ({ id }, { hostSessions }) => report(hostSessions, id)],
+  ["library", (call, data) => library(data, call)],
+  ["quiz", ({ id }, { store }) => open(store, id)],
+  [
+    "cover",
+    async ({ id }, { store }) => large({ image: await store.cover(id) }),
+  ],
+  ["save", (call, { store }) => save(store, call)],
+  ["delete", (call, { store }) => remove(store, call)],
+  [
+    "assign",
+    ({ id }, { hostSessions, store }) => assign(hostSessions, store, id),
+  ],
+  [
+    "stop",
+    async ({ id }, { hostSessions }) => {
+      await hostSessions.stop(id);
+      return reply({});
+    },
+  ],
+  ["lastDate", (call, { hostSessions }) => changeLastDate(hostSessions, call)],
+]);
+
 export function createApi(options: ApiOptions) {
-  const {
-    hostSessions: sessions,
-    store,
-    hosts,
-    identity,
-    secret,
-    port,
-  } = options;
+  const { hosts, identity, secret, port } = options;
   const { pair, redeem } = pairingActions(secret, hosts);
   const { task, submitAnswers } = assignmentActions(options);
-
-  // Maps, because a plain object would also answer to "constructor".
-  const anyone = new Map<string, Action>([
+  const anyone = new Map<string, (call: Call) => Reply | Promise<Reply>>([
     ["bootstrap", ({ laptop }) => reply({ token: laptop ? secret : "" })],
     ["redeem", redeem],
     ["task", task],
     ["submit", submitAnswers],
   ]);
-  const hostOnly = new Map<string, Action>([
+  const localHostActions = new Map<
+    string,
+    (call: Call) => Reply | Promise<Reply>
+  >([
     ["pair", pair],
     ["network", () => reply({ addresses: addresses(), port: port() })],
-    ["report", ({ id }) => report(sessions, id)],
-    ["library", (call) => library(options, call)],
-    ["quiz", ({ id }) => open(store, id)],
-    ["cover", async ({ id }) => large({ image: await store.cover(id) })],
-    ["save", (call) => save(store, call)],
-    ["delete", (call) => remove(store, call)],
-    ["assign", ({ id }) => assign(sessions, store, id)],
     [
-      "stop",
-      async ({ id }) => {
-        await sessions.stop(id);
-        return reply({});
-      },
+      "library",
+      (call) => library(options, call, { port, laptop: call.laptop }),
     ],
-    ["lastDate", (call) => changeLastDate(sessions, call)],
     ["generate", generateQuestions],
   ]);
 
@@ -312,7 +338,41 @@ export function createApi(options: ApiOptions) {
     if (open) return open(call);
     if (!isLocalHost(identity.identify(call.token)))
       return fail("Pair this device again.", 403);
-    const action = hostOnly.get(name);
-    return action ? action(call) : fail("Unknown action", 404);
+    const local = localHostActions.get(name);
+    if (local) return local(call);
+    const action = hostActions.get(name);
+    return action ? action(call, options) : fail("Unknown action", 404);
+  };
+}
+
+type HostedApiOptions = Pick<ApiOptions, "guestSessions" | "now"> & {
+  identity: HostedIdentity;
+  // Bind both adapters to this verified account. An unavailable owner has no data.
+  ownerData: (owner: AccountId) => Promise<HostData | undefined>;
+};
+
+export function createHostedApi(options: HostedApiOptions) {
+  const { identity, ownerData, now } = options;
+  const { task, submitAnswers } = assignmentActions(options);
+  const guestActions = new Map<string, Action>([
+    ["task", task],
+    ["submit", submitAnswers],
+  ]);
+  return async (
+    name: string,
+    call: ActionCall & HostedRequest,
+  ): Promise<Reply> => {
+    if (!identity.allowsOrigin(call.origin)) return fail("Access denied.", 403);
+    // An anonymous assignment request uses the opaque link alone.
+    const guest = guestActions.get(name);
+    if (guest && call.credential === undefined) return guest(call);
+    const owner = await identity.identifyHost(call);
+    if (!owner) return fail("Access denied.", 403);
+    if (guest) return guest(call);
+    const action = hostActions.get(name);
+    if (!action) return fail("Unknown action", 404);
+    const data = await ownerData(owner);
+    if (!data) return fail("Access denied.", 403);
+    return action(call, { ...data, now });
   };
 }

@@ -43,10 +43,11 @@ export type LocalIdentity = {
   allowsOrigin: (origin?: string, authority?: string) => boolean;
   identify: (credential: unknown) => LocalPrincipal;
 };
-type HostedRequest = { origin?: string; credential?: unknown };
-type HostedIdentity = {
+export type HostedRequest = { origin?: string; credential?: unknown };
+export type HostedIdentity = {
   profile: "hosted";
   allowsOrigin: (origin?: string) => boolean;
+  identifyHost: (request: HostedRequest) => Promise<AccountId | undefined>;
   authorize: (
     request: HostedRequest,
     access: HostedAccess,
@@ -100,10 +101,7 @@ function hostedIdentity({
   const allowsOrigin = (origin?: string) =>
     !!origin && trustedOrigins.has(origin);
 
-  async function authorize(
-    { origin, credential }: HostedRequest,
-    access: HostedAccess,
-  ) {
+  async function identify({ origin, credential }: HostedRequest) {
     if (!allowsOrigin(origin) || typeof credential !== "string" || !credential)
       return;
     let session;
@@ -121,12 +119,26 @@ function hostedIdentity({
       time >= session.expiresAt
     )
       return;
-    return allowsHosted(session.principal, access)
-      ? session.principal
-      : undefined;
+    return session.principal;
   }
 
-  return { profile: "hosted", allowsOrigin, authorize };
+  return {
+    profile: "hosted",
+    allowsOrigin,
+    async identifyHost(request) {
+      const principal = await identify(request);
+      if (
+        principal?.role === "host" &&
+        typeof principal.account === "string" &&
+        principal.account
+      )
+        return principal.account;
+    },
+    async authorize(request, access) {
+      const principal = await identify(request);
+      if (principal && allowsHosted(principal, access)) return principal;
+    },
+  };
 }
 
 export function composeIdentity(profile: LocalProfile): LocalIdentity;
