@@ -162,6 +162,32 @@ function checkScores(results, playerCount) {
   }
 }
 
+async function measureRounds(host, hostState, players) {
+  const deliverySamples = [];
+  const ackSamples = [];
+  let completedRounds = 0;
+  for (let round = 0; round <= measuredRounds; round++) {
+    const delivered = await deliver(host, hostState(), players, round);
+    const acks = await voteAll(players, round);
+    const results = waitForState(host, round, "results");
+    const state = hostState();
+    const reveal = await acknowledge(host, "next", {
+      pin: state.pin,
+      index: state.index,
+      phase: state.phase,
+    });
+    assert.equal(reveal.error, undefined, reveal.error);
+    const { state: revealed } = await results;
+    checkScores(revealed.results ?? [], playerCount);
+    completedRounds++;
+    if (round > 0) {
+      deliverySamples.push(...delivered);
+      ackSamples.push(...acks);
+    }
+  }
+  return { deliverySamples, ackSamples, completedRounds };
+}
+
 async function run() {
   const dir = mkdtempSync(join(tmpdir(), "quiz-night-benchmark-"));
   const sockets = [];
@@ -182,28 +208,7 @@ async function run() {
     hostState = { index: 0, phase: "lobby", pin: startReply.pin };
     const players = await joinPlayers(app.url, startReply.pin, sockets);
 
-    const deliverySamples = [];
-    const ackSamples = [];
-    let completedRounds = 0;
-    for (let round = 0; round <= measuredRounds; round++) {
-      const index = round;
-      const delivered = await deliver(host, hostState, players, index);
-      const acks = await voteAll(players, index);
-      const results = waitForState(host, index, "results");
-      const reveal = await acknowledge(host, "next", {
-        pin: hostState.pin,
-        index: hostState.index,
-        phase: hostState.phase,
-      });
-      assert.equal(reveal.error, undefined, reveal.error);
-      const { state } = await results;
-      checkScores(state.results ?? [], playerCount);
-      completedRounds++;
-      if (round > 0) {
-        deliverySamples.push(...delivered);
-        ackSamples.push(...acks);
-      }
-    }
+    const results = await measureRounds(host, () => hostState, players);
     return {
       schemaVersion: 1,
       scope: "synthetic clients on one local process, loopback WebSocket",
@@ -212,9 +217,9 @@ async function run() {
       players: playerCount,
       warmupRounds: 1,
       measuredRounds,
-      questionDelivery: summary(deliverySamples),
-      answerAck: summary(ackSamples),
-      completedRounds,
+      questionDelivery: summary(results.deliverySamples),
+      answerAck: summary(results.ackSamples),
+      completedRounds: results.completedRounds,
       scoreConsistency:
         "passed: host results match the server scoring rule and reported elapsedMs",
     };
