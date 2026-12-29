@@ -554,6 +554,7 @@ type Photos = {
 // so resolve the active game when a message arrives.
 type Room = {
   runtime: Runtime;
+  hostAuthority: (principal: unknown) => boolean;
   current?: Session;
   revision: number;
   pendingWork: number;
@@ -815,8 +816,13 @@ function coverOf({ photos }: Room, { image }: Quiz) {
   }
 }
 
-function isHost(socket: Socket) {
-  return isLocalHost(socket.data.principal);
+function isHost(room: Room, socket: Socket) {
+  try {
+    return room.hostAuthority(socket.data.principal) === true;
+  } catch {
+    // An unavailable authority does not grant access.
+    return false;
+  }
 }
 
 function loadFailure(): Reply {
@@ -832,6 +838,7 @@ function startUnavailable(
 ): Reply | undefined {
   if (room.closed || socket.connected === false)
     return { error: "Game unavailable" };
+  if (!isHost(room, socket)) return { error: "Host only" };
   const game = room.current;
   if (game && game.phase !== "finished")
     return { pin: game.pin, error: "A game is already running. End it first." };
@@ -844,7 +851,7 @@ function start(
   socket: Socket,
   message: Message,
 ): Reply | Promise<Reply> {
-  if (!isHost(socket)) return { error: "Host only" };
+  if (!isHost(room, socket)) return { error: "Host only" };
   const revision = room.revision;
   const unavailable = startUnavailable(room, socket, revision);
   if (unavailable) return unavailable;
@@ -937,7 +944,7 @@ function startLoaded(
 
 function resume(room: Room, socket: Socket, { pin }: Message): Reply {
   const game = room.current;
-  if (!isHost(socket) || !game || game.pin !== pin)
+  if (!isHost(room, socket) || !game || game.pin !== pin)
     return { error: "Game unavailable" };
   if (game.pendingHostId === socket.id) delete game.pendingHostId;
   const waiting = !hasScreen(game);
@@ -1320,7 +1327,7 @@ function hostAction(
   anytime: boolean,
 ): Session | Reply {
   const g = room.current;
-  if (!g || !isHost(socket) || g.viewers.get(socket) !== null)
+  if (!g || !isHost(room, socket) || g.viewers.get(socket) !== null)
     return { error: "Host only" };
   const { pin, index, phase } = body;
   const current = g.index === index && g.phase === phase;
@@ -1387,7 +1394,7 @@ function connect(room: Room, socket: Socket) {
   watchReadiness(room, socket);
   socket.on("cheer", (body) => cheer(room.current, socket, body));
   listen(socket, "active", () =>
-    isHost(socket) ? { pin: room.current?.pin } : { error: "Host only" },
+    isHost(room, socket) ? { pin: room.current?.pin } : { error: "Host only" },
   );
   listen(socket, "start", (body) => start(room, socket, body));
   listen(socket, "resume", (body) => resume(room, socket, body));
@@ -1528,6 +1535,9 @@ export function games(
   photos?: Photos,
   timings: Timings = { lockedMs: 1450, spotlightMs: 2400 },
   runtime: Runtime = localRuntime,
+  // Trusted composition receives the middleware principal, never message data.
+  hostAuthority: (principal: unknown) => boolean = (principal) =>
+    isLocalHost(principal as Parameters<typeof isLocalHost>[0]),
 ) {
   const room: Room = {
     revision: 0,
@@ -1537,6 +1547,7 @@ export function games(
     photos,
     timings,
     runtime,
+    hostAuthority,
   };
   io.httpServer.once("close", () => {
     room.closed = true;
