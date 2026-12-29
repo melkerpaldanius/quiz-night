@@ -14,6 +14,7 @@ import { click, draft, evening, question } from "./evening.ts";
 import { soundUrl, wav } from "./sound.ts";
 import { spotBox } from "./photo.ts";
 import "./pairing.browser.ts";
+import "./hosted-shell.browser.ts";
 
 // Most guests bring an iPhone, and the other tests use Chrome. This one plays an
 // evening with the shared screen in Chrome and the phones in the engine of
