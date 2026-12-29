@@ -311,3 +311,21 @@ test("open answers take 180 characters, give no points and hide names by default
     assert.equal(isLiveOnly(q), nameless);
   }
 });
+
+test("wide speed awards 1–1000 for correct answers and retains golden and wrong scoring", () => {
+  const q = item();
+  for (const [left, expected] of [
+    [0, 1],
+    [0.25, 251],
+    [0.5, 501],
+    [1, 1000],
+  ] as const) {
+    assert.equal(points(q, [0], left, "wide"), expected);
+    assert.equal(
+      points({ ...q, golden: true }, [0], left, "wide"),
+      expected * 2,
+    );
+    assert.equal(points(q, [1], left, "wide"), 0);
+  }
+  assert.equal(points(q, [0], 0.5), 750);
+});

@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { validate } from "../src/quiz.ts";
 import { answersCsv, standingsCsv } from "../src/standings.ts";
 import type { Question, Rank, Result, State, Team } from "../src/types.ts";
-import { coverage, everyRow } from "./pairs.ts";
+import { cover, coverage, everyRow } from "./pairs.ts";
 import { party, room } from "./room.ts";
 import {
   allowed,
@@ -80,7 +80,10 @@ const isNameless = ({ type, detail }: Settings) =>
 // same points for everyone, and a game without a clock, always give 1,000.
 function worthOf({ at }: Vote, { points, clock }: Settings) {
   const flat = points === "the same" || clock === "untimed";
-  return flat ? 1000 : Math.round(500 + (500 * (20 - at)) / 20);
+  if (flat) return 1000;
+  return points === "wide speed"
+    ? Math.round(1 + (999 * (20 - at)) / 20)
+    : Math.round(500 + (500 * (20 - at)) / 20);
 }
 
 function pointsFor(row: Settings, prompt: string, name: Name): number {
@@ -511,7 +514,17 @@ test("the rows hold every pair of settings and the risky triples", (t) => {
       `${covered} of ${possible} ${label}, ${all - possible} excluded`,
     );
   }
-  assert.ok(chosen.length < 150, `${chosen.length} games`);
+  // Preserve the original two-mode budget independently of the expanded suite.
+  const classicAllowed = allowed.filter((row) => row.points !== "wide speed");
+  const classic = cover(classicAllowed, [...pairs, ...riskyTriples], shows);
+  assert.deepEqual(
+    coverage(classic, classicAllowed, [...pairs, ...riskyTriples], shows).missing,
+    [],
+  );
+  assert.ok(classic.length < 150, `${classic.length} classic games`);
+  t.diagnostic(`${classic.length} classic games`);
+  // Three modes need at least 151 rows under the masks; this selection uses 152.
+  assert.ok(chosen.length <= 152, `${chosen.length} games`);
   t.diagnostic(`${chosen.length} of ${allowed.length} possible games`);
 });
 

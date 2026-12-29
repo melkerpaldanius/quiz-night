@@ -23,7 +23,7 @@ Free and open source, for macOS, Windows and Linux.
 - **Guess the photo.** Let a blurred picture come into focus as the clock runs down. How early can you name it?
 - **Name that tune.** Add a sound clip to any question for a music round, a famous voice or a singing bird. It plays on the shared screen when the question opens, and you can play it again.
 - **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
-- **Points for speed, or not.** Faster answers earn more, unless you choose the same points for everyone. Streaks, speed awards and places gained are celebrated.
+- **Points for speed, or not.** Choose classic or wider speed scoring, or the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **No rush.** Turn off the clock, and each question waits until everyone has answered. Slow readers get to shine too.
 - **Rounds and breaks.** Put a title card between the questions to introduce the music round, or to send everyone to the snacks. It stays up until you are back.
 - **A twist at the end.** A golden question is worth twice as much, and the evening can turn on the last one.

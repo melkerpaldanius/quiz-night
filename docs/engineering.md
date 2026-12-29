@@ -76,6 +76,17 @@ the settings matrix. Use the actual scripts and workflow logs for the current re
 | Phone compatibility                                 | [Phone scenario](../test/phones.browser.ts) for each question type. Install WebKit and Firefox with Playwright and run `npm run test:phones -- webkit` and `npm run test:phones -- firefox`.                                       |
 | Settings interactions                               | [Settings fixtures](../test/settings.ts) and [integration tests](../test/settings.test.ts). Maintain pair and risk-based triple coverage for PRs and exhaustive valid combinations for the weekly run.                             |
 
+The settings suite retains its under-150 game budget for the original two scoring
+modes. Adding wide speed requires at least 151 games under the existing masks:
+each of 17 types needs six timed, non-skipped ordinary rows for the type/order/points
+triple, one untimed and one skipped row for its clock and event pairs (136); each
+of the three special details needs three timed, non-skipped rows for its points
+pair, one untimed and one skipped row for its clock and event pairs (15). The
+detail mask makes these sets disjoint. The deterministic selection uses 152, so
+the expanded budget is 152. A local run on Node 24.22.3 with three available CPUs
+took 6.0 seconds wall time; runtime varies by machine. All eligible pairs and
+risky triples remain checked.
+
 Isolate each test's temporary folders, server port and browser context. Delay a request to reproduce timing
 failures and wait for its resulting state, such as text from the new response. Keep a Playwright route
 installed until the event under test has been observed. Where the fix is tracked separately, a deliberately

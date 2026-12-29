@@ -65,6 +65,7 @@ export type Quiz = {
   tune?: Tune;
   // Every correct answer earns the same, however fast it was.
   samePoints?: boolean;
+  speedMode?: "wide";
   // Nobody sees totals or places before the podium.
   secret?: boolean;
   // The cover. It has the name of every other photo, and is stored like them.
@@ -129,6 +130,7 @@ export type State = {
   music: boolean;
   tune?: Tune;
   samePoints?: boolean;
+  speedMode?: "wide";
   secret?: boolean;
   phase:
     | "lobby"

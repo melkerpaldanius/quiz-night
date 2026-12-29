@@ -247,7 +247,7 @@ function describe(g: Session, results?: Result[]): State {
     pin,
     phase,
     deadline,
-    quiz: { title, theme, music, tune, samePoints },
+    quiz: { title, theme, music, tune, samePoints, speedMode },
   } = g;
   const state: State = {
     pin,
@@ -256,6 +256,7 @@ function describe(g: Session, results?: Result[]): State {
     music,
     tune,
     samePoints,
+    speedMode,
     ...progress(g),
     phase,
     deadline,
@@ -420,7 +421,13 @@ function approve(room: Room, g: Session, message: Message): Reply {
   const players = countedPlayers(g);
   for (const player of players) {
     const vote = voteOf(g, player);
-    if (vote) vote.points = points(regraded, vote.answer, player.left!);
+    if (vote)
+      vote.points = points(
+        regraded,
+        vote.answer,
+        player.left!,
+        g.quiz.speedMode,
+      );
   }
   countRound(g, players);
   // Leave time to see the new standings.
@@ -1084,7 +1091,7 @@ function castVote(
   const left = samePoints ? 1 : (g.deadline - now) / timeFor(g);
   const vote: Result = {
     answer: eachOnce(answer),
-    points: points(q, answer, left),
+    points: points(q, answer, left, g.quiz.speedMode),
   };
   if (!isNameless(q)) vote.name = player.rank.name;
   // Without a time there is nothing to compare, on screen or in the report.

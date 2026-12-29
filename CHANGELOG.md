@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+- Add an optional 1–1,000 point speed scoring mode.
+
 ### Fixed
 
 - Open the host session immediately when a pairing link is used from a PIN page.

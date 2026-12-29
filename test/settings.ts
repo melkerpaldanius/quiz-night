@@ -19,7 +19,7 @@ export const factors = {
   // golden, game-rules
   golden: ["plain", "golden"],
   // game-rules
-  points: ["for speed", "the same"],
+  points: ["for speed", "wide speed", "the same"],
   // secrecy, game-rules
   standings: ["open", "secret"],
   // Chosen beside Start game or in the lobby.
@@ -217,6 +217,7 @@ export function quizFor(row: Settings): Quiz {
     theme: "#005050",
     music: false,
     ...(points === "the same" && { samePoints: true }),
+    ...(points === "wide speed" && { speedMode: "wide" }),
     ...(standings === "secret" && { secret: true }),
     questions: [question, { ...base, ...plain } as Question],
   };
