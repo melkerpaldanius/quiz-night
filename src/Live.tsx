@@ -1035,7 +1035,7 @@ function listen(session: Connection) {
     .on("state", receive);
   if (socket.connected) resumeGame();
   return () => {
-    abort();
+    cancel();
     socket
       .off("connect", resumeGame)
       .off("disconnect", offline)

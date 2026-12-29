@@ -1365,7 +1365,7 @@ async function start() {
   if (location.hash.startsWith("#pair=")) {
     const key = location.hash.slice(6);
     history.replaceState({}, "", "/");
-    sessionStorage.host = (await api("redeem", { key })).token;
+    token = sessionStorage.host = (await api("redeem", { key })).token;
   }
   if (pin === null)
     token = (await api("bootstrap")).token || sessionStorage.host || "";
