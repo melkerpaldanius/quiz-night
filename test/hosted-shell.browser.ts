@@ -165,3 +165,33 @@ test("hosted owner entry does not use local pairing or bootstrap", async (t) => 
   await page.getByText("Host sign-in is not available yet.").waitFor();
   assert.deepEqual(apiRequests, []);
 });
+
+test("hosted assignment link opens for an anonymous browser", async (t) => {
+  const { origin } = await hostedFixture(t);
+  const response = await fetch(origin + "/api/assign", {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      "Content-Type": "application/json",
+      Authorization: "Bearer synthetic-host",
+    },
+    body: JSON.stringify({ id: "quiz" }),
+  });
+  assert.equal(response.status, 200);
+  const { id } = (await response.json()) as { id: string };
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(`${origin}/?task=${id}`);
+  await page.getByText("Which one?").waitFor({ timeout: 5000 });
+  await page.getByLabel("Your name").fill("Guest");
+  await page.locator("button.vote-tile").first().click();
+  await page.getByRole("button", { name: "Submit assignment" }).click();
+  await page
+    .getByRole("heading", { name: "Submitted" })
+    .waitFor({ timeout: 5000 });
+});
