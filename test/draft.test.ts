@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   changeQuestionType,
   changeTypeAgain,
+  changePhoto,
   copyQuestion,
   duplicateQuiz,
   firstAdded,
@@ -26,6 +27,29 @@ function draft(): Quiz {
     questions: parsePaste("Even?\n* 2\n3\n* 4\n\nOdd?\n2\n* 3"),
   };
 }
+
+test("changing a spot photo clears its answer circle, but keeping it preserves the circle", () => {
+  const image = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  const otherImage = image + "=";
+  const spot = { ...blank("spot"), image, correct: [0.25, 0.75, 0.1] };
+  const before = structuredClone(spot);
+
+  assert.deepEqual(changePhoto(spot, image), {
+    image,
+    stepPhoto: undefined,
+  });
+  assert.deepEqual(changePhoto(spot, otherImage), {
+    image: otherImage,
+    stepPhoto: undefined,
+    correct: [],
+  });
+  assert.deepEqual(changePhoto(spot), {
+    image: undefined,
+    stepPhoto: undefined,
+    correct: [],
+  });
+  assert.deepEqual(spot, before);
+});
 
 test("a quiz copy starts with no id and owns its nested answers", () => {
   const original = draft();
