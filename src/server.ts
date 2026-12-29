@@ -4,18 +4,16 @@ import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import { randomUUID, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync, realpathSync } from "node:fs";
-import { gzipSync } from "node:zlib";
+import { realpathSync } from "node:fs";
 import {
   setImmediate as nextTurn,
   setTimeout as delay,
 } from "node:timers/promises";
-import { join } from "node:path";
 
 import { createApi } from "./api.ts";
+import { bundledAssets } from "./bundledAssets.ts";
 import { composeIdentity, type LocalIdentity } from "./identity.ts";
 import { LivePhotos } from "./photos.ts";
-import { fileURLToPath } from "node:url";
 import { Store, UnreadableSnapshot, asyncQuizStorage } from "./store.ts";
 import { games } from "./game.ts";
 import { localReportWriter } from "./liveReportStorage.ts";
@@ -98,24 +96,7 @@ function createSender() {
 type Send = ReturnType<typeof createSender>;
 
 function serveAssets(app: express.Express, send: Send, photos: LivePhotos) {
-  const dist = fileURLToPath(new URL("../dist/", import.meta.url));
-  // Phones can reuse a single HTTP connection instead of opening one each for
-  // script and stylesheet at the same time as the rest of the room.
-  const css = readFileSync(join(dist, "app.css"), "utf8");
-  const html = readFileSync(join(dist, "index.html"), "utf8").replace(
-    /<link rel="stylesheet" href="\/app\.css"\s*\/?>/,
-    () => "<style>" + css + "</style>",
-  );
-  for (const [path, mime, content] of [
-    [["/", "/index.html"], "html", Buffer.from(html)],
-    ["/app.js", "js", readFileSync(join(dist, "app.js"))],
-    ["/qr.js", "js", readFileSync(join(dist, "qr.js"))],
-    ["/quiz-file.js", "js", readFileSync(join(dist, "quiz-file.js"))],
-    ["/app.css", "css", Buffer.from(css)],
-  ] satisfies [string | string[], string, Buffer][]) {
-    const compressed = gzipSync(content);
-    const tag =
-      'W/"' + createHash("sha256").update(content).digest("hex") + '"';
+  for (const { path, mime, content, compressed, tag } of bundledAssets()) {
     app.get(path, (req, res) => {
       res
         .vary("Accept-Encoding")
