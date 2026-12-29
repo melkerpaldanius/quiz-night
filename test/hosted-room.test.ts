@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
-import { Server } from "socket.io";
+import { Server, type Socket as ServerSocket } from "socket.io";
 import { io, type Socket } from "socket.io-client";
 import { hostedRoom, useHostedSocketAdmission } from "../src/hostedRoom.ts";
 import { asyncQuizStorage, OwnerScopedStore } from "../src/store.ts";
@@ -28,8 +28,8 @@ function createStores(dir: string) {
   return { a, b };
 }
 
-function trustRoomHosts(server: Server) {
-  const sessions = new Map<string, HostedSession>([
+function hostSessions() {
+  return new Map<string, HostedSession>([
     [
       "verified-a",
       {
@@ -42,6 +42,14 @@ function trustRoomHosts(server: Server) {
       "verified-b",
       {
         principal: { role: "host", account: "b" as AccountId },
+        expiresAt: 2,
+        revoked: false,
+      },
+    ],
+    [
+      "verified-a-second",
+      {
+        principal: { role: "host", account: "a" as AccountId },
         expiresAt: 2,
         revoked: false,
       },
@@ -63,15 +71,40 @@ function trustRoomHosts(server: Server) {
       },
     ],
   ]);
+}
+
+function deferredSession() {
+  let resolve!: (value: HostedSession | undefined) => void;
+  let markEntered!: () => void;
+  const entered = new Promise<void>((done) => (markEntered = done));
+  const promise = new Promise<HostedSession | undefined>((done) => {
+    resolve = done;
+  });
+  return { entered, promise, resolve, start: markEntered };
+}
+
+function trustRoomHosts(server: Server, leaseMs: number) {
+  const sessions = hostSessions();
+  const pending = new Map<string, ReturnType<typeof deferredSession>>();
+  const unavailable = new Set<string>();
+  const lookups = new Map<string, number>();
   const identity = composeIdentity({
     profile: "hosted",
     origins: ["https://quiz.test"],
     now: () => 1,
     async resolve(credential) {
+      lookups.set(credential, (lookups.get(credential) ?? 0) + 1);
+      if (unavailable.has(credential)) throw new Error("Identity unavailable");
+      const delayed = pending.get(credential);
+      if (delayed) {
+        delayed.start();
+        return delayed.promise;
+      }
       return sessions.get(credential);
     },
   });
-  useHostedSocketAdmission(server, identity);
+  useHostedSocketAdmission(server, identity, { leaseMs });
+  return { sessions, pending, unavailable, lookups };
 }
 
 function registerHostedRoom(
@@ -95,15 +128,70 @@ function send(client: Socket, event: string, body: object) {
   return client.timeout(3000).emitWithAck(event, body);
 }
 
-type Send = typeof send;
+function waitForDisconnect(socket: Socket) {
+  return new Promise<void>((resolve) => socket.once("disconnect", () => resolve()));
+}
 
-async function roomFixture(t: TestContext) {
+type Send = typeof send;
+type ClientOptions = {
+  origin?: string;
+  owner?: string;
+  role?: string;
+  denyHost?: boolean;
+};
+
+function startRoomClient(
+  port: number,
+  clients: Socket[],
+  token: string | undefined,
+  options: ClientOptions = {},
+) {
+  const {
+    origin = "https://quiz.test",
+    owner = "a",
+    role,
+    denyHost,
+  } = options;
+  const client = io("http://127.0.0.1:" + port, {
+    auth: { token, owner, role, denyHost },
+    extraHeaders: { Origin: origin },
+    transports: ["websocket"],
+  });
+  clients.push(client);
+  return client;
+}
+
+async function connectRoomClient(client: Socket) {
+  await new Promise<void>((resolve, reject) => {
+    client.once("connect", resolve);
+    client.once("connect_error", reject);
+  });
+  return client;
+}
+
+async function roomFixture(
+  t: TestContext,
+  leaseMs = 30_000,
+  denyLaterMiddleware = false,
+) {
   const dir = mkdtempSync(join(tmpdir(), "quiz-hosted-room-"));
   const db = new DatabaseSync(":memory:");
   const { a, b } = createStores(dir);
   const http = createServer();
   const server = new Server(http);
-  trustRoomHosts(server);
+  const auth = {
+    ...trustRoomHosts(server, leaseMs),
+    admitted: new Map<string, ServerSocket>(),
+  };
+  if (denyLaterMiddleware)
+    server.use((socket, next) => {
+      if (socket.handshake.auth.denyHost) next(new Error("Denied later."));
+      else next();
+    });
+  server.on("connection", (socket) => {
+    const credential = socket.handshake.auth.token;
+    if (typeof credential === "string") auth.admitted.set(credential, socket);
+  });
   const selected: string[] = [];
   registerHostedRoom(server, a, b, db, selected);
   http.listen(0, "127.0.0.1");
@@ -120,24 +208,15 @@ async function roomFixture(t: TestContext) {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  async function connect(
-    token: string | undefined,
-    options: { origin?: string; owner?: string; role?: string } = {},
-  ) {
-    const { origin = "https://quiz.test", owner = "a", role } = options;
-    const client = io("http://127.0.0.1:" + port, {
-      auth: { token, owner, role },
-      extraHeaders: { Origin: origin },
-      transports: ["websocket"],
-    });
-    clients.push(client);
-    await new Promise<void>((resolve, reject) => {
-      client.once("connect", resolve);
-      client.once("connect_error", reject);
-    });
-    return client;
-  }
-  return { connect, a, b, db, selected };
+  const startClient = (token: string | undefined, options?: ClientOptions) =>
+    startRoomClient(port, clients, token, options);
+  const connect = async (token: string | undefined, options?: ClientOptions) =>
+    connectRoomClient(startClient(token, options));
+  return { connect, startClient, a, b, db, selected, ...auth };
+}
+
+function identityLookupCount(lookups: Map<string, number>) {
+  return [...lookups.values()].reduce((count, calls) => count + calls, 0);
 }
 
 async function startOwnedRoom(host: Socket, other: Socket, sendEvent: Send) {
@@ -214,7 +293,7 @@ async function verifyHostResults(
 }
 
 test("a hosted room binds controls, quiz reads and reports to its verified owner", async (t) => {
-  const { connect, a, b, db, selected } = await roomFixture(t);
+  const { connect, a, b, db, selected, lookups } = await roomFixture(t);
   const host = await connect("verified-a", { owner: "b", role: "guest" });
   const other = await connect("verified-b", { owner: "a", role: "host" });
   const guest = await connect(undefined);
@@ -226,7 +305,9 @@ test("a hosted room binds controls, quiz reads and reports to its verified owner
   assert.equal((await send(expired, "start", { id: "same" })).error, "Host only");
   assert.deepEqual(selected, ["a"]);
   const pin = await startOwnedRoom(host, other, send);
+  const lookupsBeforeGuest = identityLookupCount(lookups);
   await verifyGuestQuestionAndVote(host, guest, pin, send);
+  assert.equal(identityLookupCount(lookups), lookupsBeforeGuest);
   await verifyHostResults(host, other, guest, pin, a, b, db, send);
 });
 
@@ -238,4 +319,121 @@ test("host admission rejects a socket from an unapproved origin", async (t) => {
       /Origin not allowed/,
     );
   }
+});
+
+test("revoked host lease disconnects without disrupting guests or host broadcasts", async (t) => {
+  const leaseMs = 240;
+  const { connect, sessions, lookups, admitted } = await roomFixture(t, leaseMs);
+  const host = await connect("verified-a");
+  const secondHost = await connect("verified-a-second");
+  const guest = await connect(undefined);
+  const { pin } = await send(host, "start", { id: "same" });
+  await send(secondHost, "resume", { pin });
+  const serverHost = admitted.get("verified-a");
+  assert.ok(serverHost);
+  const emitted = t.mock.method(serverHost, "emit");
+  const session = sessions.get("verified-a");
+  assert.ok(session);
+  session.revoked = true;
+  await waitForDisconnect(host);
+  assert.equal(serverHost.data.principal, undefined);
+  assert.equal(serverHost.connected, false);
+  const callsAfterRevoke = lookups.get("verified-a");
+  await new Promise((resolve) => setTimeout(resolve, leaseMs * 2));
+  assert.equal(lookups.get("verified-a"), callsAfterRevoke);
+  const emittedBeforeDoor = emitted.mock.calls.length;
+  await send(secondHost, "door", { pin, closed: false });
+  const laterEvents = emitted.mock.calls
+    .slice(emittedBeforeDoor)
+    .map(({ arguments: args }) => args[0]);
+  assert.equal(laterEvents.includes("progress"), false);
+  const reconnect = await connect("verified-a");
+  assert.equal((await send(reconnect, "start", { id: "same" })).error, "Host only");
+  await verifyGuestQuestionAndVote(secondHost, guest, pin, send);
+});
+
+test("host lease disconnects when revalidation is overdue", async (t) => {
+  const { connect, pending, admitted } = await roomFixture(t, 160);
+  const host = await connect("verified-a");
+  const serverHost = admitted.get("verified-a");
+  assert.ok(serverHost);
+  pending.set("verified-a", deferredSession());
+  await waitForDisconnect(host);
+  assert.equal(serverHost.data.principal, undefined);
+  assert.equal(serverHost.connected, false);
+});
+
+test("host lease disconnects when identity verification becomes unavailable", async (t) => {
+  const { connect, unavailable, admitted } = await roomFixture(t, 160);
+  const host = await connect("verified-a");
+  const serverHost = admitted.get("verified-a");
+  assert.ok(serverHost);
+  unavailable.add("verified-a");
+  await waitForDisconnect(host);
+  assert.equal(serverHost.data.principal, undefined);
+});
+
+test("host lease disconnects when the credential resolves to another account", async (t) => {
+  const { connect, sessions, admitted } = await roomFixture(t, 160);
+  const host = await connect("verified-a");
+  const serverHost = admitted.get("verified-a");
+  assert.ok(serverHost);
+  const session = sessions.get("verified-a");
+  assert.ok(session);
+  session.principal = { role: "host", account: "b" as AccountId };
+  await waitForDisconnect(host);
+  assert.equal(serverHost.data.principal, undefined);
+});
+
+test("manual host disconnect cleans up its lease timer", async (t) => {
+  const leaseMs = 180;
+  const { connect, lookups } = await roomFixture(t, leaseMs);
+  const host = await connect("verified-a");
+  const disconnected = waitForDisconnect(host);
+  host.disconnect();
+  await disconnected;
+  const callsAtDisconnect = lookups.get("verified-a");
+  await new Promise((resolve) => setTimeout(resolve, leaseMs * 2));
+  assert.equal(lookups.get("verified-a"), callsAtDisconnect);
+});
+
+test("host lease disconnects when its session expires after connection", async (t) => {
+  const { connect, sessions, admitted } = await roomFixture(t, 160);
+  const host = await connect("verified-a");
+  const serverHost = admitted.get("verified-a");
+  assert.ok(serverHost);
+  const session = sessions.get("verified-a");
+  assert.ok(session);
+  session.expiresAt = 1;
+  await waitForDisconnect(host);
+  assert.equal(serverHost.data.principal, undefined);
+});
+
+test("a host lookup resolving after transport close never starts a lease", async (t) => {
+  const leaseMs = 160;
+  const { startClient, pending, lookups } = await roomFixture(t, leaseMs);
+  const delayed = deferredSession();
+  pending.set("verified-a", delayed);
+  const client = startClient("verified-a");
+  await delayed.entered;
+  client.disconnect();
+  delayed.resolve({
+    principal: { role: "host", account: "a" as AccountId },
+    expiresAt: 2,
+    revoked: false,
+  });
+  await new Promise((resolve) => setTimeout(resolve, leaseMs * 2));
+  assert.equal(lookups.get("verified-a"), 1);
+});
+
+test("a later middleware denial never starts host revalidation", async (t) => {
+  const leaseMs = 160;
+  const { startClient, lookups } = await roomFixture(t, leaseMs, true);
+  const client = startClient("verified-a", { denyHost: true });
+  await new Promise<void>((resolve, reject) => {
+    client.once("connect", () => reject(new Error("Unexpected admission.")));
+    client.once("connect_error", () => resolve());
+  });
+  await new Promise((resolve) => setTimeout(resolve, leaseMs * 2));
+  assert.equal(lookups.get("verified-a"), 1);
 });
