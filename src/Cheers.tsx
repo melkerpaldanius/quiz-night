@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { Socket } from "socket.io-client";
+import type { LiveConnection } from "./liveConnection.ts";
 import type { State } from "./types.ts";
 import { Owl } from "./Owl.tsx";
 
@@ -40,7 +40,7 @@ export function CheerButtons({
   socket,
   state,
 }: {
-  socket: Socket;
+  socket: LiveConnection;
   state: State;
 }) {
   const after = useRef(0);
@@ -62,7 +62,7 @@ export function CheerButtons({
   );
 }
 
-export function CheerDisplay({ socket }: { socket: Socket }) {
+export function CheerDisplay({ socket }: { socket: LiveConnection }) {
   const [bursts, show] = useState<{ total: number; counts: number[] }[]>([]);
   useEffect(() => {
     let total = 0;
