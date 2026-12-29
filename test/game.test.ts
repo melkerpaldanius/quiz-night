@@ -1263,3 +1263,139 @@ test(
     assert.equal((await send(firstHost, "active")).pin, undefined);
   },
 );
+
+async function authorityRoom(
+  t: test.TestContext,
+  getQuiz: () => Quiz | Promise<Quiz> = () => quiz,
+) {
+  const http = createServer();
+  const server = new Server(http);
+  server.use((socket, next) => {
+    const account = { "valid-a": "a", "valid-b": "b" }[
+      socket.handshake.auth.token as string
+    ];
+    socket.data.principal = account ? { role: "host", account } : undefined;
+    next();
+  });
+  let permitted = true;
+  games(
+    server,
+    getQuiz,
+    () => ({ status: "committed", id: "report" }),
+    undefined,
+    undefined,
+    undefined,
+    (principal) =>
+      Boolean(
+        permitted &&
+        principal &&
+        typeof principal === "object" &&
+        "role" in principal &&
+        principal.role === "host" &&
+        "account" in principal &&
+        principal.account === "a",
+      ),
+  );
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert.ok(address && typeof address === "object");
+  const port = address.port;
+  const clients: Socket[] = [];
+  t.after(async () => {
+    clients.forEach((client) => client.disconnect());
+    await server.close();
+  });
+  async function connect(token: string, owner: string) {
+    const client = io("http://127.0.0.1:" + port, {
+      auth: { token, owner },
+      transports: ["websocket"],
+    });
+    clients.push(client);
+    await new Promise<void>((resolve) => client.once("connect", resolve));
+    return client;
+  }
+  return {
+    connect,
+    revoke: () => {
+      permitted = false;
+    },
+  };
+}
+
+test("room host authority uses only trusted socket principals", async (t) => {
+  const { connect, revoke } = await authorityRoom(t);
+  const a = await connect("valid-a", "b");
+  const b = await connect("valid-b", "a");
+  const fake = await connect("invalid", "a");
+  for (const client of [b, fake]) {
+    assert.equal(
+      (await send(client, "active", { owner: "a" })).error,
+      "Host only",
+    );
+    assert.equal(
+      (await send(client, "start", { id: quiz.id, owner: "a" })).error,
+      "Host only",
+    );
+  }
+  const { pin } = await send(a, "start", { id: quiz.id });
+  assert.match(pin, /^\d{6}$/);
+  assert.equal(
+    (await send(b, "resume", { pin, owner: "a" })).error,
+    "Game unavailable",
+  );
+  assert.equal((await send(a, "resume", { pin })).error, undefined);
+  const joined = await send(b, "join", { pin, name: "Guest" });
+  assert.ok(joined.token);
+  const reconnected = await connect("invalid", "a");
+  assert.equal(
+    (await send(reconnected, "join", { pin, token: joined.token })).error,
+    undefined,
+  );
+  for (const event of [
+    "allowCheers",
+    "questionBox",
+    "remove",
+    "pace",
+    "teams",
+    "pause",
+    "door",
+    "moderate",
+    "approve",
+    "next",
+    "skip",
+    "podium",
+    "end",
+  ]) {
+    assert.equal(
+      (await send(b, event, { pin, phase: "lobby", index: 0, owner: "a" }))
+        .error,
+      "Host only",
+      event,
+    );
+  }
+  assert.equal((await send(a, "active")).pin, pin);
+  assert.equal(
+    (await send(a, "next", { pin, phase: "lobby", index: 0 })).error,
+    undefined,
+  );
+  revoke();
+  assert.equal((await send(a, "active")).error, "Host only");
+  assert.equal((await send(a, "resume", { pin })).error, "Game unavailable");
+});
+
+test("a pending start rechecks the room host authority after loading", async (t) => {
+  const entered = Promise.withResolvers<void>();
+  const loaded = Promise.withResolvers<Quiz>();
+  const { connect, revoke } = await authorityRoom(t, () => {
+    entered.resolve();
+    return loaded.promise;
+  });
+  const host = await connect("valid-a", "a");
+  const starting = send(host, "start", { id: quiz.id });
+  await entered.promise;
+  revoke();
+  loaded.resolve(quiz);
+  assert.equal((await starting).error, "Host only");
+  assert.equal((await send(host, "active")).error, "Host only");
+});
