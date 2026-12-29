@@ -228,7 +228,9 @@ test("only the open question is highlighted in the list", async (t) => {
   await open("Draft");
   const list = page.getByRole("navigation", { name: "Questions" });
   const selected = list.locator('button[aria-current="true"]');
+  await selected.filter({ hasText: "1. First" }).waitFor();
   assert.deepEqual(await selected.allTextContents(), ["1. First"]);
   await list.getByRole("button", { name: "2. Second" }).click();
+  await selected.filter({ hasText: "2. Second" }).waitFor();
   assert.deepEqual(await selected.allTextContents(), ["2. Second"]);
 });
