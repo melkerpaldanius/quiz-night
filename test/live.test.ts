@@ -2390,3 +2390,24 @@ test("a phone without a minus sign on its keyboard can still answer below zero",
   await p.evaluate("window.show('text',0)");
   assert.equal(await sign.count(), 0);
 });
+
+test("a late join reply cannot replace a newer identity after leaving the screen", async (t) => {
+  const page = await setup(t);
+  await page.evaluate("window.tv(null,{},false); window.silent=true");
+  await page.getByLabel("Nickname").fill("Mimi");
+  await page.getByRole("button", { name: "Join game" }).click();
+  await page.evaluate(() => {
+    (window as any).show("single");
+    localStorage.setItem(
+      "player-123456",
+      JSON.stringify({ name: "New player", token: "new-token" }),
+    );
+    (window as any).reply(null, { token: "old-token" });
+  });
+  assert.deepEqual(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("player-123456")!),
+    ),
+    { name: "New player", token: "new-token" },
+  );
+});
