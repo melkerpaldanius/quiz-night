@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { Server } from "socket.io";
 import { io, type Socket } from "socket.io-client";
-import { hostedRoom } from "../src/hostedRoom.ts";
+import { hostedRoom, useHostedSocketAdmission } from "../src/hostedRoom.ts";
 import { asyncQuizStorage, OwnerScopedStore } from "../src/store.ts";
 import { ownerScopedReports } from "../src/liveReportStorage.ts";
 import {
@@ -46,6 +46,22 @@ function trustRoomHosts(server: Server) {
         revoked: false,
       },
     ],
+    [
+      "revoked-host",
+      {
+        principal: { role: "host", account: "a" as AccountId },
+        expiresAt: 2,
+        revoked: true,
+      },
+    ],
+    [
+      "expired-host",
+      {
+        principal: { role: "host", account: "a" as AccountId },
+        expiresAt: 1,
+        revoked: false,
+      },
+    ],
   ]);
   const identity = composeIdentity({
     profile: "hosted",
@@ -55,14 +71,7 @@ function trustRoomHosts(server: Server) {
       return sessions.get(credential);
     },
   });
-  server.use(async (socket, next) => {
-    const account = await identity.identifyHost({
-      origin: socket.handshake.headers.origin,
-      credential: socket.handshake.auth.token,
-    });
-    socket.data.principal = account && { role: "host", account };
-    next();
-  });
+  useHostedSocketAdmission(server, identity);
 }
 
 function registerHostedRoom(
@@ -111,14 +120,21 @@ async function roomFixture(t: TestContext) {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  async function connect(token: string, owner = "a") {
+  async function connect(
+    token: string | undefined,
+    options: { origin?: string; owner?: string; role?: string } = {},
+  ) {
+    const { origin = "https://quiz.test", owner = "a", role } = options;
     const client = io("http://127.0.0.1:" + port, {
-      auth: { token, owner },
-      extraHeaders: { Origin: "https://quiz.test" },
+      auth: { token, owner, role },
+      extraHeaders: { Origin: origin },
       transports: ["websocket"],
     });
     clients.push(client);
-    await new Promise<void>((resolve) => client.once("connect", resolve));
+    await new Promise<void>((resolve, reject) => {
+      client.once("connect", resolve);
+      client.once("connect_error", reject);
+    });
     return client;
   }
   return { connect, a, b, db, selected };
@@ -199,11 +215,27 @@ async function verifyHostResults(
 
 test("a hosted room binds controls, quiz reads and reports to its verified owner", async (t) => {
   const { connect, a, b, db, selected } = await roomFixture(t);
-  const host = await connect("verified-a");
-  const other = await connect("verified-b");
-  const guest = await connect("fake");
+  const host = await connect("verified-a", { owner: "b", role: "guest" });
+  const other = await connect("verified-b", { owner: "a", role: "host" });
+  const guest = await connect(undefined);
+  const invalid = await connect("unknown-token", { owner: "a", role: "host" });
+  const revoked = await connect("revoked-host", { owner: "a", role: "host" });
+  const expired = await connect("expired-host", { owner: "a", role: "host" });
+  assert.equal((await send(invalid, "start", { id: "same" })).error, "Host only");
+  assert.equal((await send(revoked, "start", { id: "same" })).error, "Host only");
+  assert.equal((await send(expired, "start", { id: "same" })).error, "Host only");
   assert.deepEqual(selected, ["a"]);
   const pin = await startOwnedRoom(host, other, send);
   await verifyGuestQuestionAndVote(host, guest, pin, send);
   await verifyHostResults(host, other, guest, pin, a, b, db, send);
+});
+
+test("host admission rejects a socket from an unapproved origin", async (t) => {
+  const { connect } = await roomFixture(t);
+  for (const origin of ["http://quiz.test", "https://attacker.test"]) {
+    await assert.rejects(
+      connect("verified-a", { origin }),
+      /Origin not allowed/,
+    );
+  }
 });
