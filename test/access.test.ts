@@ -209,3 +209,27 @@ test("a Mac host sends a large page in small turns, and all of it arrives", asyn
   );
   for (const part of parts) assert.ok(part.equals(whole));
 });
+
+test("host HTTP actions require a bearer authorization scheme", async (t) => {
+  const { url, secret } = await serve(t);
+  const call = (authorization?: string) =>
+    fetch(url + "/api/library", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(authorization && { authorization }),
+      },
+      body: "{}",
+    });
+  for (const header of [
+    undefined,
+    secret,
+    "Basic  " + secret,
+    "NotAuth" + secret,
+    "Bearer " + secret + "extra",
+  ]) {
+    assert.equal((await call(header)).status, 403);
+  }
+  assert.equal((await call("Bearer " + secret)).status, 200);
+  assert.equal((await call("bearer " + secret)).status, 200);
+});
