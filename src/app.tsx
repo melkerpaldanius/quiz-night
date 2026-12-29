@@ -1374,7 +1374,12 @@ async function start() {
         exit={() => {}}
       />,
     );
-  await acquireLocalCredentials({
+  const hosted = document.querySelector('meta[name="quiz-hosted"][content="reference"]') !== null;
+  if (hosted && location.hash.startsWith("#pair="))
+    history.replaceState({}, "", location.pathname + location.search);
+  if (hosted && pin === null)
+    return root.render(<main className="study"><p role="status">Host sign-in is not available yet.</p></main>);
+  if (!hosted) await acquireLocalCredentials({
     hash: location.hash,
     pin,
     clearHash: () => history.replaceState({}, "", "/"),
@@ -1396,7 +1401,7 @@ async function start() {
     root.render(<Home initial={await loadLibrary()} />);
   } else {
     // Pasting a pairing link on the PIN page changes only the URL fragment.
-    window.addEventListener("hashchange", () => {
+    if (!hosted) window.addEventListener("hashchange", () => {
       if (location.hash.startsWith("#pair=")) location.reload();
     });
     root.render(

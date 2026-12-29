@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 ## Unreleased
 
 - Add an optional 1–1,000 point speed scoring mode.
+- Show when host sign-in is unavailable in the hosted reference.
 
 ### Fixed
 

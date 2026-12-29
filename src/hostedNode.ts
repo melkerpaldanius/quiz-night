@@ -116,7 +116,7 @@ export function hostedNode(
     bindRoom: Parameters<typeof hostedRoom>[2];
   },
 ) {
-  const assets = bundledAssets();
+  const assets = bundledAssets("hosted");
   const handle = hostedHttpHandler(createHostedApi(options));
   const http = createServer((incoming, outgoing) => {
     if (serveAsset(incoming, outgoing, assets)) return;
