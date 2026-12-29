@@ -372,6 +372,62 @@ test("hosted API composes scoped SQLite quizzes, guest assignments and host repo
     assert.equal((await call(name, "a")).status, 404);
 });
 
+test("hosted assignments and receipts survive reopening with owner isolation", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "quiz-hosted-reopen-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, "sessions.sqlite");
+  function open() {
+    const db = new DatabaseSync(path);
+    const a = new OwnerScopedStore(directory, "a");
+    const b = new OwnerScopedStore(directory, "b");
+    const scoped = scopedSessions(db, a);
+    const stores = new Map([["a", a], ["b", b]]);
+    const api = createHostedApi({
+      identity: syntheticIdentity(),
+      now: () => 1,
+      guestSessions: scoped.guest,
+      async ownerData(owner) {
+        const store = stores.get(owner);
+        return store && { store: asyncQuizStorage(store), hostSessions: scoped.host(owner) };
+      },
+    });
+    const call = (action: string, credential?: string, id = "", body = {}) =>
+      api(action, { origin, credential, id, body });
+    return { call, close: () => { db.close(); a.close(); b.close(); } };
+  }
+  const first = open();
+  const links = new Map<string, string>();
+  const answer = { name: "Guest", answers: [[0]], attemptId: "a".repeat(32) };
+  try {
+    for (const owner of ["a", "b"]) {
+      assert.equal((await first.call("save", owner, "shared", { quiz: quiz(owner) })).status, 200);
+      const assigned = await first.call("assign", owner, "shared");
+      assert.equal(assigned.status, 200);
+      const { id } = assigned.body as { id: string };
+      links.set(owner, id);
+      assert.equal((await first.call("submit", undefined, id, answer)).status, 200);
+    }
+  } finally {
+    first.close();
+  }
+  const reopened = open();
+  try {
+    for (const owner of ["a", "b"]) {
+      const id = links.get(owner)!;
+      assert.equal((await reopened.call("task", undefined, id)).status, 200);
+      assert.equal((await reopened.call("submit", undefined, id, answer)).status, 200);
+      assert.equal((await reopened.call("submit", undefined, id, { ...answer, name: "Changed" })).status, 409);
+      const shelf = hostedShelf((await reopened.call("library", owner)).body);
+      assert.deepEqual(shelf.tasks.map((task) => task.table.length), [1]);
+      assert.deepEqual(shelf.reports.map((report) => report.title), [`Assignment · ${owner}`]);
+      assert.equal((await reopened.call("report", owner === "a" ? "b" : "a", shelf.reports[0].id)).status, 404);
+      assert.equal((await reopened.call("report", owner, shelf.reports[0].id)).status, 200);
+    }
+  } finally {
+    reopened.close();
+  }
+});
+
 async function seedMixedReports({
   call,
   ok,
