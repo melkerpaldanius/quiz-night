@@ -12,6 +12,7 @@
         "name": "server",
         "patterns": [
           "src/api.ts",
+          "src/bundledAssets.ts",
           "src/game.ts",
           "src/hostedNode.ts",
           "src/hostedRoom.ts",

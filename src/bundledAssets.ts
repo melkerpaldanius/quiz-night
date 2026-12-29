@@ -1,0 +1,30 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+export function bundledAssets() {
+  const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+  // Inline CSS so phones need fewer requests when joining a room.
+  const css = readFileSync(join(dist, "app.css"), "utf8");
+  const html = readFileSync(join(dist, "index.html"), "utf8").replace(
+    /<link rel="stylesheet" href="\/app\.css"\s*\/?>/,
+    () => "<style>" + css + "</style>",
+  );
+  return (
+    [
+      [["/", "/index.html"], "html", Buffer.from(html)],
+      ["/app.js", "js", readFileSync(join(dist, "app.js"))],
+      ["/qr.js", "js", readFileSync(join(dist, "qr.js"))],
+      ["/quiz-file.js", "js", readFileSync(join(dist, "quiz-file.js"))],
+      ["/app.css", "css", Buffer.from(css)],
+    ] satisfies [string | string[], string, Buffer][]
+  ).map(([path, mime, content]) => ({
+    path,
+    mime,
+    content,
+    compressed: gzipSync(content),
+    tag: 'W/"' + createHash("sha256").update(content).digest("hex") + '"',
+  }));
+}

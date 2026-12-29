@@ -580,3 +580,32 @@ test("hosted HTTP and room flows share owner-scoped SQLite data", async (t) => {
   );
   await verifyHttpReportOwnership(apiBase);
 });
+
+test("hosted reference serves only built frontend assets", async (t) => {
+  const { apiBase } = await hostedRoundTripFixture(t);
+  for (const [path, type] of [["/", "text/html"], ["/index.html", "text/html"], ["/app.js", "javascript"], ["/qr.js", "javascript"], ["/quiz-file.js", "javascript"], ["/app.css", "text/css"]]) {
+    const response = await fetch(apiBase + path);
+    assert.equal(response.status, 200, path);
+    assert.ok(response.headers.get("content-type")?.includes(type));
+    assert.equal(response.headers.get("cache-control"), "private, no-cache");
+    assert.equal(response.headers.get("x-frame-options"), "DENY");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.ok(response.headers.get("content-security-policy")?.includes("connect-src 'self';"));
+    const tag = response.headers.get("etag");
+    assert.ok(tag);
+    assert.ok((await response.text()).length);
+    assert.equal((await fetch(apiBase + path, { headers: { "If-None-Match": tag } })).status, 304);
+  }
+  for (const path of ["/photos/secret", "/src/server.ts", "/dist/", "/unknown"]) assert.equal((await fetch(apiBase + path)).status, 404);
+  const compressed = await fetch(apiBase + "/app.js", { headers: { "Accept-Encoding": "gzip" } });
+  assert.equal(compressed.headers.get("content-encoding"), "gzip");
+  assert.ok((await compressed.text()).length);
+  const uncompressed = await fetch(apiBase + "/app.js", { headers: { "Accept-Encoding": "gzip;q=0" } });
+  assert.equal(uncompressed.headers.get("content-encoding"), null);
+  const head = await fetch(apiBase + "/app.js", { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  const invalid = await fetch(apiBase + "/app.js", { headers: { "Accept-Encoding": "gzip;q=garbage" } });
+  assert.equal(invalid.headers.get("content-encoding"), null);
+});
