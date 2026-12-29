@@ -1,16 +1,24 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Readable } from "node:stream";
 import { test, type TestContext } from "node:test";
 import { Server, type Socket as ServerSocket } from "socket.io";
 import { io, type Socket } from "socket.io-client";
 import { hostedRoom, useHostedSocketAdmission } from "../src/hostedRoom.ts";
+import { createHostedApi } from "../src/api.ts";
+import { hostedHttpHandler } from "../src/hostedHttp.ts";
 import { asyncQuizStorage, OwnerScopedStore } from "../src/store.ts";
 import { ownerScopedReports } from "../src/liveReportStorage.ts";
+import { scopedSessions } from "../src/submissions.ts";
 import {
   composeIdentity,
   type AccountId,
@@ -104,7 +112,7 @@ function trustRoomHosts(server: Server, leaseMs: number) {
     },
   });
   useHostedSocketAdmission(server, identity, { leaseMs });
-  return { sessions, pending, unavailable, lookups };
+  return { identity, sessions, pending, unavailable, lookups };
 }
 
 function registerHostedRoom(
@@ -215,6 +223,163 @@ async function roomFixture(
   return { connect, startClient, a, b, db, selected, ...auth };
 }
 
+function webRequest(incoming: IncomingMessage) {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(incoming.headers))
+    if (value !== undefined)
+      headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+  const method = incoming.method ?? "GET";
+  const body =
+    method === "GET" || method === "HEAD"
+      ? undefined
+      : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>);
+  return new Request(
+    new URL(incoming.url ?? "/", `http://${headers.get("host")}`),
+    {
+      method,
+      headers,
+      ...(body && { body, duplex: "half" as const }),
+    },
+  );
+}
+
+async function forwardHostedRequest(
+  incoming: IncomingMessage,
+  outgoing: ServerResponse,
+  handle: ReturnType<typeof hostedHttpHandler>,
+) {
+  try {
+    const response = await handle(webRequest(incoming));
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  } catch (error) {
+    outgoing.destroy(
+      error instanceof Error ? error : new Error("HTTP bridge failed"),
+    );
+  }
+}
+
+async function hostedRoundTripFixture(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-hosted-roundtrip-"));
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  const { a, b } = createStores(dir);
+  const socketHttp = createServer();
+  const socketServer = new Server(socketHttp);
+  const { identity } = trustRoomHosts(socketServer, 30_000);
+  registerHostedRoom(socketServer, a, b, db, []);
+  const sessions = scopedSessions(db, a);
+  const api = createHostedApi({
+    identity,
+    guestSessions: sessions.guest,
+    now: () => 1,
+    async ownerData(owner) {
+      const store = owner === "a" ? a : b;
+      return {
+        store: asyncQuizStorage(store),
+        hostSessions: sessions.host(owner),
+      };
+    },
+  });
+  const handle = hostedHttpHandler(api);
+  const apiHttp = createServer((incoming, outgoing) => {
+    void forwardHostedRequest(incoming, outgoing, handle);
+  });
+  socketHttp.listen(0, "127.0.0.1");
+  apiHttp.listen(0, "127.0.0.1");
+  await Promise.all([
+    once(socketHttp, "listening"),
+    once(apiHttp, "listening"),
+  ]);
+  const socketAddress = socketHttp.address();
+  const apiAddress = apiHttp.address();
+  assert.ok(socketAddress && typeof socketAddress === "object");
+  assert.ok(apiAddress && typeof apiAddress === "object");
+  const clients: Socket[] = [];
+  t.after(async () => {
+    clients.forEach((client) => client.disconnect());
+    await Promise.all([
+      new Promise<void>((resolve) => socketServer.close(() => resolve())),
+      new Promise<void>((resolve, reject) =>
+        apiHttp.close((error) => (error ? reject(error) : resolve())),
+      ),
+    ]);
+    a.close();
+    b.close();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return {
+    apiBase: `http://127.0.0.1:${apiAddress.port}`,
+    connect: (token: string | undefined) =>
+      connectRoomClient(startRoomClient(socketAddress.port, clients, token)),
+    a,
+    b,
+    db,
+  };
+}
+
+async function hostedPost(
+  base: string,
+  action: string,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  return fetch(`${base}/api/${action}`, {
+    method: "POST",
+    headers: {
+      Origin: "https://quiz.test",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+async function verifyHttpQuizOwnership(base: string) {
+  const beforeSave = await hostedPost(base, "quiz", "verified-a", {
+    id: "same",
+  });
+  const { version } = (await beforeSave.json()) as { version: string };
+  const quizA = draft({
+    id: "same",
+    title: "Saved for A",
+    questions: [question()],
+  });
+  const saved = await hostedPost(base, "save", "verified-a", {
+    id: "same",
+    quiz: quizA,
+    version,
+  });
+  assert.equal(saved.status, 200);
+  const readA = await hostedPost(base, "quiz", "verified-a", { id: "same" });
+  const readB = await hostedPost(base, "quiz", "verified-b", { id: "same" });
+  assert.equal(
+    ((await readA.json()) as { quiz: { title: string } }).quiz.title,
+    "Saved for A",
+  );
+  assert.equal(
+    ((await readB.json()) as { quiz: { title: string } }).quiz.title,
+    "B",
+  );
+}
+
+async function verifyHttpReportOwnership(base: string) {
+  const shelf = await hostedPost(base, "library", "verified-a", {});
+  const reports = ((await shelf.json()) as { reports: { id: string }[] }).reports;
+  assert.equal(reports.length, 1);
+  const reportId = reports[0].id;
+  const reportA = await hostedPost(base, "report", "verified-a", {
+    id: reportId,
+  });
+  assert.equal(reportA.status, 200);
+  assert.equal(((await reportA.json()) as { title: string }).title, "Saved for A");
+  assert.equal(
+    (await hostedPost(base, "report", "verified-b", { id: reportId })).status,
+    404,
+  );
+}
+
 function identityLookupCount(lookups: Map<string, number>) {
   return [...lookups.values()].reduce((count, calls) => count + calls, 0);
 }
@@ -266,6 +431,7 @@ async function verifyHostResults(
   b: OwnerScopedStore,
   db: DatabaseSync,
   sendEvent: Send,
+  expectedTitle = "A",
 ) {
   const results = new Promise<State>((resolve) => {
     const listener = (state: State) => {
@@ -288,7 +454,7 @@ async function verifyHostResults(
   );
   const reportsA = (await ownerScopedReports(db, a, "a").list()).reports;
   assert.equal(reportsA.length, 1);
-  assert.equal(reportsA[0].title, "A");
+  assert.equal(reportsA[0].title, expectedTitle);
   assert.equal((await ownerScopedReports(db, b, "b").list()).reports.length, 0);
 }
 
@@ -436,4 +602,26 @@ test("a later middleware denial never starts host revalidation", async (t) => {
   });
   await new Promise((resolve) => setTimeout(resolve, leaseMs * 2));
   assert.equal(lookups.get("verified-a"), 1);
+});
+
+test("hosted HTTP and room flows share owner-scoped SQLite data", async (t) => {
+  const { apiBase, connect, a, b, db } = await hostedRoundTripFixture(t);
+  await verifyHttpQuizOwnership(apiBase);
+  const hostA = await connect("verified-a");
+  const hostB = await connect("verified-b");
+  const guest = await connect(undefined);
+  const pin = await startOwnedRoom(hostA, hostB, send);
+  await verifyGuestQuestionAndVote(hostA, guest, pin, send);
+  await verifyHostResults(
+    hostA,
+    hostB,
+    guest,
+    pin,
+    a,
+    b,
+    db,
+    send,
+    "Saved for A",
+  );
+  await verifyHttpReportOwnership(apiBase);
 });
