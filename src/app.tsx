@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   RefreshCw,
 } from "lucide-react";
+import { acquireLocalCredentials } from "./localCredentials.ts";
 import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
 import { EndsBoard } from "./Ends.tsx";
@@ -1362,13 +1363,20 @@ async function start() {
         exit={() => {}}
       />,
     );
-  if (location.hash.startsWith("#pair=")) {
-    const key = location.hash.slice(6);
-    history.replaceState({}, "", "/");
-    token = sessionStorage.host = (await api("redeem", { key })).token;
-  }
-  if (pin === null)
-    token = (await api("bootstrap")).token || sessionStorage.host || "";
+  await acquireLocalCredentials({
+    hash: location.hash,
+    pin,
+    clearHash: () => history.replaceState({}, "", "/"),
+    redeem: async (key) => (await api("redeem", { key })).token,
+    bootstrap: async () => (await api("bootstrap")).token,
+    readStored: () => sessionStorage.host,
+    saveStored: (value) => {
+      sessionStorage.host = value;
+    },
+    setToken: (value) => {
+      token = value;
+    },
+  });
   socket.auth = { token };
   socket.connect();
   if (token) {
