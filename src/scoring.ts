@@ -144,6 +144,7 @@ export function points(
   q: Question,
   a: Answer,
   remainingFraction: number,
+  speedMode?: "wide",
 ): number {
   if (!valid(q, a) || !isScored(q)) return 0;
   const key =
@@ -173,7 +174,11 @@ export function points(
   }
   return correct
     ? worth(q) *
-        Math.round(500 + 500 * Math.max(0, Math.min(1, remainingFraction)))
+        Math.round(
+          (speedMode === "wide" ? 1 : 500) +
+            (speedMode === "wide" ? 999 : 500) *
+              Math.max(0, Math.min(1, remainingFraction)),
+        )
     : 0;
 }
 

@@ -76,12 +76,14 @@ export function voteRule(q: Question) {
 
 // What players should know before the first question.
 export const secretRule = "The standings are secret until the podium.";
-export function lobbyRules({ samePoints, secret, untimed }: State) {
+export function lobbyRules({ samePoints, speedMode, secret, untimed }: State) {
   const speed = untimed
     ? "No time limit. Same points for everyone."
     : samePoints
       ? "Same points for everyone. No need to rush."
-      : "Faster answers earn more points.";
+      : speedMode === "wide"
+        ? "Faster correct answers earn 1–1,000 points."
+        : "Faster answers earn more points.";
   return secret ? [speed, secretRule] : [speed];
 }
 

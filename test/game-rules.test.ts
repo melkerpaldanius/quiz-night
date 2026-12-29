@@ -1033,3 +1033,24 @@ test("a host hides an open answer everywhere and brings it back", async () => {
   assert.equal(game.control("moderate", { word: null }).error, undefined);
   await until(() => count().every((n) => n === 2));
 });
+
+test("wide speed uses server receipt, rejects retries and keeps the deadline", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const game = party(
+    room([item()], { quiz: { speedMode: "wide" } }),
+    "Ari",
+    "Bo",
+  );
+  assert.equal(game.state().speedMode, "wide");
+  game.next();
+  now += 10_000;
+  const vote = { index: 0, answer: [0] };
+  assert.equal(game.phones[0].send("vote", vote).myCorrect, true);
+  assert.match(game.phones[0].send("vote", vote).error ?? "", /Already voted/);
+  now += 10_000;
+  assert.match(game.phones[1].send("vote", vote).error ?? "", /closed/i);
+  game.next();
+  await untilPhase(game.state, "results");
+  assert.equal(game.state().results![0].points, 501);
+});

@@ -468,12 +468,16 @@ function GameSettings({ state }: { state: Pick<Draft, "draft" | "edit"> }) {
     <>
       <select
         aria-label="Points"
-        value={draft.samePoints ? "same" : "speed"}
+        value={draft.samePoints ? "same" : (draft.speedMode ?? "speed")}
         onChange={(e) =>
-          edit({ samePoints: e.target.value === "same" || undefined })
+          edit({
+            samePoints: e.target.value === "same" || undefined,
+            speedMode: e.target.value === "wide" ? "wide" : undefined,
+          })
         }
       >
         <option value="speed">Faster answers earn more</option>
+        <option value="wide">Faster answers earn 1–1,000 points</option>
         <option value="same">Same points for everyone</option>
       </select>
       <select
@@ -494,6 +498,7 @@ function GameSettings({ state }: { state: Pick<Draft, "draft" | "edit"> }) {
 const noSettings = {
   tune: undefined,
   samePoints: undefined,
+  speedMode: undefined,
   secret: undefined,
   image: undefined,
 };

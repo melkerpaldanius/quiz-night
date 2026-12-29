@@ -173,6 +173,8 @@ try {
     ...first.questions[0].options.slice(0, 2),
   ])
     assert.match(item.image, /^data:image\/jpeg;base64,/);
+  await label("Points").selectOption("wide");
+  assert.equal((await save()).speedMode, "wide");
   await label("Quiz title").fill("Changed");
   const importQuiz = () =>
     label("Import quiz").setInputFiles({
@@ -184,6 +186,7 @@ try {
   await confirmDialog(page, message, false, importQuiz);
   assert.equal(await label("Quiz title").inputValue(), "Changed");
   await confirmDialog(page, message, true, importQuiz);
+  assert.equal(await label("Points").inputValue(), "speed");
   assert.deepEqual(await save(), first);
   await click("Copy quiz");
   const copy = await label("Quiz JSON").inputValue();

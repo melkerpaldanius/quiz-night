@@ -73,6 +73,7 @@ const schema = z.object({
   music: z.boolean(),
   tune: z.enum(Object.keys(tuneNames) as Tune[]).optional(),
   samePoints: z.boolean().optional(),
+  speedMode: z.literal("wide").optional(),
   secret: z.boolean().optional(),
   image,
   questions: z

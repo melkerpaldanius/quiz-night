@@ -556,6 +556,7 @@ pub struct Rules {
     pub tune: u8,
     pub cover: bool,
     pub same_points: bool,
+    pub wide_speed: bool,
     pub secret: bool,
 }
 
@@ -571,6 +572,9 @@ pub fn quiz_with(rules: Rules, id: &str, title: &str, items: &[Item]) -> Value {
     }
     if rules.same_points {
         quiz["samePoints"] = json!(true);
+    }
+    if rules.wide_speed {
+        quiz["speedMode"] = json!("wide");
     }
     if rules.secret {
         quiz["secret"] = json!(true);

@@ -1229,7 +1229,11 @@ impl Model {
         } else {
             left as f64 / total as f64
         };
-        let worth = item.worth() * (500.0 + 500.0 * share).round() as i64;
+        let worth = item.worth() * (if g.rules.wide_speed {
+            1.0 + 999.0 * share
+        } else {
+            500.0 + 500.0 * share
+        }).round() as i64;
         let right = item.scored() && pick == Pick::Right;
         let elapsed = (item.scored() && !same).then_some(total - left);
         g.players[player].vote = Some(Vote {
@@ -1545,6 +1549,11 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
         view["samePoints"] == true,
         g.untimed || g.rules.same_points,
         "points on device {dev}"
+    );
+    assert_eq!(
+        view["speedMode"] == "wide",
+        g.rules.wide_speed,
+        "speed mode on device {dev}"
     );
     assert_eq!(view["secret"] == true, secret, "secrecy on device {dev}");
     standings_match(g, dev, view, secret);

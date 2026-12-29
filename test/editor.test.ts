@@ -383,3 +383,20 @@ test("the file of a quiz reads back as the same quiz, and a broken one gives non
   assert.deepEqual(validate(JSON.parse(await file.text())), quiz);
   assert.throws(() => quizFile({ ...quiz, title: "" }));
 });
+
+test("wide speed survives export and import while old quizzes remain classic", async () => {
+  const quiz = {
+    id: "synthetic",
+    title: "Round",
+    theme: "#005050",
+    music: false,
+    questions: parsePaste("Question?\n* Yes\nNo"),
+  };
+  assert.equal(validate(quiz).speedMode, undefined);
+  const wide = { ...quiz, speedMode: "wide" as const };
+  assert.deepEqual(
+    validate(JSON.parse(await quizFile(wide).text()), { fromFile: true }),
+    wide,
+  );
+  assert.throws(() => validate({ ...quiz, speedMode: "other" }));
+});

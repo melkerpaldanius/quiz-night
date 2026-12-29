@@ -670,3 +670,17 @@ test("anonymous votes keep their multiplicity and contain only public fields", (
     { question, participants: 4, results: publicVotes },
   ]);
 });
+
+test("wide speed approval and undo use the original response time", (t) => {
+  const game = evening(t, [text()], ["Ari", "Bo"], { quiz: { speedMode: "wide" } });
+  game.next();
+  game.wait(10_000);
+  game.type(game.phones[0], "Bethoven");
+  game.type(game.phones[1], "Beethoven");
+  game.reveal();
+  assert.deepEqual(game.scores(), { Bo: 501, Ari: 0 });
+  game.ok("Bethoven");
+  assert.deepEqual(game.scores(), { Ari: 501, Bo: 501 });
+  game.ok("Bethoven", false);
+  assert.deepEqual(game.scores(), { Bo: 501, Ari: 0 });
+});
