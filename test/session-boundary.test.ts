@@ -4,7 +4,11 @@ import { DatabaseSync } from "node:sqlite";
 import { createApi } from "../src/api.ts";
 import { composeIdentity } from "../src/identity.ts";
 import { starters } from "../src/starter.ts";
-import { localSessions, type SessionStorage } from "../src/submissions.ts";
+import {
+  localSessions,
+  scopedSessions,
+  type SessionStorage,
+} from "../src/submissions.ts";
 import type { AsyncQuizStorage } from "../src/store.ts";
 import { draft, question } from "./evening.ts";
 
@@ -345,4 +349,118 @@ test("host and guest session operations use their separately supplied adapters",
   assert.equal((await api("task", call("guest-task"))).status, 200);
   assert.equal((await api("stop", call("host-task", "paired"))).status, 200);
   assert.ok(await guest.assignment("guest-task"));
+});
+
+function scopedApis(db: DatabaseSync, now: () => number) {
+  const codec = { encode: JSON.stringify, decode: JSON.parse };
+  const scoped = scopedSessions(db, codec);
+  function forOwner(owner: string) {
+    const hosts = new Set([owner]);
+    const api = createApi({
+      hostSessions: scoped.host(owner),
+      guestSessions: scoped.guest,
+      store: {
+        ...emptyQuizzes,
+        list: async () => [],
+        get: async () => draft({ title: owner, questions: [question()] }),
+      },
+      hosts,
+      secret: owner,
+      identity: composeIdentity({ profile: "local", hosts }),
+      port: () => 0,
+      now,
+    });
+    return (
+      action: string,
+      id = "",
+      body: Record<string, unknown> = {},
+      token = owner,
+    ) => api(action, { id, body, token, laptop: false });
+  }
+  return { a: forOwner("owner-a"), b: forOwner("owner-b") };
+}
+
+test("scoped APIs bind guest receipts, attempts and reports to the link owner", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(
+    "CREATE TABLE tasks(id TEXT PRIMARY KEY, body TEXT); CREATE TABLE reports(body TEXT)",
+  );
+  const codec = { encode: JSON.stringify, decode: JSON.parse };
+  const legacy = localSessions(db, codec, () => {});
+  await legacy.add("legacy", draft({ questions: [question()] }));
+  let now = 1;
+  const { a, b } = scopedApis(db, () => now);
+  const id = (await a("assign", "quiz")).body as { id: string };
+  const other = (await b("assign", "quiz")).body as { id: string };
+  assert.equal((await b("task", "legacy", {}, "")).status, 404);
+  assert.ok(await legacy.assignment("legacy"));
+  assert.equal(await legacy.assignment(id.id), undefined);
+  const task = await b("task", id.id, {}, "");
+  assert.equal((task.body as { title: string }).title, "owner-a");
+  assert.deepEqual(
+    (task.body as { questions: { correct: unknown }[] }).questions[0].correct,
+    [],
+  );
+  assert.equal((await b("lastDate", id.id, { until: 10 })).status, 404);
+  assert.equal((await b("stop", id.id)).status, 200);
+  const submission = { ...submitCall.body };
+  const saved = await b("submit", id.id, submission, "");
+  assert.equal(saved.status, 200);
+  assert.equal((await a("submit", other.id, submission, "")).status, 200);
+  assert.equal((await a("lastDate", id.id, { until: 10 })).status, 200);
+  now = 10;
+  assert.equal((await b("task", id.id, {}, "")).status, 410);
+  assert.deepEqual(await b("submit", id.id, submission, ""), saved);
+  assert.equal(
+    (await b("submit", id.id, { ...submission, name: "Changed" }, "")).status,
+    409,
+  );
+  assert.equal(
+    (await b("submit", id.id, { ...submission, attemptId: "b".repeat(32) }, ""))
+      .status,
+    410,
+  );
+  const shelf = (await a("library", "", { summaries: true })).body as {
+    tasks: { id: string; table: unknown[] }[];
+    reports: { id: string; title: string }[];
+  };
+  assert.deepEqual(
+    shelf.tasks.map(({ id, table }) => [id, table.length]),
+    [[id.id, 1]],
+  );
+  assert.deepEqual(
+    shelf.reports.map(({ title }) => title),
+    ["Assignment · owner-a"],
+  );
+  assert.equal((await b("report", shelf.reports[0].id)).status, 404);
+  assert.equal((await a("report", shelf.reports[0].id)).status, 200);
+  await a("stop", id.id);
+  assert.equal((await b("task", id.id, {}, "")).status, 404);
+  assert.equal((await a("report", shelf.reports[0].id)).status, 200);
+});
+
+test("a rejected scoped report rolls back its attempt and receipt", async () => {
+  using db = new DatabaseSync(":memory:");
+  const { a, b } = scopedApis(db, () => 1);
+  const { id } = (await a("assign", "quiz")).body as { id: string };
+  const { id: other } = (await b("assign", "quiz")).body as { id: string };
+  const submission = submitCall.body;
+  assert.equal((await b("submit", other, submission, "")).status, 200);
+  db.exec(`CREATE TRIGGER reject_scoped_report BEFORE INSERT ON scoped_reports
+    WHEN NEW.owner='owner-a' BEGIN SELECT RAISE(ABORT, 'report rejected'); END`);
+  await assert.rejects(b("submit", id, submission, ""), /report rejected/);
+  const before = (await a("library", "", { summaries: true })).body as {
+    tasks: { table: unknown[] }[];
+    reports: unknown[];
+  };
+  assert.deepEqual([before.tasks[0].table, before.reports], [[], []]);
+  db.exec("DROP TRIGGER reject_scoped_report");
+  assert.equal(
+    (await b("submit", id, { ...submission, name: "Retry" }, "")).status,
+    200,
+  );
+  const after = (await a("library", "", { summaries: true }))
+    .body as typeof before;
+  assert.equal(after.tasks[0].table.length, 1);
+  assert.equal(after.reports.length, 1);
 });
