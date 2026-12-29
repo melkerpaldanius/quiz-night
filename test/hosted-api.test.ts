@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { createApi, createHostedApi } from "../src/api.ts";
+import { hostedHttpHandler } from "../src/hostedHttp.ts";
 import {
   composeIdentity,
   type AccountId,
@@ -173,6 +174,109 @@ test("hosted actions bind both adapters to the verified owner", async () => {
     ).status,
     200,
   );
+});
+
+function assignmentImage(name: string) {
+  return (
+    "data:image/png;base64," +
+    Buffer.concat([
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+        "base64",
+      ),
+      Buffer.from(name),
+    ]).toString("base64")
+  );
+}
+
+async function hostedImageRequest(
+  handle: ReturnType<typeof hostedHttpHandler>,
+  action: string,
+  body: object,
+  credential?: string,
+) {
+  const response = await handle(
+    new Request(origin + "/api/" + action, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        ...(credential && { Authorization: "Bearer " + credential }),
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  return response.json();
+}
+
+function assignmentImageFixture() {
+  const cover = assignmentImage("cover");
+  const prompt = assignmentImage("prompt");
+  const choiceA = assignmentImage("choice-a");
+  const choiceB = assignmentImage("choice-b");
+  const reveal = assignmentImage("reveal");
+  const privateImage = assignmentImage("other-owner");
+  const quiz = draft({
+    id: "shared",
+    title: "Owner A",
+    image: cover,
+    questions: [
+      question({
+        image: prompt,
+        options: [
+          { text: "A", image: choiceA },
+          { text: "B", image: choiceB },
+        ],
+        correct: [1],
+        meme: { image: reveal, text: "Secret reveal", motion: "pop" },
+      }),
+    ],
+  });
+  return { quiz, prompt, choiceA, choiceB, privateImage };
+}
+
+test("hosted assignment exposes question images but not owner or reveal data", async () => {
+  const { call } = fixture();
+  const handle = hostedHttpHandler(call);
+  const { quiz, prompt, choiceA, choiceB, privateImage } =
+    assignmentImageFixture();
+  await hostedImageRequest(
+    handle,
+    "save",
+    {
+      quiz,
+    },
+    "a",
+  );
+  await hostedImageRequest(
+    handle,
+    "save",
+    {
+      quiz: draft({ id: "shared", title: "Other owner", image: privateImage }),
+    },
+    "b",
+  );
+  const { id } = (await hostedImageRequest(
+    handle,
+    "assign",
+    { id: "shared" },
+    "a",
+  )) as {
+    id: string;
+  };
+  const task = (await hostedImageRequest(handle, "task", { id })) as Quiz;
+  assert.equal(task.title, "Owner A");
+  assert.equal(task.image, undefined);
+  assert.equal(task.questions[0].image, prompt);
+  assert.deepEqual(
+    task.questions[0].options.map((option) => option.image).sort(),
+    [choiceA, choiceB].sort(),
+  );
+  assert.deepEqual(task.questions[0].correct, []);
+  assert.equal(task.questions[0].meme, undefined);
+  assert.equal(JSON.stringify(task).includes(privateImage), false);
+  assert.equal(JSON.stringify(task).includes("Other owner"), false);
 });
 
 test("hosted API fails closed and does not offer local actions", async () => {
