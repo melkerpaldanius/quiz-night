@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { io, type Socket } from "socket.io-client";
 import type { Quiz, State, Report } from "../src/types.ts";
-import { games } from "../src/game.ts";
+import { createRoom, games } from "../src/game.ts";
 import type { LiveReportWriter } from "../src/liveReport.ts";
 import { localReportWriter } from "../src/liveReportStorage.ts";
 import { item } from "./question.ts";
@@ -1453,4 +1453,44 @@ test("request listener acknowledges a rejected async handler", async () => {
   );
   const reply = await new Promise((resolve) => receive({}, resolve));
   assert.deepEqual(reply, { error: "Game unavailable" });
+});
+
+test("a structural room connection handles requests, live authority and teardown", async () => {
+  const handlers = new Map<string, (...args: any[]) => void>();
+  const outgoing: string[] = [];
+  const socket = {
+    id: "host",
+    connected: true,
+    data: { principal: localPrincipal(true) },
+    on(event: string, handler: (...args: any[]) => void) {
+      handlers.set(event, handler);
+    },
+    emit(event: string) {
+      outgoing.push(event);
+      return true;
+    },
+  };
+  const room = createRoom(
+    () => quiz,
+    () => ({ status: "committed", id: "report" }),
+  );
+  room.connect(socket);
+  const request = (event: string, body: object = {}) =>
+    new Promise<any>((resolve) => handlers.get(event)!(body, resolve));
+  const { pin } = await request("start", { id: quiz.id });
+  assert.match(pin, /^\d{6}$/);
+  assert.equal((await request("active")).pin, pin);
+  socket.data.principal = localPrincipal(false);
+  assert.equal((await request("active")).error, "Host only");
+  socket.connected = false;
+  handlers.get("disconnect")!();
+  room.shutdown();
+  assert.ok(outgoing.includes("state"));
+  assert.equal((await request("active")).error, "Host only");
+  socket.data.principal = localPrincipal(true);
+  socket.connected = true;
+  assert.equal(
+    (await request("start", { id: quiz.id })).error,
+    "Game unavailable",
+  );
 });
