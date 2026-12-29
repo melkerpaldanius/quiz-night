@@ -26,6 +26,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { acquireLocalCredentials } from "./localCredentials.ts";
+import { renewCredentials } from "./credentialRenewal.ts";
 import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
 import { EndsBoard } from "./Ends.tsx";
@@ -98,16 +99,26 @@ const post = (action: string, body: object) =>
     },
     body: JSON.stringify(body),
   });
-// A restarted server knows no page. The host computer gets new access without
-// a reload, which would lose an open draft. Paired devices have to pair again.
+// The local policy uses loopback bootstrap and refreshes its network addresses.
+// A hosted composition can provide its own trusted source and reconnect action.
+const credentialPolicy = {
+  async refresh() {
+    const res = await post("bootstrap", {});
+    return res.ok ? (await res.json()).token : undefined;
+  },
+  reconnected: () => void api("network").catch(() => {}),
+};
+
 async function renewAccess() {
-  const res = await post("bootstrap", {});
-  const fresh = res.ok && (await res.json()).token;
-  if (!fresh || fresh === token) return false;
-  token = fresh;
-  socket.auth = { token };
-  socket.disconnect().connect();
-  return true;
+  return renewCredentials(
+    () => token,
+    credentialPolicy.refresh,
+    (fresh) => {
+      token = fresh;
+      socket.auth = { token };
+      socket.disconnect().connect();
+    },
+  );
 }
 async function api(action: string, body: object = {}) {
   let res = await post(action, body);
@@ -1381,7 +1392,7 @@ async function start() {
   socket.connect();
   if (token) {
     // Back after a dropout, or after a restart that needs new access.
-    socket.io.on("reconnect", () => void api("network").catch(() => {}));
+    socket.io.on("reconnect", credentialPolicy.reconnected);
     root.render(<Home initial={await loadLibrary()} />);
   } else {
     // Pasting a pairing link on the PIN page changes only the URL fragment.
