@@ -22,6 +22,7 @@ import {
   scopedSessions,
   type HostSessions,
 } from "../src/submissions.ts";
+import { ownerScopedReports } from "../src/liveReportStorage.ts";
 import type { Quiz, Report } from "../src/types.ts";
 import { draft, question } from "./evening.ts";
 
@@ -286,13 +287,21 @@ async function sqliteFixture(t: TestContext) {
     assert.equal(result.status, 200);
     return result.body;
   };
-  return { call, ok, legacy, local };
+  return {
+    call,
+    ok,
+    legacy,
+    local,
+    db,
+    live: (owner: string) => ownerScopedReports(db, local, owner),
+  };
 }
 
 type Shelf = {
   quizzes: Quiz[];
   tasks: { id: string; table: unknown[] }[];
-  reports: { id: string; title: string }[];
+  reports: { id: string; title: string; date: string }[];
+  warnings: string[];
 };
 
 function hostedShelf(body: unknown) {
@@ -361,4 +370,96 @@ test("hosted API composes scoped SQLite quizzes, guest assignments and host repo
   assert.equal(local.get("shared")?.title, "Local only");
   for (const name of ["pair", "bootstrap", "redeem", "network", "generate"])
     assert.equal((await call(name, "a")).status, 404);
+});
+
+async function seedMixedReports({
+  call,
+  ok,
+  db,
+  live,
+}: Awaited<ReturnType<typeof sqliteFixture>>) {
+  await ok(call("save", "a", "shared", { quiz: quiz("A") }));
+  const { id: link } = (await ok(call("assign", "a", "shared"))) as {
+    id: string;
+  };
+  await ok(call("submit", undefined, link, { name: "Guest", answers: [[0]] }));
+  const initial = hostedShelf(await ok(call("library", "a")));
+  const key = initial.reports[0].id.replace(/^assignment:/, "");
+  const report: Report = {
+    title: "A live",
+    date: "2099-01-01T00:00:00.000Z",
+    ranks: [],
+    rounds: [],
+  };
+  const committed = live("a").save(report, key);
+  assert.equal(committed.status, "committed");
+  assert.deepEqual(live("a").save(report, key), committed);
+  assert.equal(
+    live("a").save({ ...report, title: "Changed" }, key).status,
+    "conflict",
+  );
+  assert.equal(
+    live("b").save({ ...report, title: "B live" }, key).status,
+    "committed",
+  );
+  live("a").save(
+    { ...report, title: "A older", date: "2000-01-01T00:00:00.000Z" },
+    "older",
+  );
+  live("a").save(
+    { ...report, title: "A tied", date: initial.reports[0].date },
+    "tied",
+  );
+  db.prepare("INSERT INTO reports VALUES (?)").run(
+    JSON.stringify({ ...report, title: "Local" }),
+  );
+  db.prepare("INSERT INTO scoped_reports VALUES (?,?)").run("{}", "a");
+  db.prepare("INSERT INTO owner_reports VALUES (?,?,?,?)").run(
+    "b",
+    "bad",
+    "digest",
+    "{}",
+  );
+  return { link, key };
+}
+
+test("hosted library combines disjoint assignment and live report IDs per owner", async (t) => {
+  const fixture = await sqliteFixture(t);
+  const { call, ok, legacy } = fixture;
+  const { link, key } = await seedMixedReports(fixture);
+  const a = hostedShelf(await ok(call("library", "a")));
+  const b = hostedShelf(await ok(call("library", "b")));
+  assert.deepEqual(
+    a.reports.map(({ title }) => title),
+    ["A live", "Assignment · A", "A tied", "A older"],
+  );
+  assert.deepEqual(
+    b.reports.map(({ title }) => title),
+    ["B live"],
+  );
+  const [liveId, assignmentId] = a.reports.map(({ id }) => id);
+  assert.notEqual(liveId, assignmentId);
+  assert.equal(b.reports[0].id, liveId);
+  assert.equal(
+    ((await ok(call("report", "a", liveId))) as Report).title,
+    "A live",
+  );
+  assert.equal(
+    ((await ok(call("report", "b", liveId))) as Report).title,
+    "B live",
+  );
+  assert.equal((await call("report", "b", assignmentId)).status, 404);
+  assert.equal((await call("report", "a", key)).status, 404);
+  assert.deepEqual(a.warnings, ["Report 2 is damaged and cannot be shown."]);
+  assert.deepEqual(b.warnings, ["Report bad is damaged and cannot be shown."]);
+  assert.deepEqual(
+    (await legacy.library(1)).reports.map((row) => (row as { id: string }).id),
+    ["1"],
+  );
+  await ok(call("stop", "a", link));
+  assert.equal((await call("task", undefined, link)).status, 404);
+  assert.equal(
+    ((await ok(call("report", "a", assignmentId))) as Report).title,
+    "Assignment · A",
+  );
 });

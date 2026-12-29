@@ -117,7 +117,7 @@ export function ownerScopedReports(
     const row = find.get(owner, key);
     return row ? codec.decode<Report>(String(row.body)) : undefined;
   }
-  const list = () => scopedReportList(db, owner);
+  const list = async () => scopedReportList(db, owner);
   return { save, get, list };
 }
 
@@ -138,6 +138,7 @@ function summary(body: string, id: string) {
   if (
     typeof row.title !== "string" ||
     typeof row.date !== "string" ||
+    !Number.isFinite(Date.parse(row.date)) ||
     !Array.isArray(row.ranks) ||
     !row.ranks.every(scoredName) ||
     (row.teams !== undefined &&
@@ -161,19 +162,24 @@ function summary(body: string, id: string) {
   };
 }
 
-async function scopedReportList(db: DatabaseSync, owner: string) {
+function scopedReportList(db: DatabaseSync, owner: string) {
+  return storedReportSummaries(
+    db
+      .prepare(
+        "SELECT key AS id, body FROM owner_reports WHERE owner=? ORDER BY rowid DESC",
+      )
+      .all(owner),
+  );
+}
+
+export function storedReportSummaries(rows: Iterable<Record<string, unknown>>) {
   const warnings: string[] = [];
   const reports: ReturnType<typeof summary>[] = [];
-  const rows = db
-    .prepare(
-      "SELECT key, body FROM owner_reports WHERE owner=? ORDER BY rowid DESC",
-    )
-    .all(owner);
-  for (const { key, body } of rows) {
+  for (const { id, body } of rows) {
     try {
-      reports.push(summary(String(body), String(key)));
+      reports.push(summary(String(body), String(id)));
     } catch {
-      warnings.push(`Report ${key} is damaged and cannot be shown.`);
+      warnings.push(`Report ${id} is damaged and cannot be shown.`);
     }
   }
   return { reports, warnings };
