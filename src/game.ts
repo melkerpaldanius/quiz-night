@@ -28,7 +28,7 @@ import {
   valid,
   worth,
 } from "./scoring.ts";
-import { forPlayer, namesOnly } from "./secrecy.ts";
+import { forPlayer, namesOnly, visibleResults } from "./secrecy.ts";
 import {
   smallestTeam,
   teamNames,
@@ -40,7 +40,7 @@ import { readAnswer, readAs, seenAs } from "./text.ts";
 import { questionBox } from "./questionBox.ts";
 import { boxOrphans, readLobby } from "./lobbySnapshot.ts";
 import { validate } from "./quiz.ts";
-import { eachOnce, hasWord, hideWord, shownResult } from "./words.ts";
+import { eachOnce, hasWord, hideWord } from "./words.ts";
 
 type CancelTimeout = () => void;
 
@@ -131,6 +131,8 @@ type Session = {
   viewers: Map<Socket, Player | null>;
   pendingHostId?: string;
   rounds: Report["rounds"];
+  // After lock, only the round owns the results. This index stays server-side.
+  voteIndices?: Map<string, number>;
   // Who took part in the latest round, and where they stood before it.
   counted: { playerId: string; before: Standing }[];
   // Wrong answers that a host has approved for it, as people read them.
@@ -203,8 +205,19 @@ function shownTeams(g: Session) {
   return g.phase === "lobby" ? all : all.filter((t) => t.members.length);
 }
 
+function voteOf(g: Session, player: Player) {
+  const index = g.voteIndices?.get(player.id);
+  return index === undefined ? player.vote : latest(g).results[index];
+}
+
+function voteCount(g: Session) {
+  return (
+    g.voteIndices?.size ?? [...g.players.values()].filter((p) => p.vote).length
+  );
+}
+
 function voteStatus(g: Session, player?: Player | null) {
-  const vote = player?.vote;
+  const vote = player && voteOf(g, player);
   const privateAnswer =
     (g.phase === "question" || g.phase === "locked") &&
     isScored(g.quiz.questions[g.index]);
@@ -229,7 +242,7 @@ function progress({ quiz: { questions }, index }: Session) {
 }
 
 // What the shared screen shows now. Phones get a part of it.
-function describe(g: Session): State {
+function describe(g: Session, results?: Result[]): State {
   const {
     pin,
     phase,
@@ -250,7 +263,7 @@ function describe(g: Session): State {
     ranks: shownRanks(g),
     teams: shownTeams(g),
     secret: isSecret(g) || undefined,
-    count: [...g.players.values()].filter((p) => p.vote).length,
+    count: voteCount(g),
     closed: g.closed,
     cheersOff: g.cheersOff,
     auto: g.auto,
@@ -270,9 +283,7 @@ function describe(g: Session): State {
   if (phase === "locked") state.participants = latest(g).participants;
   if (phase === "results" || phase === "spotlight") {
     state.question = g.displayed;
-    state.results = latest(g).results.flatMap(
-      (result) => shownResult(result) ?? [],
-    );
+    state.results = results;
     state.participants = latest(g).participants;
   }
   return state;
@@ -285,23 +296,23 @@ function publish(g: Session, only?: Socket) {
     g.rosterChanged = false;
   }
   if (!only && g.cheers && g.phase !== "results") clearCheers(g);
-  const state = describe(g);
+  const visible =
+    g.phase === "results" || g.phase === "spotlight"
+      ? visibleResults(latest(g).results)
+      : undefined;
+  const state = describe(g, visible?.results);
   // Only the shared screen plays the sound and the meme, and the meme only once
   // the answer is out.
   const question = state.question && withoutClip(withoutMeme(state.question));
   function send(socket: Socket, player?: Player | null) {
+    const index = player && visible ? g.voteIndices?.get(player.id) : undefined;
+    const ownIndex =
+      index === undefined ? undefined : visible?.ownIndices[index];
     socket.emit(
       "state",
       player
         ? {
-            ...forPlayer(
-              state,
-              player.rank,
-              // Hidden words stay hidden from the one who sent them, too.
-              player.vote?.hidden
-                ? state.results?.find(({ name }) => name === player.rank.name)
-                : player.vote,
-            ),
+            ...forPlayer(state, player.rank, ownIndex),
             question,
             ...voteStatus(g, player),
             questionBox: g.questionBox.view(player.id),
@@ -331,7 +342,7 @@ function queueUpdate(g: Session, rosterChanged = false) {
     g.runtime,
     () => {
       if (g.phase === "lobby") return publish(g);
-      const count = [...g.players.values()].filter((p) => p.vote).length;
+      const count = voteCount(g);
       const changed = g.rosterChanged
         ? { ranks: shownRanks(g), teams: shownTeams(g) }
         : {};
@@ -373,7 +384,7 @@ function countedPlayers(g: Session): Player[] {
 function countRound(g: Session, players: Player[]) {
   const { after, previousOrder } = award(
     g.counted.map(({ before }) => before),
-    players.map((player) => player.vote?.points ?? 0),
+    players.map((player) => voteOf(g, player)?.points ?? 0),
     isScored(g.quiz.questions[g.index]),
   );
   g.previousOrder = previousOrder;
@@ -407,9 +418,10 @@ function approve(room: Room, g: Session, message: Message): Reply {
   const regraded = withApproved(question, g.approved);
   latest(g).question = withoutMeme(regraded);
   const players = countedPlayers(g);
-  for (const player of players)
-    if (player.vote)
-      player.vote.points = points(regraded, player.vote.answer, player.left!);
+  for (const player of players) {
+    const vote = voteOf(g, player);
+    if (vote) vote.points = points(regraded, vote.answer, player.left!);
+  }
   countRound(g, players);
   // Leave time to see the new standings.
   schedule(room, g);
@@ -460,11 +472,12 @@ function settlePopularVote(g: Session, question: Question, results: Result[]) {
 
 function recordRound(g: Session, players: Player[]) {
   let question = g.quiz.questions[g.index];
-  let results: Result[] = [];
-  for (const player of players) if (player.vote) results.push(player.vote);
+  let votes = players.flatMap(({ id, vote }) => (vote ? [{ id, vote }] : []));
   // Registration order could link an anonymous choice back to its author.
-  if (isNameless(question))
-    results = shuffle(results, g.runtime.anonymousRandom);
+  if (isNameless(question)) votes = shuffle(votes, g.runtime.anonymousRandom);
+  const results = votes.map(({ vote }) => vote);
+  g.voteIndices = new Map(votes.map(({ id }, index) => [id, index]));
+  for (const player of players) delete player.vote;
   if (question.type === "popular")
     question = settlePopularVote(g, question, results);
   if (isClosest(question)) settleClosest(question, results);
@@ -681,6 +694,7 @@ function startRound(room: Room, g: Session, index: number): Reply {
   g.index = index;
   g.previousOrder = undefined;
   g.approved = [];
+  g.voteIndices = undefined;
   for (const p of g.players.values()) {
     delete p.vote;
     delete p.rank.movement;
