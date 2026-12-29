@@ -6,6 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Fixed
 
+- Open the host session immediately when a pairing link is used from a PIN page.
 - Ask which format to use when pasted question blocks also form spreadsheet rows, so tabs, quotes and multiline cells import as intended.
 
 - Show the final podium after the live report is saved. Retry an unconfirmed save without creating a duplicate.
