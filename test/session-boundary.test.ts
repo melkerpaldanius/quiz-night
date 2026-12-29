@@ -277,3 +277,30 @@ test("report lookup uses the domain adapter and handles a missing report", async
   assert.deepEqual((await call("1")).body, report);
   assert.equal((await call("missing")).status, 404);
 });
+
+test("assignment creation rolls back a failed details write and can be retried", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(
+    "CREATE TABLE tasks(id TEXT PRIMARY KEY, body TEXT); CREATE TABLE reports(body TEXT)",
+  );
+  const sessions = localSessions(
+    db,
+    { encode: JSON.stringify, decode: JSON.parse },
+    () => {},
+  );
+  const quiz = draft({ questions: [question()] });
+  db.exec(
+    "CREATE TRIGGER fail_details BEFORE INSERT ON assignment_details BEGIN SELECT RAISE(ABORT, 'details failed'); END",
+  );
+  await assert.rejects(sessions.add("task", quiz), /details failed/);
+  assert.equal(await sessions.assignment("task"), undefined);
+  assert.deepEqual((await sessions.library(0)).tasks, []);
+  db.exec("DROP TRIGGER fail_details");
+  await sessions.add("task", quiz);
+  assert.deepEqual(await sessions.assignment("task"), {
+    quiz,
+    until: undefined,
+  });
+  assert.equal((await sessions.library(0)).tasks.length, 1);
+});
