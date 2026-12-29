@@ -366,7 +366,7 @@ test("the reveal names the favorite of the room, or a tie", () => {
 test("phones learn nobody else's order while the standings are secret", () => {
   const mine = named("Bo", [1, 0]);
   const others = [named("Ari", [1, 0]), named("Cleo", [0, 1])];
-  const seen = ownResults([others[0], mine, others[1]], mine);
+  const seen = ownResults([others[0], mine, others[1]], 1);
   assert.deepEqual(seen, [
     mine,
     { answer: [0, 1], points: 0 },

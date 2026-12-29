@@ -581,3 +581,92 @@ for (const [kind, answer, left] of hideable)
         }
       }
     });
+
+test("a reconnect sees exactly its own regraded vote among duplicate answers", (t) => {
+  const game = evening(t, [text()], ["Ari", "Bo", "Cy"], {
+    quiz: { secret: true },
+  });
+  const [ari, bo, cy] = game.phones;
+  game.next();
+  game.wait(4_000);
+  game.type(ari, "Bethoven");
+  game.wait(4_000);
+  game.type(bo, "Bethoven");
+  game.reveal();
+  bo.drop();
+  game.ok("Bethoven");
+
+  const back = game.device();
+  assert.equal(
+    back.send("join", { pin: game.pin, token: bo.token }).error,
+    undefined,
+  );
+  const answer = "Bethoven";
+  const ownAri = { name: "Ari", answer, points: 900, elapsedMs: 4_000 };
+  const ownBo = { name: "Bo", answer, points: 800, elapsedMs: 8_000 };
+  const anonymous = { answer, points: 1 };
+  assert.deepEqual(back.screen.state!.results, [ownBo, anonymous]);
+  assert.deepEqual(ari.screen.state!.results, [ownAri, anonymous]);
+  assert.deepEqual(cy.screen.state!.results, [anonymous, anonymous]);
+  assert.deepEqual(game.state().results, [ownAri, ownBo]);
+  assert.equal(back.screen.state!.voted, true);
+  assert.equal(cy.screen.state!.voted, false);
+
+  game.ok("Bethoven", false);
+  assert.deepEqual(back.screen.state!.results, [
+    { ...ownBo, points: 0 },
+    { ...anonymous, points: 0 },
+  ]);
+  game.ok("Bethoven");
+  game.next();
+  const [report] = game.reports;
+  assert.deepEqual(report.rounds, [
+    {
+      question: { ...text(), accept: ["bethoven"] },
+      participants: 3,
+      results: [ownAri, ownBo],
+    },
+  ]);
+  assert.deepEqual(
+    report.ranks.map(({ score }) => score),
+    [900, 800, 0],
+  );
+  assert.deepEqual(
+    [back.screen.state!.voted, back.screen.state!.count],
+    [true, 2],
+  );
+});
+
+test("anonymous votes keep their multiplicity and contain only public fields", (t) => {
+  const question = { ...item(3, "anonymous", []), image: undefined };
+  const game = evening(t, [question], ["Ari", "Bo", "Cy", "Dee"], {
+    quiz: { secret: true },
+  });
+  game.round([2], [0], [2]);
+  const voteA = { answer: [2], points: 0 };
+  const voteB = { answer: [0], points: 0 };
+  const [ari, bo, cy, dee] = game.phones;
+  ari.drop();
+  const back = game.device();
+  assert.equal(
+    back.send("join", { pin: game.pin, token: ari.token }).error,
+    undefined,
+  );
+  for (const phone of [back, cy])
+    assert.deepEqual(phone.screen.state!.results, [voteA, voteB, voteA]);
+  for (const phone of [bo, dee])
+    assert.deepEqual(phone.screen.state!.results, [voteB, voteA, voteA]);
+  assert.deepEqual(
+    [back.screen.state!.voted, dee.screen.state!.voted],
+    [true, false],
+  );
+  const publicVotes = game.state().results!;
+  assert.deepEqual(
+    publicVotes.toSorted((a, b) => Number(a.answer) - Number(b.answer)),
+    [voteB, voteA, voteA],
+  );
+  game.next();
+  assert.deepEqual(game.reports[0].rounds, [
+    { question, participants: 4, results: publicVotes },
+  ]);
+});
