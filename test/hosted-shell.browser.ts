@@ -130,9 +130,68 @@ test("hosted shell admits an anonymous browser guest", async (t) => {
     )
       errors.push(message.text());
   });
-  await page.goto(`${origin}/?pin=${pin}`);
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/"))
+      apiRequests.push(new URL(request.url()).pathname);
+  });
+  await page.addInitScript(() => {
+    sessionStorage.host = "local-stale";
+  });
+  await page.goto(`${origin}/?pin=${pin}#pair=sample`);
   await page.getByLabel("Nickname").fill("Guest");
   await page.getByRole("button", { name: "Join game" }).click();
   await page.getByText("You're in! Waiting for the host to start.").waitFor();
   assert.deepEqual(errors, []);
+  assert.deepEqual(apiRequests, []);
+  assert.equal(new URL(page.url()).hash, "");
+});
+
+test("hosted owner entry does not use local pairing or bootstrap", async (t) => {
+  const { origin } = await hostedFixture(t);
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/"))
+      apiRequests.push(new URL(request.url()).pathname);
+  });
+  await page.goto(origin + "/#pair=sample");
+  await page.getByText("Host sign-in is not available yet.").waitFor();
+  assert.deepEqual(apiRequests, []);
+});
+
+test("hosted assignment link opens for an anonymous browser", async (t) => {
+  const { origin } = await hostedFixture(t);
+  const response = await fetch(origin + "/api/assign", {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      "Content-Type": "application/json",
+      Authorization: "Bearer synthetic-host",
+    },
+    body: JSON.stringify({ id: "quiz" }),
+  });
+  assert.equal(response.status, 200);
+  const { id } = (await response.json()) as { id: string };
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(`${origin}/?task=${id}`);
+  await page.getByText("Which one?").waitFor({ timeout: 5000 });
+  await page.getByLabel("Your name").fill("Guest");
+  await page.locator("button.vote-tile").first().click();
+  await page.getByRole("button", { name: "Submit assignment" }).click();
+  await page
+    .getByRole("heading", { name: "Submitted" })
+    .waitFor({ timeout: 5000 });
 });
