@@ -1,21 +1,15 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from "node:http";
+import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Readable } from "node:stream";
 import { test, type TestContext } from "node:test";
 import { Server, type Socket as ServerSocket } from "socket.io";
 import { io, type Socket } from "socket.io-client";
 import { hostedRoom, useHostedSocketAdmission } from "../src/hostedRoom.ts";
-import { createHostedApi } from "../src/api.ts";
-import { hostedHttpHandler } from "../src/hostedHttp.ts";
+import { hostedNode } from "../src/hostedNode.ts";
 import { asyncQuizStorage, OwnerScopedStore } from "../src/store.ts";
 import { ownerScopedReports } from "../src/liveReportStorage.ts";
 import { scopedSessions } from "../src/submissions.ts";
@@ -91,7 +85,7 @@ function deferredSession() {
   return { entered, promise, resolve, start: markEntered };
 }
 
-function trustRoomHosts(server: Server, leaseMs: number) {
+function hostedIdentityFixture() {
   const sessions = hostSessions();
   const pending = new Map<string, ReturnType<typeof deferredSession>>();
   const unavailable = new Set<string>();
@@ -111,8 +105,13 @@ function trustRoomHosts(server: Server, leaseMs: number) {
       return sessions.get(credential);
     },
   });
-  useHostedSocketAdmission(server, identity, { leaseMs });
   return { identity, sessions, pending, unavailable, lookups };
+}
+
+function trustRoomHosts(server: Server, leaseMs: number) {
+  const fixture = hostedIdentityFixture();
+  useHostedSocketAdmission(server, fixture.identity, { leaseMs });
+  return fixture;
 }
 
 function registerHostedRoom(
@@ -223,54 +222,20 @@ async function roomFixture(
   return { connect, startClient, a, b, db, selected, ...auth };
 }
 
-function webRequest(incoming: IncomingMessage) {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(incoming.headers))
-    if (value !== undefined)
-      headers.set(name, Array.isArray(value) ? value.join(", ") : value);
-  const method = incoming.method ?? "GET";
-  const body =
-    method === "GET" || method === "HEAD"
-      ? undefined
-      : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>);
-  return new Request(
-    new URL(incoming.url ?? "/", `http://${headers.get("host")}`),
-    {
-      method,
-      headers,
-      ...(body && { body, duplex: "half" as const }),
-    },
-  );
-}
-
-async function forwardHostedRequest(
-  incoming: IncomingMessage,
-  outgoing: ServerResponse,
-  handle: ReturnType<typeof hostedHttpHandler>,
-) {
-  try {
-    const response = await handle(webRequest(incoming));
-    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-    outgoing.end(Buffer.from(await response.arrayBuffer()));
-  } catch (error) {
-    outgoing.destroy(
-      error instanceof Error ? error : new Error("HTTP bridge failed"),
-    );
-  }
-}
-
 async function hostedRoundTripFixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "quiz-hosted-roundtrip-"));
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const { a, b } = createStores(dir);
-  const socketHttp = createServer();
-  const socketServer = new Server(socketHttp);
-  const { identity } = trustRoomHosts(socketServer, 30_000);
-  registerHostedRoom(socketServer, a, b, db, []);
+  const { identity } = hostedIdentityFixture();
   const sessions = scopedSessions(db, a);
-  const api = createHostedApi({
+  const node = hostedNode({
     identity,
+    owner: "a" as AccountId,
+    bindRoom(owner) {
+      const store = owner === "a" ? a : b;
+      return { quizzes: asyncQuizStorage(store), saveReport: ownerScopedReports(db, store, owner).save };
+    },
     guestSessions: sessions.guest,
     now: () => 1,
     async ownerData(owner) {
@@ -281,41 +246,28 @@ async function hostedRoundTripFixture(t: TestContext) {
       };
     },
   });
-  const handle = hostedHttpHandler(api);
-  const apiHttp = createServer((incoming, outgoing) => {
-    void forwardHostedRequest(incoming, outgoing, handle);
-  });
-  socketHttp.listen(0, "127.0.0.1");
-  apiHttp.listen(0, "127.0.0.1");
-  await Promise.all([
-    once(socketHttp, "listening"),
-    once(apiHttp, "listening"),
-  ]);
-  const socketAddress = socketHttp.address();
-  const apiAddress = apiHttp.address();
-  assert.ok(socketAddress && typeof socketAddress === "object");
-  assert.ok(apiAddress && typeof apiAddress === "object");
+  const { http, socketServer } = node;
   const clients: Socket[] = [];
   t.after(async () => {
     clients.forEach((client) => client.disconnect());
-    await Promise.all([
-      new Promise<void>((resolve) => socketServer.close(() => resolve())),
-      new Promise<void>((resolve, reject) =>
-        apiHttp.close((error) => (error ? reject(error) : resolve())),
-      ),
-    ]);
-    a.close();
-    b.close();
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      await new Promise<void>((resolve) => socketServer.close(() => resolve()));
+    } finally {
+      a.close();
+      b.close();
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert.ok(address && typeof address === "object");
   return {
-    apiBase: `http://127.0.0.1:${apiAddress.port}`,
-    connect: (token: string | undefined) =>
-      connectRoomClient(startRoomClient(socketAddress.port, clients, token)),
-    a,
-    b,
-    db,
+    apiBase: `http://127.0.0.1:${address.port}`,
+    connect: (token: string | undefined, options?: ClientOptions) =>
+      connectRoomClient(startRoomClient(address.port, clients, token, options)),
+    a, b, db,
   };
 }
 
@@ -606,6 +558,9 @@ test("a later middleware denial never starts host revalidation", async (t) => {
 
 test("hosted HTTP and room flows share owner-scoped SQLite data", async (t) => {
   const { apiBase, connect, a, b, db } = await hostedRoundTripFixture(t);
+  await assert.rejects(connect("verified-a", { origin: "https://attacker.test" }), /Origin not allowed/);
+  const denied = await fetch(`${apiBase}/api/quiz`, { method: "POST", headers: { Origin: "https://attacker.test", Authorization: "Bearer verified-a", "Content-Type": "application/json" }, body: JSON.stringify({ id: "same" }) });
+  assert.equal(denied.status, 403);
   await verifyHttpQuizOwnership(apiBase);
   const hostA = await connect("verified-a");
   const hostB = await connect("verified-b");
