@@ -552,11 +552,19 @@ type Photos = {
   publish?: (image?: string) => string | undefined;
   clear: () => void;
 };
+// A trusted allocator atomically reserves an available PIN, or the requested
+// PIN for a handoff. Release must be idempotent and affect only that lease.
+export type PinLeases = {
+  reserve: (pin?: string) => { pin: string; release: () => void } | undefined;
+};
+
 // Each server owns one room. Sockets can stay connected across sessions,
 // so resolve the active game when a message arrives.
 type Room = {
   runtime: Runtime;
   hostAuthority: (principal: unknown) => boolean;
+  pinLeases?: PinLeases;
+  releasePin?: () => void;
   current?: Session;
   revision: number;
   pendingWork: number;
@@ -800,13 +808,19 @@ function close(room: Room) {
   room.revision++;
   const g = room.current;
   if (!g) return;
-  g.timer?.();
-  g.update?.();
-  g.questionBoxUpdate?.();
-  clearCheers(g);
-  for (const socket of g.viewers.keys()) socket.emit("closed");
-  room.photos?.clear();
-  room.current = undefined;
+  try {
+    g.timer?.();
+    g.update?.();
+    g.questionBoxUpdate?.();
+    clearCheers(g);
+    for (const socket of g.viewers.keys()) socket.emit("closed");
+    room.photos?.clear();
+  } finally {
+    room.current = undefined;
+    const release = room.releasePin;
+    room.releasePin = undefined;
+    release?.();
+  }
 }
 
 // A game starts without its cover rather than not at all.
@@ -919,8 +933,6 @@ function startLoaded(
   const untimed = message.untimed === true || undefined;
   if (!quiz?.questions?.length) return { error: "Choose a saved quiz" };
   if (!asked(quiz.questions).length) return { error: onlyCards };
-  close(room);
-  const pin = String(randomInt(100000, 1000000));
   // One mixed copy lasts the whole game, so that a phone that comes back, the
   // reveal and the report all agree. The saved quiz is never changed.
   quiz =
@@ -929,16 +941,37 @@ function startLoaded(
       : mixOrderings(quiz, room.runtime.random);
   // Without a time there is no speed to reward.
   if (untimed) quiz = { ...quiz, samePoints: true };
-  const lobby = newLobby(room.runtime, quiz, pin, randomUUID());
-  lobby.untimed = untimed;
-  lobby.cover = coverOf(room, quiz);
-  lobby.viewers.set(socket, null);
-  // The start request can finish after its tab navigated away. Confirm
-  // the live screen on resume or when that host advances the game.
-  lobby.pendingHostId = socket.id;
-  room.current = lobby;
-  publish(room.current);
-  return { pin };
+  let lease: ReturnType<PinLeases["reserve"]>;
+  try {
+    lease = room.pinLeases?.reserve();
+  } catch {
+    return { error: "Game unavailable" };
+  }
+  if (room.pinLeases && (!lease || !/^\d{6}$/.test(lease.pin))) {
+    lease?.release();
+    return { error: "Game unavailable" };
+  }
+  const pin = lease?.pin ?? String(randomInt(100000, 1000000));
+  try {
+    close(room);
+    const lobby = newLobby(room.runtime, quiz, pin, randomUUID());
+    lobby.untimed = untimed;
+    lobby.cover = coverOf(room, quiz);
+    lobby.viewers.set(socket, null);
+    // The start request can finish after its tab navigated away. Confirm
+    // the live screen on resume or when that host advances the game.
+    lobby.pendingHostId = socket.id;
+    room.current = lobby;
+    room.releasePin = lease?.release;
+    publish(room.current);
+    return { pin };
+  } catch (error) {
+    // A reservation must not survive a start that did not complete.
+    room.current = undefined;
+    room.releasePin = undefined;
+    lease?.release();
+    throw error;
+  }
 }
 
 function resume(room: Room, socket: RoomConnection, { pin }: Message): Reply {
@@ -1503,8 +1536,14 @@ function restoreLobby(room: Room, input: unknown) {
     players,
     removed: new Set(snapshot.removed),
   };
+  const lease = room.pinLeases?.reserve(snapshot.pin);
+  if (room.pinLeases && (!lease || lease.pin !== snapshot.pin)) {
+    lease?.release();
+    throw Error("PIN unavailable");
+  }
   room.revision++;
   room.current = g;
+  room.releasePin = lease?.release;
   g.cover = coverOf(room, quiz);
 }
 
@@ -1517,6 +1556,7 @@ export function createRoom(
   // Trusted composition receives the middleware principal, never message data.
   hostAuthority: (principal: unknown) => boolean = (principal) =>
     isLocalHost(principal as Parameters<typeof isLocalHost>[0]),
+  pinLeases?: PinLeases,
 ) {
   const room: Room = {
     revision: 0,
@@ -1527,6 +1567,7 @@ export function createRoom(
     timings,
     runtime,
     hostAuthority,
+    pinLeases,
   };
   const shutdown = () => {
     room.closed = true;
