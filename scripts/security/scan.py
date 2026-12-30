@@ -71,7 +71,14 @@ def run_zizmor(binary, baseline):
     return 10 if unmatched or expired else 0
 
 
-def run_gitleaks(binary):
+def run_gitleaks(binary, history=False):
+    if history:
+        state = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository"],
+            capture_output=True, text=True, check=False,
+        )
+        if state.returncode != 0 or state.stdout.strip() != "false":
+            raise RuntimeError("Git history unavailable")
     with tempfile.TemporaryDirectory(prefix="quiz-security-") as directory:
         report = Path(directory) / "report.json"
         config = Path(directory) / "config.toml"
@@ -79,10 +86,10 @@ def run_gitleaks(binary):
         ignore = Path(directory) / "empty.ignore"
         ignore.write_text("")
         proc = subprocess.run(
-            [binary, "dir", "--no-banner", "--log-level", "error", "--redact=100",
+            [binary, "git" if history else "dir", "--no-banner", "--log-level", "error", "--redact=100",
              "--exit-code", "10", "--report-format", "json", "--report-path", str(report),
              "--config", str(config), "--gitleaks-ignore-path", str(ignore),
-             "--ignore-gitleaks-allow", "."],
+             "--ignore-gitleaks-allow", *(["--log-opts=--full-history --diff-merges=first-parent HEAD"] if history else []), "."],
             capture_output=True, text=True, check=False,
         )
         if proc.returncode not in (0, 10) or not report.exists():
@@ -92,7 +99,7 @@ def run_gitleaks(binary):
             findings = []
         if not isinstance(findings, list) or (proc.returncode == 0) != (len(findings) == 0):
             raise RuntimeError("gitleaks returned inconsistent results")
-        print(f"gitleaks findings: {len(findings)}")
+        print(f"gitleaks {'history' if history else 'checkout'} findings: {len(findings)}")
         return 10 if findings else 0
 
 
@@ -100,8 +107,8 @@ def main():
     try:
         if len(sys.argv) == 4 and sys.argv[1] == "zizmor":
             return run_zizmor(sys.argv[2], sys.argv[3])
-        if len(sys.argv) == 3 and sys.argv[1] == "gitleaks":
-            return run_gitleaks(sys.argv[2])
+        if len(sys.argv) == 3 and sys.argv[1] in ("gitleaks", "gitleaks-history"):
+            return run_gitleaks(sys.argv[2], history=sys.argv[1] == "gitleaks-history")
         raise ValueError("Invalid arguments")
     except (OSError, ValueError, LookupError, TypeError, RuntimeError):
         # Tool output, paths and exception text can contain sensitive input.

@@ -8,14 +8,6 @@
     "expires": "2027-03-31"
   },
   {
-    "fingerprint": "195abcda84a9461533403eb8c40ee3984641d3dc00a21ec3cece65f3118e6d3d",
-    "count": 1,
-    "audit": "unpinned-uses",
-    "path": ".github/workflows/checks.yml",
-    "reason": "Existing mutable action reference pending pinning review.",
-    "expires": "2027-03-31"
-  },
-  {
     "fingerprint": "2dacd37fa2ce874c74df0b5d41bf45da8347a4aa9e16974b2c9a5a21218e71e6",
     "count": 1,
     "audit": "unpinned-uses",
@@ -212,14 +204,6 @@
     "count": 1,
     "audit": "unpinned-uses",
     "path": ".github/workflows/release-check.yml",
-    "reason": "Existing mutable action reference pending pinning review.",
-    "expires": "2027-03-31"
-  },
-  {
-    "fingerprint": "edc88524da4c24e6a5dedefbacaacaac78745eae633e52f368267fd10df5c03f",
-    "count": 1,
-    "audit": "unpinned-uses",
-    "path": ".github/workflows/checks.yml",
     "reason": "Existing mutable action reference pending pinning review.",
     "expires": "2027-03-31"
   }

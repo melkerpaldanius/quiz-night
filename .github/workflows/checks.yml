@@ -14,10 +14,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+          fetch-depth: 0
+      - name: Test scan policy
+        run: python3 -m unittest discover -s scripts/security -p 'test_*.py'
+      - name: Install verified Gitleaks
+        run: python3 scripts/security/install.py gitleaks "$RUNNER_TEMP/quiz-security"
+      - name: Verify Gitleaks controls
+        run: python3 scripts/security/controls.py gitleaks "$RUNNER_TEMP/quiz-security/gitleaks"
+      - name: Verify Gitleaks history controls
+        run: python3 scripts/security/controls.py gitleaks-history "$RUNNER_TEMP/quiz-security/gitleaks"
+      - name: Scan reachable history
+        run: python3 scripts/security/scan.py gitleaks-history "$RUNNER_TEMP/quiz-security/gitleaks"
+      - name: Scan checked-out files
+        run: python3 scripts/security/scan.py gitleaks "$RUNNER_TEMP/quiz-security/gitleaks"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm

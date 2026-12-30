@@ -1,5 +1,16 @@
 # Quiz Night engineering guide
 
+## Secrets in the public repository
+
+Keep provider and server credentials in a server-side runtime secret store, never in Git or client bundles.
+Use synthetic test values only; do not put real credentials in examples, logs or tickets. Use separate,
+least-privilege credentials for test, staging and production. Store local secret files outside the repository
+or ensure they are ignored before adding values.
+
+Required checks scan the checkout and HEAD-reachable history, but CI runs after a push and cannot prevent
+initial exposure. Verify whether GitHub push protection is enabled; do not assume it is. If a credential is
+verified exposed, revoke or rotate it through its issuer first. Historical cleanup requires separate approval.
+
 ## Automated issue intake
 
 [The intake check](../scripts/issue-intake.ts) is a local policy component for a trusted broker.
