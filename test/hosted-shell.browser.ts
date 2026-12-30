@@ -318,7 +318,7 @@ async function rotatingFixtureBundle(
             namespace: "fixture",
           }));
           build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
-            contents: `let n=0; export async function hostedCredentials() { return ++n === 1 ? ${JSON.stringify(initial)} : ${JSON.stringify(next)}; }`,
+            contents: `let n=0; export async function hostedCredentials() { document.documentElement.dataset.fixtureRefreshCount = String(++n); return n === 1 ? ${JSON.stringify(initial)} : ${JSON.stringify(next)}; }`,
             loader: "js",
           }));
         },
@@ -510,7 +510,10 @@ test(
         refreshed,
         new Promise<never>((_, reject) => {
           deadline = setTimeout(
-            () => reject(Error("host did not reconnect with refreshed credentials")),
+            () =>
+              reject(
+                Error("host did not reconnect with refreshed credentials"),
+              ),
             20000,
           );
         }),
@@ -522,3 +525,45 @@ test(
     await page.getByRole("button", { name: "Start quiz" }).waitFor();
   },
 );
+
+test("unchanged or absent hosted credentials do not reconnect a server-disconnected socket", async (t) => {
+  const { origin, node } = await hostedFixture(t);
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  for (const next of ["lease-host", ""]) {
+    const js = await rotatingFixtureBundle(next, "lease-host");
+    const page = await browser.newPage();
+    await page.route("**/app.js", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: js.text,
+      }),
+    );
+    let connections = 0;
+    const onConnection = (socket: import("socket.io").Socket) => {
+      if (socket.handshake.auth.token === "lease-host") connections++;
+    };
+    node.socketServer.on("connection", onConnection);
+    await page.goto(origin + "/");
+    await page
+      .getByRole("button", { name: "Create quiz" })
+      .waitFor({ timeout: 5000 });
+    const host = [...node.socketServer.sockets.sockets.values()].find(
+      (socket) => socket.handshake.auth.token === "lease-host",
+    );
+    assert.ok(host);
+    host.disconnect(true);
+    await page.waitForFunction(
+      () => document.documentElement.dataset.fixtureRefreshCount === "2",
+    );
+    assert.equal(connections, 1);
+    assert.equal(host.connected, false);
+    node.socketServer.off("connection", onConnection);
+    await page.close();
+  }
+});

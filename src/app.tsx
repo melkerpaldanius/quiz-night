@@ -27,7 +27,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { acquireLocalCredentials } from "./localCredentials.ts";
-import { renewCredentials } from "./credentialRenewal.ts";
+import { createCredentialRenewer } from "./credentialRenewal.ts";
 import { ClipButton } from "./Clip.tsx";
 import { Picture } from "./Picture.tsx";
 import { EndsBoard } from "./Ends.tsx";
@@ -112,17 +112,15 @@ const credentialPolicy = {
   reconnected: () => { if (!hosted) void api("network").catch(() => {}); },
 };
 
-async function renewAccess() {
-  return renewCredentials(
-    () => token,
-    credentialPolicy.refresh,
-    (fresh) => {
-      token = fresh;
-      socket.auth = { token };
-      socket.disconnect().connect();
-    },
-  );
-}
+const renewAccess = createCredentialRenewer(
+  () => token,
+  credentialPolicy.refresh,
+  (fresh) => {
+    token = fresh;
+    socket.auth = { token };
+    socket.disconnect().connect();
+  },
+);
 // A server-side revocation disconnects Socket.IO without automatic retry.
 // Reconnect only when the trusted hosted source supplies a different credential.
 socket.on("disconnect", (reason) => {
