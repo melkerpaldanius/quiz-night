@@ -580,3 +580,99 @@ test("live phases and a pending write block lobby handoff", async () => {
   write.resolve();
   assert.deepEqual(await saving, {});
 });
+
+test("shared PIN reservations reject a colliding restore without disturbing its owner", () => {
+  const held = new Map<string, object>();
+  const pinLeases = {
+    reserve(pin = "123456") {
+      if (held.has(pin)) return undefined;
+      const identity = {};
+      held.set(pin, identity);
+      return {
+        pin,
+        release() {
+          if (held.get(pin) === identity) held.delete(pin);
+        },
+      };
+    },
+  };
+  const snapshot = emptyLobby();
+  const first = room([lobbyQuestion("A")], { pinLeases });
+  const second = room([lobbyQuestion("B")], { pinLeases });
+  first.restoreLobby(snapshot);
+  assert.throws(() => second.restoreLobby(snapshot), /PIN unavailable/);
+  const host = first.device(true);
+  assert.deepEqual(host.send("resume", { pin: snapshot.pin }), {
+    pin: snapshot.pin,
+  });
+  host.drop();
+  first.takeLobbySnapshot();
+  second.restoreLobby(snapshot);
+  first.shutdown();
+  const other = second.device(true);
+  assert.deepEqual(other.send("resume", { pin: snapshot.pin }), {
+    pin: snapshot.pin,
+  });
+  second.shutdown();
+});
+
+test("two rooms reserve distinct PINs when the first candidate collides", () => {
+  const held = new Map<string, object>();
+  const candidates = ["123456", "123456", "654321"];
+  const releases: Array<() => void> = [];
+  const pinLeases = {
+    reserve(requested?: string) {
+      let pin = requested ?? candidates.shift();
+      while (pin && held.has(pin) && requested === undefined)
+        pin = candidates.shift();
+      if (!pin || held.has(pin)) return undefined;
+      const id = {};
+      held.set(pin, id);
+      const release = () => {
+        if (held.get(pin!) === id) held.delete(pin!);
+      };
+      releases.push(release);
+      return { pin, release };
+    },
+  };
+  const first = room([lobbyQuestion("A")], { pinLeases });
+  const second = room([lobbyQuestion("B")], { pinLeases });
+  const hostA = first.device(true),
+    hostB = second.device(true);
+  assert.equal(hostA.send("start", { id: "rules" }).pin, "123456");
+  assert.equal(hostB.send("start", { id: "rules" }).pin, "654321");
+  first.shutdown();
+  const third = room([lobbyQuestion("C")], { pinLeases });
+  const snapshot = emptyLobby();
+  snapshot.pin = "123456";
+  third.restoreLobby(snapshot);
+  releases[0]();
+  assert.equal(held.has("123456"), true);
+  second.shutdown();
+  third.shutdown();
+  assert.equal(held.size, 0);
+});
+
+test("PIN exhaustion does not publish a second room or disturb its owner", () => {
+  let held = false;
+  const pinLeases = {
+    reserve() {
+      if (held) return undefined;
+      held = true;
+      return { pin: "123456", release: () => { held = false; } };
+    },
+  };
+  const first = room([lobbyQuestion("A")], { pinLeases });
+  const second = room([lobbyQuestion("B")], { pinLeases });
+  const a = first.device(true);
+  const b = second.device(true);
+  assert.equal(a.send("start", { id: "rules" }).pin, "123456");
+  assert.deepEqual(b.send("start", { id: "rules" }), { error: "Game unavailable" });
+  assert.equal(b.screen.state, undefined);
+  assert.equal(b.send("active", {}).pin, undefined);
+  assert.deepEqual(a.send("resume", { pin: "123456" }), { pin: "123456" });
+  assert.equal(held, true);
+  first.shutdown();
+  second.shutdown();
+  assert.equal(held, false);
+});

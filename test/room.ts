@@ -25,6 +25,7 @@ type Setup = {
   // No time at all, unless a test sets it or asks for that of a real evening.
   timings?: Parameters<typeof games>[4] | "real";
   runtime?: Parameters<typeof games>[5];
+  pinLeases?: Parameters<typeof games>[7];
   // What a host chooses beside Start game.
   start?: { mix?: unknown; untimed?: unknown };
 };
@@ -55,7 +56,7 @@ function recordReports(reports: Report[], save: Setup["save"]) {
 // Plays against the game rules directly, without a server or a network.
 export function room(
   questions: Question[] = [item()],
-  { photos, quiz: settings, getQuiz, save, timings, start, runtime }: Setup = {},
+  { photos, quiz: settings, getQuiz, save, timings, start, runtime, pinLeases }: Setup = {},
 ) {
   const quiz = quizOf(questions, settings);
   const reports: Report[] = [];
@@ -73,6 +74,8 @@ export function room(
       ? undefined
       : (timings ?? { goldenMs: 0, lockedMs: 0, spotlightMs: 0 }),
     runtime,
+    undefined,
+    pinLeases,
   );
   function device(host = false) {
     const handlers = new Map<string, Handler>();
