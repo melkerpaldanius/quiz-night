@@ -394,6 +394,7 @@ async function sqliteFixture(t: TestContext) {
   return {
     call,
     ok,
+    directory,
     legacy,
     local,
     db,
@@ -509,6 +510,33 @@ test("hosted API composes scoped SQLite quizzes, guest assignments and host repo
     assert.equal((await call(name, "a")).status, 404);
 });
 
+test("hosted quiz deletion preserves another owner and assignment history", async (t) => {
+  const { call, ok, directory } = await sqliteFixture(t);
+  for (const owner of ["a", "b"])
+    await ok(call("save", owner, "shared", { quiz: quiz(owner) }));
+  const { id } = (await ok(call("assign", "a", "shared"))) as { id: string };
+  await ok(call("submit", undefined, id, { name: "Guest", answers: [[0]] }));
+  const { version } = (await ok(call("quiz", "a", "shared"))) as { version: string };
+  await ok(call("delete", "a", "shared", { version }));
+  assert.equal((await call("quiz", "a", "shared")).status, 404);
+  assert.equal(((await ok(call("quiz", "b", "shared"))) as { quiz: Quiz }).quiz.title, "b");
+  assert.equal(((await ok(call("task", undefined, id))) as Quiz).title, "a");
+  const shelf = hostedShelf(await ok(call("library", "a")));
+  assert.deepEqual(shelf.tasks.map((task) => task.table.length), [1]);
+  assert.deepEqual(shelf.reports.map((report) => report.title), ["Assignment · a"]);
+  assert.equal((await call("report", "b", shelf.reports[0].id)).status, 404);
+  assert.equal((await call("report", "a", shelf.reports[0].id)).status, 200);
+  const a = new OwnerScopedStore(directory, "a");
+  const b = new OwnerScopedStore(directory, "b");
+  try {
+    assert.equal(a.get("shared"), undefined);
+    assert.equal(b.get("shared")?.title, "b");
+  } finally {
+    a.close();
+    b.close();
+  }
+});
+
 test("hosted assignments and receipts survive reopening with owner isolation", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "quiz-hosted-reopen-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -550,6 +578,9 @@ test("hosted assignments and receipts survive reopening with owner isolation", a
   const reopened = open();
   try {
     for (const owner of ["a", "b"]) {
+      const stored = await reopened.call("quiz", owner, "shared");
+      assert.equal(stored.status, 200);
+      assert.equal((stored.body as { quiz: Quiz }).quiz.title, owner);
       const id = links.get(owner)!;
       assert.equal((await reopened.call("task", undefined, id)).status, 200);
       assert.equal((await reopened.call("submit", undefined, id, answer)).status, 200);
