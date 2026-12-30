@@ -16,7 +16,7 @@ import {
   ArrowRight,
   Dices,
 } from "lucide-react";
-import type { Socket } from "socket.io-client";
+import type { LiveConnection } from "./liveConnection.ts";
 import type { Answer, Question, Rank, Result, State } from "./types.ts";
 import {
   answerLimit,
@@ -661,7 +661,7 @@ type Ack = {
   token?: string;
 };
 type Props = {
-  socket: Socket;
+  socket: LiveConnection;
   host: boolean;
   reviewQuestions?: boolean;
   initialPin: string;

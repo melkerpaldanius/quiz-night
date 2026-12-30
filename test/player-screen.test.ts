@@ -28,6 +28,27 @@ async function screen(t: TestContext) {
   return { p, show, last, tile };
 }
 
+test("picture readiness retries once when its acknowledgement times out", async (t) => {
+  const { p, show } = await screen(t);
+  await show("loading", { pictures: [] });
+  await p.waitForFunction(() => Boolean((window as any).acknowledge));
+  await p.evaluate(() => (window as any).acknowledge(new Error("timeout")));
+  await p.waitForFunction(
+    () =>
+      (window as any).calls.filter(
+        (call: any) => call.event === "picturesReady",
+      ).length === 2,
+  );
+  const ready = await p.evaluate(() =>
+    (window as any).calls.filter((call: any) => call.event === "picturesReady"),
+  );
+  assert.deepEqual(ready, [
+    { event: "picturesReady", params: { pin: "123456", index: 0 } },
+    { event: "picturesReady", params: { pin: "123456", index: 0 } },
+  ]);
+  await p.evaluate(() => (window as any).acknowledge());
+});
+
 test("leaving a picture round cancels its pending readiness retry", async (t) => {
   const { p, show } = await screen(t);
   await p.route("http://localhost/picture.gif", (route) =>
