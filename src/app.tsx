@@ -123,6 +123,14 @@ async function renewAccess() {
     },
   );
 }
+// A server-side revocation disconnects Socket.IO without automatic retry.
+// Reconnect only when the trusted hosted source supplies a different credential.
+socket.on("disconnect", (reason) => {
+  if (hosted && token && reason === "io server disconnect")
+    void renewAccess().catch(() => {
+      // A failed identity refresh leaves the host disconnected.
+    });
+});
 async function api(action: string, body: object = {}) {
   let res = await post(action, body);
   if (res.status === 403 && token && (await renewAccess()))
