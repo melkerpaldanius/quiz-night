@@ -987,35 +987,51 @@ function resume(room: Room, socket: RoomConnection, { pin }: Message): Reply {
   return { pin };
 }
 
+function classifyGuest(g: Session, { name, token, joinKey }: Message) {
+  if (token !== undefined && (typeof token !== "string" || !token))
+    return { kind: "invalid", error: "Please join again" } as const;
+  if (
+    joinKey !== undefined &&
+    (typeof joinKey !== "string" || !/^[a-f0-9]{32}$/.test(joinKey))
+  )
+    return { kind: "invalid", error: "Invalid join key" } as const;
+  const nickname = typeof name === "string" ? name.trim() : "";
+  if (typeof token === "string")
+    return g.players.has(token)
+      ? ({ kind: "returning", token } as const)
+      : ({ kind: "invalid", error: "Please join again" } as const);
+  // A retry can arrive before the client ever received its server-issued token.
+  for (const [key, p] of g.players)
+    if (joinKey && p.joinKey === joinKey)
+      return p.rank.name === nickname
+        ? ({ kind: "returning", token: key } as const)
+        : ({ kind: "invalid", error: "Join key already used" } as const);
+  if (joinKey && g.removed.has(joinKey))
+    return { kind: "invalid", error: "Please join again" } as const;
+  return { kind: "new", nickname, joinKey } as const;
+}
+
 function join(
   g: Session | undefined,
   socket: RoomConnection,
   { pin, name, token, joinKey, animal }: Message,
 ): Reply {
   if (!g || g.pin !== pin) return { error: "Check your game PIN" };
-  if (token !== undefined && (typeof token !== "string" || !token))
-    return { error: "Please join again" };
-  if (
-    joinKey !== undefined &&
-    (typeof joinKey !== "string" || !/^[a-f0-9]{32}$/.test(joinKey))
-  )
-    return { error: "Invalid join key" };
-  const nickname = typeof name === "string" ? name.trim() : "";
-  if (typeof token === "string") return rejoin(g, socket, token);
-  // A retry can arrive before the client ever received its server-issued token.
-  for (const [key, p] of g.players)
-    if (joinKey && p.joinKey === joinKey)
-      return p.rank.name === nickname
-        ? rejoin(g, socket, key)
-        : { error: "Join key already used" };
-  if (joinKey && g.removed.has(joinKey)) return { error: "Please join again" };
-  const problem = newcomerProblem(g, socket, nickname);
+  const guest = classifyGuest(g, { name, token, joinKey });
+  if (guest.kind === "invalid") return { error: guest.error };
+  if (guest.kind === "returning") return rejoin(g, socket, guest.token);
+  const problem = newcomerProblem(g, socket, guest.nickname);
   if (problem) return { error: problem };
   const key = randomBytes(24).toString("hex");
   const since = g.rounds.length;
-  const rank: Rank = { name: nickname, score: 0 };
+  const rank: Rank = { name: guest.nickname, score: 0 };
   if (isAnimal(animal)) rank.animal = animal;
-  const player: Player = { id: randomUUID(), rank, joinKey, since };
+  const player: Player = {
+    id: randomUUID(),
+    rank,
+    joinKey: guest.joinKey,
+    since,
+  };
   g.players.set(key, player);
   g.viewers.set(socket, player);
   if (g.phase !== "lobby") {
