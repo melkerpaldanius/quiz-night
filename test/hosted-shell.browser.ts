@@ -8,7 +8,11 @@ import { test, type TestContext } from "node:test";
 import { chromium, firefox, webkit } from "playwright";
 import { io } from "socket.io-client";
 import { hostedNode } from "../src/hostedNode.ts";
-import type { AccountId, HostedIdentity } from "../src/identity.ts";
+import {
+  composeIdentity,
+  type AccountId,
+  type HostedIdentity,
+} from "../src/identity.ts";
 import { asyncQuizStorage, OwnerScopedStore } from "../src/store.ts";
 import { ownerScopedReports } from "../src/liveReportStorage.ts";
 import { scopedSessions } from "../src/submissions.ts";
@@ -20,19 +24,39 @@ const owner = "synthetic-owner" as AccountId;
 
 // The production identity requires HTTPS. This fixture permits only its exact
 // loopback origin so the browser can exercise the real HTTP/socket boundary.
-function loopbackIdentity(origin: () => string): HostedIdentity {
+function loopbackIdentity(
+  origin: () => string,
+  revokedTokens: Set<string>,
+): HostedIdentity {
+  const verified = composeIdentity({
+    profile: "hosted",
+    origins: ["https://fixture.invalid"],
+    now: () => 10,
+    async resolve(credential) {
+      if (
+        !["synthetic-host", "lease-host", "expired", "revoked"].includes(
+          credential,
+        )
+      )
+        return;
+      return {
+        principal: { role: "host", account: owner },
+        expiresAt: credential === "expired" ? 10 : 20,
+        revoked: credential === "revoked" || revokedTokens.has(credential),
+      };
+    },
+  });
   return {
     profile: "hosted",
     allowsOrigin: (value) => value === origin(),
-    async identifyHost(request) {
-      return request.origin === origin() &&
-        request.credential === "synthetic-host"
-        ? owner
-        : undefined;
-    },
-    async authorize() {
-      return undefined;
-    },
+    identifyHost: (request) =>
+      request.origin === origin()
+        ? verified.identifyHost({
+            origin: "https://fixture.invalid",
+            credential: request.credential,
+          })
+        : Promise.resolve(undefined),
+    authorize: async () => undefined,
   };
 }
 
@@ -40,11 +64,12 @@ function createHostedFixture(
   db: DatabaseSync,
   store: OwnerScopedStore,
   origin: () => string,
+  revokedTokens: Set<string>,
 ) {
   const sessions = scopedSessions(db, store);
 
   const node = hostedNode({
-    identity: loopbackIdentity(origin),
+    identity: loopbackIdentity(origin, revokedTokens),
     owner,
     now: () => 1,
     guestSessions: sessions.guest,
@@ -86,7 +111,8 @@ async function hostedFixture(t: TestContext) {
   cleanups.push(() => store.close());
   store.save(draft({ id: "quiz", questions: [question()] }));
   let origin = "";
-  const node = createHostedFixture(db, store, () => origin);
+  const revokedTokens = new Set<string>();
+  const node = createHostedFixture(db, store, () => origin, revokedTokens);
   cleanups.push(async () => {
     await node.socketServer.close();
   });
@@ -109,7 +135,7 @@ async function hostedFixture(t: TestContext) {
   });
   const { pin } = await host.timeout(3000).emitWithAck("start", { id: "quiz" });
   assert.match(pin, /^\d{6}$/);
-  return { origin, pin };
+  return { origin, pin, revokedTokens };
 }
 
 test("hosted shell admits an anonymous browser guest", async (t) => {
@@ -252,3 +278,195 @@ test("a trusted hosted credential source opens the owner library", async (t) => 
   await page.getByRole("button", { name: "Start quiz" }).waitFor();
   assert.deepEqual(localCalls, []);
 });
+
+async function assertNoHostSocket(origin: string, credential: string) {
+  const client = io(origin, {
+    auth: { token: credential },
+    extraHeaders: { Origin: origin },
+    transports: ["websocket"],
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      client.once("connect", resolve);
+      client.once("connect_error", reject);
+    });
+    assert.equal(
+      (await client.timeout(3000).emitWithAck("active", {})).error,
+      "Host only",
+    );
+  } finally {
+    client.disconnect();
+  }
+}
+
+async function rotatingFixtureBundle(next = "synthetic-host") {
+  const { build } = await import("esbuild");
+  const built = await build({
+    entryPoints: ["src/app.tsx"],
+    bundle: true,
+    write: false,
+    outfile: "out/app.js",
+    plugins: [
+      {
+        name: "rotating-fixture",
+        setup(build) {
+          build.onResolve({ filter: /^\.\/hostedCredentials\.ts$/ }, () => ({
+            path: "fixture",
+            namespace: "fixture",
+          }));
+          build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
+            contents: `let n=0; export async function hostedCredentials() { return ++n === 1 ? "expired" : ${JSON.stringify(next)}; }`,
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+  const js = built.outputFiles.find((file) => file.path.endsWith(".js"));
+  assert.ok(js);
+  return js;
+}
+
+test("expired hosted credential refreshes without local APIs", async (t) => {
+  const { origin } = await hostedFixture(t);
+  for (const credential of ["expired", "revoked"]) {
+    const response = await fetch(origin + "/api/library", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${credential}`,
+      },
+      body: "{}",
+    });
+    assert.equal(response.status, 403);
+    await assertNoHostSocket(origin, credential);
+  }
+  const js = await rotatingFixtureBundle();
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route("**/app.js", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/javascript",
+      body: js.text,
+    }),
+  );
+  const statuses: number[] = [];
+  const forbidden: string[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/api/library")
+      statuses.push(response.status());
+  });
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (
+      ["/api/bootstrap", "/api/redeem", "/api/network"].includes(
+        url.pathname,
+      ) ||
+      url.search.includes("expired") ||
+      url.search.includes("synthetic-host")
+    )
+      forbidden.push(url.pathname);
+  });
+  await page.goto(origin + "/");
+  await page
+    .getByRole("button", { name: "Create quiz" })
+    .waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: /Resume game/ }).click();
+  await page.getByRole("button", { name: "Start quiz" }).waitFor();
+  assert.deepEqual(statuses, [403, 200]);
+  assert.deepEqual(forbidden, []);
+});
+
+test("unavailable hosted refresh cannot open owner data", async (t) => {
+  const { origin } = await hostedFixture(t);
+  const js = await rotatingFixtureBundle("");
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route("**/app.js", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/javascript",
+      body: js.text,
+    }),
+  );
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/")) calls.push(path);
+  });
+  await page.goto(origin + "/");
+  await page
+    .getByRole("alert")
+    .getByText("Access denied.")
+    .waitFor({ timeout: 5000 });
+  assert.deepEqual(calls, ["/api/library"]);
+});
+
+test(
+  "an admitted host is disconnected after its credential is revoked",
+  { timeout: 45000 },
+  async (t) => {
+    const { origin, pin, revokedTokens } = await hostedFixture(t);
+    const client = io(origin, {
+      auth: { token: "lease-host" },
+      extraHeaders: { Origin: origin },
+      transports: ["websocket"],
+      reconnection: false,
+    });
+    t.after(() => {
+      client.disconnect();
+    });
+    await new Promise<void>((resolve, reject) => {
+      client.once("connect", resolve);
+      client.once("connect_error", reject);
+    });
+    assert.equal(
+      (await client.timeout(3000).emitWithAck("resume", { pin })).error,
+      undefined,
+    );
+    const disconnected = new Promise<void>((resolve) =>
+      client.once("disconnect", () => resolve()),
+    );
+    revokedTokens.add("lease-host");
+    const denied = await fetch(origin + "/api/library", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        Authorization: "Bearer lease-host",
+      },
+      body: "{}",
+    });
+    assert.equal(denied.status, 403);
+    await disconnected;
+    await assertNoHostSocket(origin, "lease-host");
+    const renewed = io(origin, {
+      auth: { token: "synthetic-host" },
+      extraHeaders: { Origin: origin },
+      transports: ["websocket"],
+    });
+    t.after(() => {
+      renewed.disconnect();
+    });
+    await new Promise<void>((resolve, reject) => {
+      renewed.once("connect", resolve);
+      renewed.once("connect_error", reject);
+    });
+    assert.equal(
+      (await renewed.timeout(3000).emitWithAck("resume", { pin })).error,
+      undefined,
+    );
+  },
+);
