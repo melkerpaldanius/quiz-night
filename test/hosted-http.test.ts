@@ -15,8 +15,22 @@ const unused = () => {
   throw Error("internal fixture detail");
 };
 
+function guestSessions(onSubmit: () => void) {
+  return {
+    async assignment(id: string) {
+      if (id === "link")
+        return { quiz: draft({ title: "Guest", questions: [question()] }), until: undefined };
+    },
+    async submit(_id: string, _attempt: unknown, report: unknown) {
+      if (report) onSubmit();
+      return report ? 1000 : "invalid" as const;
+    },
+  };
+}
+
 function fixture() {
   const selected: AccountId[] = [];
+  let submissions = 0;
   const identity = composeIdentity({
     profile: "hosted",
     origins: [origin],
@@ -39,16 +53,7 @@ function fixture() {
   const api = createHostedApi({
     identity,
     now: () => 1,
-    guestSessions: {
-      async assignment(id) {
-        if (id === "link")
-          return {
-            quiz: draft({ title: "Guest", questions: [question()] }),
-            until: undefined,
-          };
-      },
-      submit: unused,
-    },
+    guestSessions: guestSessions(() => submissions++),
     async ownerData(owner) {
       selected.push(owner);
       const store: AsyncQuizStorage = {
@@ -71,7 +76,7 @@ function fixture() {
       };
     },
   });
-  return { handle: hostedHttpHandler(api), selected };
+  return { handle: hostedHttpHandler(api), selected, submissions: () => submissions };
 }
 
 function post(
@@ -198,4 +203,23 @@ test("Request transport rejects bad routes, methods, JSON and streamed oversized
   assert.equal(oversized.status, 413);
   assert.equal(oversized.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(selected, []);
+});
+
+
+test("host and guest requests respect the declared body limit before dispatch", async () => {
+  const { handle, selected, submissions } = fixture();
+  const owner = { Authorization: "Bearer a" };
+  const quiz = '{"id":"shared"}';
+  const answer = '{"id":"link","name":"Guest","answers":[[0]]}';
+  const oversized = { "Content-Length": String(9 * 1024 * 1024 + 1) };
+  assert.equal((await handle(post("quiz", quiz, { ...owner, ...oversized }))).status, 413);
+  assert.equal((await handle(post("submit", answer, oversized))).status, 413);
+  assert.deepEqual(selected, []);
+  assert.equal(submissions(), 0);
+  assert.equal((await handle(post("quiz", quiz, owner))).status, 200);
+  const response = await handle(post("submit", answer));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { score: 1000 });
+  assert.deepEqual(selected, ["a"]);
+  assert.equal(submissions(), 1);
 });
