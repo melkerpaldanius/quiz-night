@@ -397,6 +397,7 @@ async function sqliteFixture(t: TestContext) {
     legacy,
     local,
     db,
+    handle: hostedHttpHandler(api),
     live: (owner: string) => ownerScopedReports(db, local, owner),
   };
 }
@@ -414,6 +415,38 @@ function hostedShelf(body: unknown) {
     assert.equal(Object.hasOwn(shelf, field), false);
   return shelf;
 }
+
+test("hosted HTTP serves the assigned owner's persisted images without answer data", async (t) => {
+  const { handle } = await sqliteFixture(t);
+  const { quiz, prompt, choiceA, choiceB, privateImage } =
+    assignmentImageFixture();
+  await hostedImageRequest(handle, "save", { quiz }, "a");
+  await hostedImageRequest(
+    handle,
+    "save",
+    {
+      quiz: draft({ id: "shared", title: "Other owner", image: privateImage }),
+    },
+    "b",
+  );
+  const { id } = (await hostedImageRequest(
+    handle,
+    "assign",
+    { id: "shared" },
+    "a",
+  )) as { id: string };
+  const task = (await hostedImageRequest(handle, "task", { id })) as Quiz;
+  assert.equal(task.title, "Owner A");
+  assert.equal(task.image, undefined);
+  assert.equal(task.questions[0].image, prompt);
+  assert.deepEqual(
+    task.questions[0].options.map((option) => option.image).sort(),
+    [choiceA, choiceB].sort(),
+  );
+  assert.deepEqual(task.questions[0].correct, []);
+  assert.equal(task.questions[0].meme, undefined);
+  assert.equal(JSON.stringify(task).includes(privateImage), false);
+});
 
 test("hosted API composes scoped SQLite quizzes, guest assignments and host reports", async (t) => {
   const { call, ok, legacy, local } = await sqliteFixture(t);

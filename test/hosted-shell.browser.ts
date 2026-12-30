@@ -89,7 +89,10 @@ function createHostedFixture(
   return node;
 }
 
-async function hostedFixture(t: TestContext) {
+async function hostedFixture(
+  t: TestContext,
+  quiz = draft({ id: "quiz", questions: [question()] }),
+) {
   const cleanups: Array<() => void | Promise<void>> = [];
   t.after(async () => {
     const errors: unknown[] = [];
@@ -109,7 +112,7 @@ async function hostedFixture(t: TestContext) {
   cleanups.push(() => db.close());
   const store = new OwnerScopedStore(dir, owner);
   cleanups.push(() => store.close());
-  store.save(draft({ id: "quiz", questions: [question()] }));
+  store.save(quiz);
   let origin = "";
   const revokedTokens = new Set<string>();
   const node = createHostedFixture(db, store, () => origin, revokedTokens);
@@ -135,7 +138,7 @@ async function hostedFixture(t: TestContext) {
   });
   const { pin } = await host.timeout(3000).emitWithAck("start", { id: "quiz" });
   assert.match(pin, /^\d{6}$/);
-  return { origin, pin, revokedTokens, node };
+  return { origin, pin, revokedTokens, node, host };
 }
 
 test("hosted shell admits an anonymous browser guest", async (t) => {
@@ -171,6 +174,55 @@ test("hosted shell admits an anonymous browser guest", async (t) => {
   assert.deepEqual(errors, []);
   assert.deepEqual(apiRequests, []);
   assert.equal(new URL(page.url()).hash, "");
+});
+
+test("hosted guest reconnect keeps unrevealed text answers private", async (t) => {
+  const quiz = draft({
+    id: "quiz",
+    questions: [
+      question({
+        type: "text",
+        prompt: "Synthetic question?",
+        options: [],
+        correct: "SYNTHETIC-SECRET-ANSWER",
+        accept: ["SYNTHETIC-SECRET-ALIAS"],
+      }),
+    ],
+  });
+  const { origin, pin, host } = await hostedFixture(t, quiz);
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const frames: string[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framereceived", ({ payload }) => frames.push(String(payload))),
+  );
+  await page.goto(`${origin}/?pin=${pin}`);
+  await page.getByLabel("Nickname").fill("Synthetic guest");
+  await page.getByRole("button", { name: "Join game" }).click();
+  await page.getByText("You're in! Waiting for the host to start.").waitFor();
+  assert.deepEqual(
+    await host
+      .timeout(3000)
+      .emitWithAck("next", { pin, index: 0, phase: "lobby" }),
+    {},
+  );
+  await page.getByText("Synthetic question?").waitFor();
+  await page.reload();
+  await page.getByText("Synthetic question?").waitFor();
+  await page.getByLabel("Your answer").fill("Wrong answer");
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await page.locator(".receipt").waitFor();
+  assert.ok(frames.some((frame) => frame.includes("Synthetic question?")));
+  for (const secret of ["SYNTHETIC-SECRET-ANSWER", "SYNTHETIC-SECRET-ALIAS"])
+    assert.equal(
+      frames.some((frame) => frame.includes(secret)),
+      false,
+    );
 });
 
 test("hosted owner entry does not use local pairing or bootstrap", async (t) => {
