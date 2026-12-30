@@ -135,7 +135,7 @@ async function hostedFixture(t: TestContext) {
   });
   const { pin } = await host.timeout(3000).emitWithAck("start", { id: "quiz" });
   assert.match(pin, /^\d{6}$/);
-  return { origin, pin, revokedTokens };
+  return { origin, pin, revokedTokens, node };
 }
 
 test("hosted shell admits an anonymous browser guest", async (t) => {
@@ -299,7 +299,10 @@ async function assertNoHostSocket(origin: string, credential: string) {
   }
 }
 
-async function rotatingFixtureBundle(next = "synthetic-host") {
+async function rotatingFixtureBundle(
+  next = "synthetic-host",
+  initial = "expired",
+) {
   const { build } = await import("esbuild");
   const built = await build({
     entryPoints: ["src/app.tsx"],
@@ -315,7 +318,7 @@ async function rotatingFixtureBundle(next = "synthetic-host") {
             namespace: "fixture",
           }));
           build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
-            contents: `let n=0; export async function hostedCredentials() { return ++n === 1 ? "expired" : ${JSON.stringify(next)}; }`,
+            contents: `let n=0; export async function hostedCredentials() { document.documentElement.dataset.fixtureRefreshCount = String(++n); return n === 1 ? ${JSON.stringify(initial)} : ${JSON.stringify(next)}; }`,
             loader: "js",
           }));
         },
@@ -470,3 +473,97 @@ test(
     );
   },
 );
+
+test(
+  "a hosted owner refreshes after the server revokes its socket",
+  { timeout: 40000 },
+  async (t) => {
+    const { origin, revokedTokens, node } = await hostedFixture(t);
+    const js = await rotatingFixtureBundle("synthetic-host", "lease-host");
+    const browser = await engines[engine].launch(
+      process.env.QUIZ_BROWSER_PATH
+        ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+        : {},
+    );
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route("**/app.js", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: js.text,
+      }),
+    );
+    const refreshed = new Promise<void>((resolve) => {
+      node.socketServer.on("connection", (socket) => {
+        if (socket.handshake.auth.token === "synthetic-host") resolve();
+      });
+    });
+    await page.goto(origin + "/");
+    await page
+      .getByRole("button", { name: "Create quiz" })
+      .waitFor({ timeout: 5000 });
+    revokedTokens.add("lease-host");
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        refreshed,
+        new Promise<never>((_, reject) => {
+          deadline = setTimeout(
+            () =>
+              reject(
+                Error("host did not reconnect with refreshed credentials"),
+              ),
+            20000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(deadline);
+    }
+    await page.getByRole("button", { name: /Resume game/ }).click();
+    await page.getByRole("button", { name: "Start quiz" }).waitFor();
+  },
+);
+
+test("unchanged or absent hosted credentials do not reconnect a server-disconnected socket", async (t) => {
+  const { origin, node } = await hostedFixture(t);
+  const browser = await engines[engine].launch(
+    process.env.QUIZ_BROWSER_PATH
+      ? { executablePath: process.env.QUIZ_BROWSER_PATH }
+      : {},
+  );
+  t.after(() => browser.close());
+  for (const next of ["lease-host", ""]) {
+    const js = await rotatingFixtureBundle(next, "lease-host");
+    const page = await browser.newPage();
+    await page.route("**/app.js", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: js.text,
+      }),
+    );
+    let connections = 0;
+    const onConnection = (socket: import("socket.io").Socket) => {
+      if (socket.handshake.auth.token === "lease-host") connections++;
+    };
+    node.socketServer.on("connection", onConnection);
+    await page.goto(origin + "/");
+    await page
+      .getByRole("button", { name: "Create quiz" })
+      .waitFor({ timeout: 5000 });
+    const host = [...node.socketServer.sockets.sockets.values()].find(
+      (socket) => socket.handshake.auth.token === "lease-host",
+    );
+    assert.ok(host);
+    host.disconnect(true);
+    await page.waitForFunction(
+      () => document.documentElement.dataset.fixtureRefreshCount === "2",
+    );
+    assert.equal(connections, 1);
+    assert.equal(host.connected, false);
+    node.socketServer.off("connection", onConnection);
+    await page.close();
+  }
+});

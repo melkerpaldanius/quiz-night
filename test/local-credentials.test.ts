@@ -137,3 +137,114 @@ test("renewal compares the live credential after the refresh resolves", async ()
   assert.equal(await result, false);
   assert.deepEqual(applied, []);
 });
+
+test("an older refresh cannot overwrite a newer credential", async () => {
+  const { renewCredentials } = await import("../src/credentialRenewal.ts");
+  let current = "old";
+  let finish!: (value: string) => void;
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const result = renewCredentials(
+    () => current,
+    () => pending,
+    (value) => {
+      current = value;
+    },
+  );
+  current = "newer";
+  finish("stale");
+  assert.equal(await result, false);
+  assert.equal(current, "newer");
+});
+
+test("overlapping renewals for one credential share the source call", async () => {
+  const { createCredentialRenewer } =
+    await import("../src/credentialRenewal.ts");
+  let current = "old",
+    calls = 0,
+    applies = 0;
+  let finish!: (value: string) => void;
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const renew = createCredentialRenewer(
+    () => current,
+    () => {
+      calls++;
+      return pending;
+    },
+    (value) => {
+      current = value;
+      applies++;
+    },
+  );
+  const first = renew();
+  const second = renew();
+  assert.equal(calls, 1);
+  finish("new");
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(applies, 1);
+});
+
+test("a new credential generation can refresh while an older one is pending", async () => {
+  const { createCredentialRenewer } =
+    await import("../src/credentialRenewal.ts");
+  let token = "first";
+  const releases: Array<(value: string) => void> = [];
+  const renew = createCredentialRenewer(
+    () => token,
+    () => new Promise<string>((resolve) => releases.push(resolve)),
+    (value) => {
+      token = value;
+    },
+  );
+  const old = renew();
+  token = "second";
+  const fresh = renew();
+  assert.equal(releases.length, 2);
+  releases[1]("third");
+  assert.equal(await fresh, true);
+  releases[0]("stale");
+  assert.equal(await old, false);
+  assert.equal(token, "third");
+});
+
+test("a failed shared refresh can be retried", async () => {
+  const { createCredentialRenewer } =
+    await import("../src/credentialRenewal.ts");
+  let calls = 0;
+  const renew = createCredentialRenewer(
+    () => "old",
+    async () => {
+      if (++calls === 1) throw Error("offline");
+      return "new";
+    },
+    () => {},
+  );
+  await assert.rejects(renew(), /offline/);
+  assert.equal(await renew(), true);
+  assert.equal(calls, 2);
+});
+
+test("a refresh cannot overwrite a newer generation that returns to the same token", async () => {
+  const { createCredentialRenewer } =
+    await import("../src/credentialRenewal.ts");
+  let token = "first";
+  const releases: Array<(value: string) => void> = [];
+  const renew = createCredentialRenewer(
+    () => token,
+    () => new Promise<string>((resolve) => releases.push(resolve)),
+    (value) => {
+      token = value;
+    },
+  );
+  const old = renew();
+  token = "second";
+  const newer = renew();
+  releases[1]("first");
+  assert.equal(await newer, true);
+  releases[0]("stale");
+  assert.equal(await old, false);
+  assert.equal(token, "first");
+});

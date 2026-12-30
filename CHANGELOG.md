@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Fixed
 
+- Reconnect a hosted host after its credentials are refreshed following a server disconnect.
 - Open and submit hosted assignment links without a host credential.
 - Open the host session immediately when a pairing link is used from a PIN page.
 - Ask which format to use when pasted question blocks also form spreadsheet rows, so tabs, quotes and multiline cells import as intended.
