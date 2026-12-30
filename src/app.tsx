@@ -1,3 +1,4 @@
+import { hostedCredentials } from "./hostedCredentials.ts";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io } from "socket.io-client";
@@ -78,6 +79,7 @@ function operationId() {
 const search = new URLSearchParams(location.search);
 const pin = search.get("pin");
 const task = search.get("task");
+const hosted = document.querySelector('meta[name="quiz-hosted"][content="reference"]') !== null;
 let token = "";
 const socket = io({
   autoConnect: false,
@@ -103,10 +105,11 @@ const post = (action: string, body: object) =>
 // A hosted composition can provide its own trusted source and reconnect action.
 const credentialPolicy = {
   async refresh() {
+    if (hosted) return hostedCredentials();
     const res = await post("bootstrap", {});
     return res.ok ? (await res.json()).token : undefined;
   },
-  reconnected: () => void api("network").catch(() => {}),
+  reconnected: () => { if (!hosted) void api("network").catch(() => {}); },
 };
 
 async function renewAccess() {
@@ -929,7 +932,7 @@ function Navigation({ screen, nav }: Pick<HomeState, "screen" | "nav">) {
         <div className="brand">
           <Mark /> Quiz Night
         </div>
-        {["Library", "Reports", "Connect"].map((page, i) => {
+        {(hosted ? ["Library", "Reports"] : ["Library", "Reports", "Connect"]).map((page, i) => {
           const Icon = [Layers, ChartColumn, Wifi][i];
           return (
             <button
@@ -967,7 +970,7 @@ function Home({ initial }: { initial: Library }) {
           play("");
           nav("Library");
         }}
-        network={(code) => <Network path={"/?pin=" + code} />}
+        network={(code) => hosted ? <p>Share PIN {code} with players.</p> : <Network path={"/?pin=" + code} />}
       />
     );
   if (edit) return <LibraryEditor state={state} edit={edit} />;
@@ -1374,11 +1377,12 @@ async function start() {
         exit={() => {}}
       />,
     );
-  const hosted = document.querySelector('meta[name="quiz-hosted"][content="reference"]') !== null;
   if (hosted && location.hash.startsWith("#pair="))
     history.replaceState({}, "", location.pathname + location.search);
-  if (hosted && pin === null)
-    return root.render(<main className="study"><p role="status">Host sign-in is not available yet.</p></main>);
+  if (hosted && pin === null) {
+    token = (await hostedCredentials()) || "";
+    if (!token) return root.render(<main className="study"><p role="status">Host sign-in is not available yet.</p></main>);
+  }
   if (!hosted) await acquireLocalCredentials({
     hash: location.hash,
     pin,
