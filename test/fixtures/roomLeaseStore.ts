@@ -1,7 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
-// This reference stores opaque report bodies. Owner, holder and clock are
-// trusted composition inputs; it does not establish a distributed lease.
+// Test-only reference for opaque report bodies. Owner, holder and the clock
+// are trusted inputs; it does not establish a distributed lease. Expiry is
+// checked after the transaction takes its write lock, at the fence check,
+// not at the wall-clock time when SQLite commits.
 type Lease = { owner: string; room: string; holder: string; epoch: number };
 type Commit =
   | { status: "committed"; id: string }

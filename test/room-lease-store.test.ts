@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { roomLeaseStore } from "../src/roomLeaseStore.ts";
+import { roomLeaseStore } from "./fixtures/roomLeaseStore.ts";
 
 test("room report commits fence expired and superseded writers while isolating owners", () => {
   const db = new DatabaseSync(":memory:");
