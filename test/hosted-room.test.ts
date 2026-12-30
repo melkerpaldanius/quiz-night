@@ -581,6 +581,68 @@ test("hosted HTTP and room flows share owner-scoped SQLite data", async (t) => {
   await verifyHttpReportOwnership(apiBase);
 });
 
+test("hosted guest PIN and rejoin token stop working when the room closes", async (t) => {
+  const { connect } = await hostedRoundTripFixture(t);
+  const host = await connect("verified-a");
+  const guest = await connect(undefined);
+  const { pin } = await send(host, "start", { id: "same" });
+  assert.match(pin, /^\d{6}$/);
+  assert.equal(
+    (await send(guest, "join", { pin: "000000", name: "Guest" })).error,
+    "Check your game PIN",
+  );
+  const joined = await send(guest, "join", { pin, name: "Guest" });
+  assert.ok(joined.token);
+  const returning = await connect(undefined);
+  assert.equal(
+    (await send(returning, "join", { pin, token: joined.token })).token,
+    joined.token,
+  );
+  assert.equal((await send(host, "end", { pin, confirmed: true })).error, undefined);
+  const late = await connect(undefined);
+  assert.equal(
+    (await send(late, "join", { pin, name: "Late" })).error,
+    "Check your game PIN",
+  );
+  assert.equal(
+    (await send(late, "join", { pin, token: joined.token })).error,
+    "Check your game PIN",
+  );
+});
+
+test("hosted guest joins distinguish new players, retries and invalid credentials", async (t) => {
+  const { connect } = await hostedRoundTripFixture(t);
+  const host = await connect("verified-a");
+  const guest = await connect(undefined);
+  const { pin } = await send(host, "start", { id: "same" });
+  const joinKey = "a".repeat(32);
+  assert.equal(
+    (await send(guest, "join", { pin, name: "Guest", token: "unknown" })).error,
+    "Please join again",
+  );
+  const joined = await send(guest, "join", { pin, name: "Guest", joinKey });
+  assert.ok(joined.token);
+  const returning = await connect(undefined);
+  assert.equal(
+    (await send(returning, "join", { pin, token: joined.token, joinKey: "invalid" })).error,
+    "Invalid join key",
+  );
+  assert.equal(
+    (await send(returning, "join", { pin, name: "Other", joinKey })).error,
+    "Join key already used",
+  );
+  assert.equal(
+    (await send(returning, "join", { pin, name: "Guest", joinKey })).token,
+    joined.token,
+  );
+  const byToken = await connect(undefined);
+  assert.equal((await send(byToken, "join", { pin, token: joined.token })).token, joined.token);
+  const newcomer = await connect(undefined);
+  const next = await send(newcomer, "join", { pin, name: "New player" });
+  assert.ok(next.token);
+  assert.notEqual(next.token, joined.token);
+});
+
 test("hosted reference serves only built frontend assets", async (t) => {
   const { apiBase } = await hostedRoundTripFixture(t);
   for (const [path, type] of [["/", "text/html"], ["/index.html", "text/html"], ["/app.js", "javascript"], ["/qr.js", "javascript"], ["/quiz-file.js", "javascript"], ["/app.css", "text/css"]]) {
