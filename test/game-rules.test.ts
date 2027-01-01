@@ -318,7 +318,7 @@ test("no accepted spelling reaches a phone before the reveal, also after a recon
   const verdicts = ["sthlm", "Stockholm", "Oslo"].map(
     (answer, i) => phones[i].send("vote", { index: 0, answer }).myCorrect,
   );
-  assert.deepEqual(verdicts, [true, true, false]);
+  assert.deepEqual(verdicts, [undefined, undefined, undefined]);
   const again = device();
   again.send("join", { pin, token: phones[2].token });
   next();
@@ -399,9 +399,9 @@ test("an ordering question is mixed once for the room, and the right order still
     const right = ["1", "5", "10", "20"].map((text) => order.indexOf(text));
     const top = [0, 1, 2, 3];
     const vote = { index: 0, answer: right };
-    assert.equal(phones[0].send("vote", vote).myCorrect, true);
+    assert.equal(phones[0].send("vote", vote).myCorrect, undefined);
     const tapped = again.send("vote", { index: 0, answer: top });
-    assert.equal(tapped.myCorrect, false);
+    assert.equal(tapped.myCorrect, undefined);
     next();
     await untilPhase(state, "results");
     next();
@@ -565,9 +565,9 @@ test("with the same points for everyone, time decides nothing and is not kept", 
     assert.equal(!!game.state().samePoints, !!samePoints);
     game.next();
     const vote = { index: 0, answer: [0] };
-    assert.equal(game.phones[0].send("vote", vote).myCorrect, true);
+    assert.equal(game.phones[0].send("vote", vote).myCorrect, undefined);
     now += 20 * 1000 - 1;
-    assert.equal(game.phones[1].send("vote", vote).myCorrect, true);
+    assert.equal(game.phones[1].send("vote", vote).myCorrect, undefined);
     game.next();
     await untilPhase(game.state, "results");
     const results = game.state().results!;
@@ -659,7 +659,7 @@ test("the owl announces a golden question before it can be read or answered", as
   assert.equal(phase, "question");
   assert.equal(question!.golden, true);
   assert.equal(deadline - now, 20_000, "the announcement takes no time");
-  assert.equal(ari.send("vote", { index: 0, answer: [0] }).myCorrect, true);
+  assert.equal(ari.send("vote", { index: 0, answer: [0] }).myCorrect, undefined);
   assert.equal(game.control("end").error, undefined);
 });
 
@@ -1046,7 +1046,7 @@ test("wide speed uses server receipt, rejects retries and keeps the deadline", a
   game.next();
   now += 10_000;
   const vote = { index: 0, answer: [0] };
-  assert.equal(game.phones[0].send("vote", vote).myCorrect, true);
+  assert.equal(game.phones[0].send("vote", vote).myCorrect, undefined);
   assert.match(game.phones[0].send("vote", vote).error ?? "", /Already voted/);
   now += 10_000;
   assert.match(game.phones[1].send("vote", vote).error ?? "", /closed/i);

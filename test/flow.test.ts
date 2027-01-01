@@ -110,7 +110,7 @@ test("offline assets, host and two independent phone screens through podium", as
       await phones[0].getByText("Answer received").waitFor();
       assert.equal(
         await phones[0].locator(".receipt h2").innerText(),
-        "Correct!",
+        "Answer received",
       );
     }
     await click("Reveal answers");

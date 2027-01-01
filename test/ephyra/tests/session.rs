@@ -1695,16 +1695,7 @@ fn screen_matches(g: &Game, dev: u8, seat: Option<usize>, view: &Value, settled:
         json!(player.vote.is_some()),
         "own vote on device {dev}"
     );
-    let verdict = player
-        .vote
-        .as_ref()
-        .filter(|_| asking && item.scored())
-        .map(|v| v.points > 0);
-    assert_eq!(
-        view["myCorrect"].as_bool(),
-        verdict,
-        "own verdict on device {dev}"
-    );
+    assert!(view["myCorrect"].is_null(), "verdict is hidden on device {dev}");
 }
 
 #[ephyra::test(gen = evenings(), tests = 10_000)]

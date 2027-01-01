@@ -1460,13 +1460,12 @@ function QuestionPrompt({
 function Asking({ session, s, q }: StageProps & { q: Question }) {
   const { host, update, expired, busy, online } = session;
   function vote(answer: Answer) {
-    session.request("vote", { index: s.index, answer }, (ack) =>
+    session.request("vote", { index: s.index, answer }, () =>
       update((prev) =>
         prev?.phase === "question" && prev.index === s.index
           ? {
               ...prev,
               voted: true,
-              myCorrect: ack.myCorrect,
             }
           : prev,
       ),

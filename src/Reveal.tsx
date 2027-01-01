@@ -3,7 +3,6 @@ import {
   ArrowUp,
   ArrowDown,
   Check,
-  X,
   Flame,
   LockKeyhole,
   Timer,
@@ -346,25 +345,11 @@ export function GoldenAnnouncement({ s }: { s: State }) {
   );
 }
 
-export function Receipt({ s, q }: { s: State; q: Question }) {
-  const verdict = isScored(q) ? s.myCorrect : undefined;
-  const Icon = verdict === undefined ? LockKeyhole : verdict ? Check : X;
+export function Receipt({ q }: { s: State; q: Question }) {
   return (
-    <div className="receipt" role="status" data-correct={verdict}>
-      <div className="receipt-icon">
-        <Icon aria-hidden strokeWidth={3} />
-      </div>
-      {verdict === undefined ? (
-        <h2>
-          {q.type === "popular" ? "Vote" : isClosest(q) ? "Guess" : "Answer"}{" "}
-          received
-        </h2>
-      ) : (
-        <>
-          <h2>{verdict ? "Correct!" : "Not quite!"}</h2>
-          <small>Answer received</small>
-        </>
-      )}
+    <div className="receipt" role="status">
+      <div className="receipt-icon"><LockKeyhole aria-hidden strokeWidth={3} /></div>
+      <h2>{q.type === "popular" ? "Vote" : isClosest(q) ? "Guess" : "Answer"} received</h2>
       <p>Waiting for the reveal…</p>
     </div>
   );
