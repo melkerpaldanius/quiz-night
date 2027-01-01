@@ -45,8 +45,9 @@ function libraryResponse(req, res, state) {
   return;
 }
 
-function fixtureServer(js, state) {
+function fixtureServer(js, css, state) {
   return createServer((req, res) => {
+    if (req.url === "/app.css") { res.writeHead(200, { "Content-Type": "text/css" }); res.end(css); return; }
     if (req.url === "/app.js") {
       res.writeHead(200, { "Content-Type": "text/javascript" });
       res.end(js);
@@ -74,7 +75,7 @@ function fixtureServer(js, state) {
     if (req.url === "/api/library") return libraryResponse(req, res, state);
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(
-      '<meta name="quiz-hosted" content="reference"><meta name="quiz-hosted-session" content="cookie"><div id="root"></div><script src="/app.js"></script>',
+      '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app.css"><meta name="quiz-hosted" content="reference"><meta name="quiz-hosted-session" content="cookie"><div id="root"></div><script src="/app.js"></script>',
     );
   });
 }
@@ -96,13 +97,14 @@ async function fixture(t, useRouter = false) {
     bundle: true,
     write: false,
     format: "iife",
-    loader: { ".css": "empty" },
+    outdir: "out",
   });
-  const js = bundle.outputFiles[0].text;
+  const js = bundle.outputFiles.find((file) => file.path.endsWith(".js")).text;
+  const css = bundle.outputFiles.find((file) => file.path.endsWith(".css")).text;
   const requests = [];
   const sockets = [];
   const state = { valid: true, requests };
-  const http = fixtureServer(js, state);
+  const http = fixtureServer(js, css, state);
   const io = new Server(http);
   if (useRouter) attachFixtureRouter(io);
   io.on("connection", (socket) => {
@@ -199,6 +201,47 @@ test("temporary session outage offers retry without signing out", async (t) => {
   unavailable(false);
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await page.getByRole("button", { name: "Create quiz" }).waitFor();
+});
+
+test("host sign in links to anonymous guest join without another session fetch", async (t) => {
+  const { origin, context, expire, requests, sockets, io } = await fixture(t);
+  expire();
+  const page = await context.newPage();
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  assert.equal(requests.length, 1);
+  const connected = once(io, "connection");
+  await page.getByRole("link", { name: "Join a game" }).click();
+  await page.getByLabel("Game PIN").waitFor();
+  const [serverSocket] = await connected;
+  assert.equal(new URL(page.url()).search, "?pin=");
+  assert.equal(requests.length, 1);
+  assert.deepEqual(sockets[0].auth, { intent: "guest" });
+  serverSocket.disconnect(true);
+});
+
+test("host sign in fits and stacks at phone width", async (t) => {
+  const { origin, context, expire } = await fixture(t);
+  expire();
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.goto(origin);
+  const email = page.getByLabel("Email");
+  const password = page.getByLabel("Password");
+  const button = page.getByRole("button", { name: "Sign in", exact: true });
+  await button.waitFor();
+  const boxes = await Promise.all([email.locator("..").boundingBox(), password.locator("..").boundingBox(), button.boundingBox()]);
+  assert.ok(boxes.every(Boolean));
+  for (const field of [email, password]) {
+    assert.equal(await field.evaluate((input) => {
+      const range = document.createRange();
+      range.selectNode(input.parentElement.firstChild);
+      return range.getBoundingClientRect().bottom <= input.getBoundingClientRect().top;
+    }), true);
+  }
+  assert.ok(boxes[0].y + boxes[0].height <= boxes[1].y);
+  assert.ok(boxes[1].y + boxes[1].height <= boxes[2].y);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
 
 

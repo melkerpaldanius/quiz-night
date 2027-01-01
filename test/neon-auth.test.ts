@@ -22,7 +22,7 @@ function postAuth(
         "Content-Type": "application/json",
         Cookie: cookie,
       },
-      body: "{}",
+      body: path === "sign-in/email" ? JSON.stringify({ email: "host@example.invalid", password: "synthetic" }) : "{}",
     }),
   );
 }
@@ -114,7 +114,7 @@ test("public response is bounded and never returns upstream credential data", as
       new Request(origin + "/api/auth/sign-in/email", {
         method: "POST",
         headers: { Origin: origin, "Content-Type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ email: "host@example.invalid", password: "synthetic" }),
       }),
     );
   const ok = await post();
@@ -152,12 +152,13 @@ test("public concurrency does not consume session verification capacity", async 
       };
     },
   });
+  let sequence = 0;
   const post = () =>
     core.authHandler(
       new Request(origin + "/api/auth/sign-in/email", {
         method: "POST",
         headers: { Origin: origin, "Content-Type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ email: `host${sequence++}@example.invalid`, password: "synthetic" }),
       }),
     );
   const pending = Array.from({ length: 16 }, () => post());
@@ -215,7 +216,7 @@ test("declared oversized response is discarded before returning 502", async () =
     new Request(origin + "/api/auth/sign-in/email", {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ email: "host@example.invalid", password: "synthetic" }),
     }),
   );
   assert.equal(result.status, 502);
@@ -246,7 +247,7 @@ test("login attempts are bounded per normalized account and sign-out remains ava
     async proxy({ path, request }) {
       if (path === "sign-in/email") {
         logins++;
-        assert.deepEqual(await request.json(), { email: " Host@Example.Invalid ", password: "synthetic" });
+        assert.deepEqual(await request.json(), { email: "Host@Example.Invalid", password: "synthetic" });
       }
       return new Response();
     },
@@ -256,11 +257,108 @@ test("login attempts are bounded per normalized account and sign-out remains ava
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: "synthetic" }),
   }));
-  for (let i = 0; i < 5; i++) assert.equal((await login(" Host@Example.Invalid ")).status, 204);
+  for (let i = 0; i < 5; i++) assert.equal((await login("Host@Example.Invalid")).status, 204);
   const limited = await login("host@example.invalid");
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "900");
   assert.equal(limited.headers.get("cache-control"), "no-store");
   assert.equal((await postAuth(core, "sign-out", "synthetic")).status, 204);
   assert.equal(logins, 5);
+});
+
+
+test("invalid sign-in bodies never reach the provider", async () => {
+  let calls = 0;
+  const core = authAdapterCore(config, {
+    async proxy({ request }) {
+      calls++;
+      assert.deepEqual(await request.json(), { email: "Host@Example.Invalid", password: "synthetic" });
+      return new Response();
+    },
+    async session() { return undefined; },
+  });
+  const post = (body: string) => core.authHandler(new Request(origin + "/api/auth/sign-in/email", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body,
+  }));
+  for (const body of ["{", "null", "[]", '"text"', "{}",
+    JSON.stringify({ email: null, password: "x" }),
+    JSON.stringify({ email: "host@example.invalid", password: 1 }),
+    JSON.stringify({ email: "", password: "x" }),
+    JSON.stringify({ email: "not-an-email", password: "x" }),
+    JSON.stringify({ email: " Host@example.invalid ", password: "x" }),
+    JSON.stringify({ email: "a..b@example.invalid", password: "x" }),
+    JSON.stringify({ email: "host@example.invalid", password: "x", rememberMe: false }),
+    JSON.stringify({ email: "host@example.invalid", password: "" }),
+    JSON.stringify({ email: "host@example.invalid", password: "x", callbackURL: "/" }),
+  ]) {
+    const response = await post(body);
+    assert.equal(response.status, 400, body);
+    assert.equal(await response.text(), "");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  const missing = await core.authHandler(new Request(origin + "/api/auth/sign-in/email", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+  }));
+  assert.equal(missing.status, 400);
+  assert.equal(calls, 0);
+  assert.equal((await post(JSON.stringify({ email: "Host@Example.Invalid", password: "synthetic" }))).status, 204);
+  assert.equal(calls, 1);
+});
+
+test("duplicate sign-in keys cannot reach the provider", async () => {
+  let calls = 0;
+  const core = authAdapterCore(config, {
+    async proxy() { calls++; return new Response(); },
+    async session() { return undefined; },
+  });
+  for (const body of [
+    '{"email":"a@example.invalid","email":"b@example.invalid","password":"x"}',
+    '{"email":"a@example.invalid","\\u0065mail":"b@example.invalid","password":"x"}',
+    '{"email":"a@example.invalid","password":"x","password":"y"}',
+  ]) {
+    const result = await core.authHandler(new Request(origin + "/api/auth/sign-in/email", {
+      method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body,
+    }));
+    assert.equal(result.status, 400);
+  }
+  const result = await core.authHandler(new Request(origin + "/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from('{"email":"host@example.invalid","password":"x"}'),
+    ]),
+  }));
+  assert.equal(result.status, 400);
+  assert.equal(calls, 0);
+});
+
+test("valid escaped keys and value punctuation reach the provider unchanged", async () => {
+  const body = String.raw`{ "password":"quoted \"key\":\t✓", "\u0065mail":"Host@Example.Invalid" }`;
+  const core = authAdapterCore(config, {
+    async proxy({ request }) {
+      assert.equal(await request.text(), body);
+      return new Response();
+    },
+    async session() { return undefined; },
+  });
+  const result = await core.authHandler(new Request(origin + "/api/auth/sign-in/email", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body,
+  }));
+  assert.equal(result.status, 204);
+});
+
+test("long provider-valid emails are admitted and rate limited", async () => {
+  let calls = 0;
+  const core = authAdapterCore(config, {
+    async proxy() { calls++; return new Response(); },
+    async session() { return undefined; },
+  });
+  const body = JSON.stringify({ email: "a".repeat(321) + "@example.invalid", password: "x" });
+  const post = () => core.authHandler(new Request(origin + "/api/auth/sign-in/email", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body,
+  }));
+  for (let n = 0; n < 5; n++) assert.equal((await post()).status, 204);
+  assert.equal((await post()).status, 429);
+  assert.equal(calls, 5);
 });

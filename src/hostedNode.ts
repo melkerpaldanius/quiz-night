@@ -71,9 +71,26 @@ async function forwardHostedRequest(
   }
 }
 
+async function signOut(
+  request: Request,
+  handler: (request: Request) => Promise<Response>,
+  contexts: ReturnType<typeof hostedSessionContexts>,
+) {
+  const sessionId = contexts.sessionCookie(request.headers.get("cookie") ?? "");
+  if (sessionId === null)
+    return new Response(null, {
+      status: 403,
+      headers: { "Cache-Control": "no-store" },
+    });
+  const response = await handler(request);
+  if (response.ok && sessionId) contexts.signedOut(sessionId);
+  return response;
+}
+
 function authRoute(
   handler: (request: Request) => Promise<Response>,
   origin: string,
+  contexts?: ReturnType<typeof hostedSessionContexts>,
 ) {
   return async (request: Request) => {
     const url = new URL(request.url);
@@ -101,6 +118,8 @@ function authRoute(
         status: 403,
         headers: { "Cache-Control": "no-store" },
       });
+    if (contexts && url.pathname === "/api/auth/sign-out")
+      return signOut(request, handler, contexts);
     return handler(request);
   };
 }
@@ -201,7 +220,7 @@ export function hostedNode(
       void forwardHostedRequest(
         incoming,
         outgoing,
-        authRoute(authHandler, origin),
+        authRoute(authHandler, origin, contexts),
         origin,
         true,
       );

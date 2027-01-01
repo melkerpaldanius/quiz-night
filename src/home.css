@@ -276,6 +276,23 @@ summary {
   margin: 30px auto;
   padding: 0 16px;
 }
+.host-sign-in {
+  display: grid;
+  gap: 16px;
+  max-width: 400px;
+}
+.host-sign-in label {
+  display: grid;
+  gap: 6px;
+}
+.host-sign-in input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.host-sign-in button {
+  justify-self: start;
+}
 .study > .sheet {
   margin-top: 18px;
 }
