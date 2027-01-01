@@ -1,6 +1,6 @@
 import { SessionUnavailable } from "./identity.ts";
 type Config = { origin: string; baseUrl: string; cookieSecret: string };
-type Context = { origin: string; cookie: string };
+type Context = { origin: string; cookie: string; renewal?: boolean };
 const silent = { warn() {}, error() {}, info() {}, debug() {} };
 const routes = new Map([
   ["/api/auth/sign-in/email", "POST"],
@@ -84,17 +84,21 @@ type Operations = {
 };
 function capacity() {
   let pendingCount = 0;
+  let ordinaryPending = 0;
   return async function admitted<T>(
     work: (signal: AbortSignal) => Promise<T>,
     fallback: T,
+    renewal = false,
   ): Promise<T> {
-    if (pendingCount >= 16) return fallback;
+    if (pendingCount >= 16 || (!renewal && ordinaryPending >= 14)) return fallback;
     pendingCount++;
+    if (!renewal) ordinaryPending++;
     const controller = new AbortController();
     const pending = Promise.resolve()
       .then(() => work(controller.signal))
       .finally(() => {
         pendingCount--;
+        if (!renewal) ordinaryPending--;
       });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -174,6 +178,7 @@ export function authAdapterCore(options: Config, operations: Operations) {
       const result = await admitSession<Session | undefined | typeof unavailable>(
         () => operations.session(context, options),
         unavailable,
+        context.renewal === true,
       );
       if (result === unavailable) throw new SessionUnavailable();
       return result;

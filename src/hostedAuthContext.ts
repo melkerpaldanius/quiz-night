@@ -10,6 +10,7 @@ type Options = {
   readSession: (context: {
     origin: string;
     cookie: string;
+    renewal: boolean;
   }) => Promise<Session | undefined>;
   timeoutMs?: number;
   maxInFlight?: number;
@@ -79,7 +80,7 @@ function boundedResolver(
     inFlight++;
     if (!renewal) newChecks++;
     const pending = Promise.resolve()
-      .then(() => options.readSession({ origin: options.origin, cookie }))
+      .then(() => options.readSession({ origin: options.origin, cookie, renewal }))
       .then(
         (value) => {
           inFlight--;

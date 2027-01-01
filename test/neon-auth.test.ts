@@ -174,6 +174,28 @@ test("public concurrency does not consume session verification capacity", async 
   }
 });
 
+test("session verification reserves capacity for host renewal", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let calls = 0;
+  const core = authAdapterCore(config, {
+    async proxy() { return new Response(); },
+    async session() {
+      calls++;
+      await gate;
+      return { user: { id: "a" }, session: { userId: "a", expiresAt: "2030-01-01T00:00:00Z" } };
+    },
+  });
+  const ordinary = Array.from({ length: 14 }, () => core.readSession({ origin, cookie: "synthetic" }));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await assert.rejects(core.readSession({ origin, cookie: "synthetic" }), /temporarily unavailable/);
+  const renewal = core.readSession({ origin, cookie: "synthetic", renewal: true });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(calls, 15);
+  release();
+  await Promise.all([...ordinary, renewal]);
+});
+
 test("declared oversized response is discarded before returning 502", async () => {
   let cancelled = false;
   const core = authAdapterCore(config, {
