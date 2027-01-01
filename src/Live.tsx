@@ -1039,7 +1039,7 @@ function handleOffline(session: Connection, reason?: unknown) {
 }
 
 function listen(session: Connection) {
-  const { socket, host, pending, wait, connect, update } = session;
+  const { socket, pending, wait, connect, update } = session;
   const resumeGame = () => {
     session.retrying.current = false;
     session.setManualReconnect(false);
