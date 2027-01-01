@@ -72,6 +72,17 @@ function fixtureServer(js, state) {
   });
 }
 
+function attachFixtureRouter(io) {
+    io.use((socket, next) => {
+      if (socket.handshake.auth.fixtureHost) socket.data.principal = { role: "host", account: "synthetic-owner" };
+      next();
+    });
+    hostedRoomRouter(io, () => ({
+      quizzes: { get: async () => draft(), cover: async () => undefined, list: async () => [], legacyList: async () => [], saveIfVersion: async () => undefined, deleteIfVersion: async () => false },
+      saveReport: () => ({ status: "committed", id: "synthetic" }),
+    }), 1, undefined, 1000);
+}
+
 async function fixture(t, useRouter = false) {
   const bundle = await build({
     entryPoints: ["src/app.tsx"],
@@ -86,16 +97,7 @@ async function fixture(t, useRouter = false) {
   const state = { valid: true, requests };
   const http = fixtureServer(js, state);
   const io = new Server(http);
-  if (useRouter) {
-    io.use((socket, next) => {
-      if (socket.handshake.auth.fixtureHost) socket.data.principal = { role: "host", account: "synthetic-owner" };
-      next();
-    });
-    hostedRoomRouter(io, () => ({
-      quizzes: { get: async () => draft(), cover: async () => undefined, list: async () => [], legacyList: async () => [], saveIfVersion: async () => undefined, deleteIfVersion: async () => false },
-      saveReport: () => ({ status: "committed", id: "synthetic" }),
-    }), 1, undefined, 1000);
-  }
+  if (useRouter) attachFixtureRouter(io);
   io.on("connection", (socket) => {
     sockets.push({
       auth: socket.handshake.auth,
