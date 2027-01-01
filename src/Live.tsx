@@ -683,6 +683,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   const { setPin, setName } = form;
   const [error, setError] = useState("");
   const [online, connect] = useState(socket.connected);
+  const [manualReconnect, setManualReconnect] = useState(false);
   const [busy, wait] = useState(false);
   const retrying = useRef(false);
   const [expired, setExpired] = useState(false);
@@ -705,6 +706,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     setName,
     setError,
     connect,
+    setManualReconnect,
     wait,
     setExpired,
     identity,
@@ -723,6 +725,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     error,
     setError,
     online,
+    manualReconnect,
     busy,
     expired,
     setExpired,
@@ -794,6 +797,7 @@ type Connection = Pick<Props, "socket" | "host" | "initialPin"> & {
   setName: (name: string) => void;
   setError: (message: string) => void;
   connect: (online: boolean) => void;
+  setManualReconnect: (manual: boolean) => void;
   wait: (busy: boolean) => void;
   setExpired: (expired: boolean) => void;
   identity: React.RefObject<Identity | undefined>;
@@ -1017,6 +1021,7 @@ function listen(session: Connection) {
   const { socket, host, pending, wait, connect, update } = session;
   const resumeGame = () => {
     session.retrying.current = false;
+    session.setManualReconnect(false);
     wait(false);
     session.setError("");
     resume(session);
@@ -1027,15 +1032,18 @@ function listen(session: Connection) {
     pending.current++;
     wait(false);
   }
-  function offline() {
+  function offline(reason?: unknown) {
     cancel();
     connect(false);
     if (!host) {
+      let manual = reason === "io server disconnect" || socket.active === false;
       if (session.retrying.current) {
         session.retrying.current = false;
         socket.disconnect?.();
+        manual = true;
       }
-      session.setError("Disconnected. Reconnect to join.");
+      session.setManualReconnect(manual);
+      session.setError(manual ? "Disconnected. Reconnect to join." : "");
     }
   }
   function closed() {
@@ -1141,7 +1149,7 @@ function JoinFields({ session }: { session: Session }) {
         </button>
       </div>
       <PickAnimal animal={session.animal} choose={session.setAnimal} />
-      {!online && <button type="button" disabled={busy} onClick={session.reconnect}>Reconnect</button>}
+      {!online && session.manualReconnect && <button type="button" disabled={busy} onClick={session.reconnect}>Reconnect</button>}
       <button disabled={!online || busy || !name.trim() || pin.length !== 6}>
         Join game <ArrowRight />
       </button>
@@ -1648,7 +1656,7 @@ export function Live(props: Props) {
   const { host, network, onExit } = props;
   const { online, error, state } = session;
   const notice = !online
-    ? host ? "Reconnecting… Check your Wi-Fi." : session.busy ? "Connecting…" : "Disconnected. Reconnect to continue."
+    ? host || !session.manualReconnect ? "Reconnecting… Check your Wi-Fi." : session.busy ? "Connecting…" : "Disconnected. Reconnect to continue."
     : error;
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
@@ -1668,7 +1676,7 @@ export function Live(props: Props) {
     >
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
-      {!host && !online && <button type="button" disabled={session.busy} onClick={session.reconnect}>Reconnect</button>}
+      {!host && !online && session.manualReconnect && <button type="button" disabled={session.busy} onClick={session.reconnect}>Reconnect</button>}
       {host && <ClipNotice clip={session.clip} />}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
       <QuestionBox

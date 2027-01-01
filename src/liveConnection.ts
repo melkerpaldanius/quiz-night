@@ -2,6 +2,7 @@
 // Requests require timeout-aware acknowledgements; notifications do not.
 export type LiveConnection = {
   readonly connected: boolean;
+  readonly active?: boolean;
   connect?(): LiveConnection;
   disconnect?(): LiveConnection;
   on(event: string, listener: (...args: any[]) => void): LiveConnection;
