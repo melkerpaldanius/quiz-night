@@ -7,7 +7,7 @@ import type { AsyncQuizStorage } from "./store.ts";
 // A stalled identity check cannot keep cached host authority past this lease.
 const MAX_HOST_LEASE_MS = 30_000;
 
-type HostCheck = () => Promise<AccountId | undefined>;
+type HostCheck = (renewal?: boolean) => Promise<AccountId | undefined>;
 export type HostedSocketAdmissionOptions = {
   leaseMs?: number;
   pollingOrigin?: string;
@@ -56,7 +56,7 @@ function leaseHostSocket(
   }
   async function revalidate() {
     try {
-      const refreshed = await check();
+      const refreshed = await check(true);
       if (!active) return;
       if (performance.now() >= validUntil || refreshed !== account)
         return revoke();

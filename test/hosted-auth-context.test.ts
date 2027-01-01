@@ -181,6 +181,28 @@ test("in-flight limit remains occupied after timeout until lookup settles", asyn
   assert.equal(count, 2);
 });
 
+test("new session checks leave capacity for verified host renewal", async () => {
+  let release!: (value: undefined) => void;
+  const pending = new Promise<undefined>((resolve) => { release = resolve; });
+  let calls = 0;
+  const contexts = hostedSessionContexts({
+    origin,
+    maxInFlight: 3,
+    timeoutMs: 500,
+    readSession: async () => { calls++; return pending; },
+  });
+  const check = contexts.forSocket(origin, "synthetic")!;
+  const first = check();
+  const second = check();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await assert.rejects(check(), SessionUnavailable);
+  const renewal = check(true);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(calls, 3);
+  release(undefined);
+  await Promise.all([first, second, renewal]);
+});
+
 test("invalid sessions differ from temporarily unavailable session checks", async () => {
   let available = true;
   const contexts = hostedSessionContexts({

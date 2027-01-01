@@ -66,22 +66,29 @@ function boundedResolver(
   monotonic: () => number,
 ) {
   let inFlight = 0;
+  let newChecks = 0;
   return async function resolve(
     cookie: string,
+    renewal = false,
   ): Promise<AccountId | undefined> {
-    if (inFlight >= maximum) throw new SessionUnavailable();
+    const reserve = Math.min(2, maximum - 1);
+    if (inFlight >= maximum || (!renewal && newChecks >= maximum - reserve))
+      throw new SessionUnavailable();
     const started = monotonic();
     if (!Number.isFinite(started)) throw new SessionUnavailable();
     inFlight++;
+    if (!renewal) newChecks++;
     const pending = Promise.resolve()
       .then(() => options.readSession({ origin: options.origin, cookie }))
       .then(
         (value) => {
           inFlight--;
+          if (!renewal) newChecks--;
           return value;
         },
         () => {
           inFlight--;
+          if (!renewal) newChecks--;
           throw new SessionUnavailable();
         },
       );
@@ -126,7 +133,7 @@ export function hostedSessionContexts(options: Options) {
     // The returned closure remains server-side; no cookie enters client auth fields.
     forSocket(origin: string | undefined, cookie: string | undefined) {
       if (origin !== options.origin || !cookie || cookie.length > 8192) return;
-      return () => resolve(cookie);
+      return (renewal = false) => resolve(cookie, renewal);
     },
   };
 }
