@@ -1,6 +1,6 @@
 import { createAuthServer, handleAuthProxyRequest } from "@neon/auth/server";
 import { authAdapterCore } from "./neonAuthCore.ts";
-import { SessionUnavailable } from "./hostedAuthContext.ts";
+import { SessionUnavailable } from "./identity.ts";
 
 type Config = { origin: string; baseUrl: string; cookieSecret: string };
 const silent = { warn() {}, error() {}, info() {}, debug() {} };

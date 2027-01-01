@@ -1,9 +1,8 @@
 import type { Server, Socket } from "socket.io";
 import { games } from "./game.ts";
-import type { AccountId, HostedIdentity } from "./identity.ts";
+import { SessionUnavailable, type AccountId, type HostedIdentity } from "./identity.ts";
 import type { LiveReportWriter } from "./liveReport.ts";
 import type { AsyncQuizStorage } from "./store.ts";
-import { SessionUnavailable } from "./hostedAuthContext.ts";
 
 // A stalled identity check cannot keep cached host authority past this lease.
 const MAX_HOST_LEASE_MS = 30_000;

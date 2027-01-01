@@ -1,9 +1,5 @@
-import type { AccountId } from "./identity.ts";
-
-// A failed lookup is not evidence that the session was revoked.
-export class SessionUnavailable extends Error {
-  constructor() { super("Session temporarily unavailable."); }
-}
+import { SessionUnavailable, type AccountId } from "./identity.ts";
+export { SessionUnavailable } from "./identity.ts";
 
 type Session = {
   user?: { id?: unknown };
@@ -89,7 +85,7 @@ function boundedResolver(
           throw new SessionUnavailable();
         },
       );
-    let timer: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const value = await Promise.race([
         pending,

@@ -1,4 +1,4 @@
-import { SessionUnavailable } from "./hostedAuthContext.ts";
+import { SessionUnavailable } from "./identity.ts";
 type HostedAction = (
   action: string,
   call: {

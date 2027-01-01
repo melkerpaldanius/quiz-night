@@ -1,4 +1,4 @@
-import { SessionUnavailable } from "./hostedAuthContext.ts";
+import { SessionUnavailable } from "./identity.ts";
 type Config = { origin: string; baseUrl: string; cookieSecret: string };
 type Context = { origin: string; cookie: string };
 const silent = { warn() {}, error() {}, info() {}, debug() {} };

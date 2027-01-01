@@ -35,6 +35,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
       - run: npm run quality
       - run: npm run lint
       - run: npm run test:unit
@@ -44,6 +46,7 @@ jobs:
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         run: |
           npm ci --prefix test/hosted-fixture --ignore-scripts --no-audit --no-fund
+          npm audit --prefix test/hosted-fixture --omit=dev
           env -i PATH="$PATH" HOME="$RUNNER_TEMP" node --test test/hosted-fixture/auth-lease.test.mjs
 
   phones:

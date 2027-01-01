@@ -1,5 +1,10 @@
 // These identifiers are supplied by the trusted adapters for identity, storage
 // and rooms. Client identifiers can select a lookup, but do not prove ownership.
+// A failed session lookup is not evidence of revocation.
+export class SessionUnavailable extends Error {
+  constructor() { super("Session temporarily unavailable."); }
+}
+
 declare const accountId: unique symbol;
 declare const roomId: unique symbol;
 declare const participantId: unique symbol;
