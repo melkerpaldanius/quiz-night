@@ -52,7 +52,7 @@ test("no screen gets the circle before the reveal, also after a reconnect", asyn
   const tv = device(true);
   tv.send("resume", { pin });
   assert.equal(again[0].screen.state!.voted, true);
-  assert.equal(again[0].screen.state!.myCorrect, true);
+  assert.equal(again[0].screen.state!.myCorrect, undefined);
   assert.equal(
     again[1].send("vote", { index: 0, answer: miss }).error,
     undefined,
@@ -99,7 +99,7 @@ test("a position that is none is refused, and the player can still answer", asyn
       JSON.stringify(answer),
     );
   assert.deepEqual(ari.send("vote", { index: 0, answer: hit }), {
-    myCorrect: true,
+    myCorrect: undefined,
   });
   assert.match(
     ari.send("vote", { index: 0, answer: hit }).error ?? "",
@@ -111,7 +111,7 @@ test("a position that is none is refused, and the player can still answer", asyn
 test("marks earn points, streaks and a place in the report like other answers", async () => {
   const game = party(room([spot(), spot({ golden: true })]), "Ari", "Bo");
   const replies = await game.play(near, miss);
-  assert.deepEqual(replies, [{ myCorrect: true }, { myCorrect: false }]);
+  assert.deepEqual(replies, [{ myCorrect: undefined }, { myCorrect: undefined }]);
   await game.play(hit, undefined);
   const [first, second] = game.state().ranks;
   assert.deepEqual([first.name, first.streak], ["Ari", 2]);

@@ -102,11 +102,7 @@ async function vote(host: Page, p: Page, answer: string, afterMs: number) {
   await delay(afterMs);
   await p.locator("button.vote-tile").filter({ hasText: answer }).tap();
   await p.getByText("Answer received").waitFor();
-  const right = ["Helsinki", "Mercury", "Three"].includes(answer);
-  assert.equal(
-    await p.locator(".receipt h2").innerText(),
-    right ? "Correct!" : "Not quite!",
-  );
+  assert.equal(await p.locator(".receipt h2").innerText(), "Answer received");
   assert.equal(await host.locator(".receipt,.live-board").count(), 0);
 }
 

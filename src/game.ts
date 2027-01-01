@@ -220,13 +220,7 @@ function voteCount(g: Session) {
 
 function voteStatus(g: Session, player?: Player | null) {
   const vote = player && voteOf(g, player);
-  const privateAnswer =
-    (g.phase === "question" || g.phase === "locked") &&
-    isScored(g.quiz.questions[g.index]);
-  return {
-    voted: !!vote,
-    myCorrect: privateAnswer && vote ? vote.points > 0 : undefined,
-  };
+  return { voted: !!vote, myCorrect: undefined };
 }
 
 // Title cards leave no round behind, so the latest one is not that of the index.
@@ -1157,7 +1151,7 @@ function castVote(
   g.answeredAt = now;
   queueUpdate(g);
   endVotingInTime(room, g);
-  return { myCorrect: voteStatus(g, player).myCorrect };
+  return { myCorrect: undefined };
 }
 
 function skipQuestion(room: Room, g: Session): Reply | Promise<Reply> {

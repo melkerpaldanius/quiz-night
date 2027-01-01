@@ -53,12 +53,12 @@ test("a question stays open until everyone has answered, and time costs nothing"
     assert.equal(screen.state!.deadline, 0);
     assert.equal(screen.state!.untimed, true);
   }
-  assert.equal(game.vote(ari).myCorrect, true);
+  assert.equal(game.vote(ari).myCorrect, undefined);
   game.wait(day);
   assert.deepEqual(game.at(), ["question", 0]);
-  assert.equal(game.vote(bo).myCorrect, true);
+  assert.equal(game.vote(bo).myCorrect, undefined);
   game.wait(999);
-  assert.deepEqual(game.at(), ["question", 0], "Bo sees the verdict first");
+  assert.deepEqual(game.at(), ["question", 0], "the last answer remains private");
   game.wait(1);
   assert.deepEqual(game.at(), ["locked", 0]);
   game.reveal();
@@ -176,7 +176,7 @@ test("a phone that comes back in time gets all the time it needs", (t) => {
   const again = game.back(1);
   game.wait(day);
   assert.deepEqual(game.at(), ["question", 0]);
-  assert.equal(game.vote(again).myCorrect, true);
+  assert.equal(game.vote(again).myCorrect, undefined);
   game.wait(1_000);
   assert.deepEqual(game.at(), ["locked", 0]);
   game.reveal();
@@ -260,7 +260,7 @@ test("a late player gets to answer, even when everyone else just has", (t) => {
   assert.equal(joined.error, undefined);
   game.wait(day);
   assert.deepEqual(game.at(), ["question", 0]);
-  assert.equal(game.vote(cleo).myCorrect, true);
+  assert.equal(game.vote(cleo).myCorrect, undefined);
   game.wait(1_000);
   assert.deepEqual(game.at(), ["locked", 0]);
 });
@@ -343,11 +343,11 @@ test("a phone that wakes up when the question opens gets to answer it", (t) => {
   game.wait(2_000);
   game.vote(ari);
   game.wait(5_000);
-  assert.equal(game.vote(game.back(1)).myCorrect, true);
+  assert.equal(game.vote(game.back(1)).myCorrect, undefined);
   // Back again, so there is no hurry any more.
   const again = game.back(2);
   game.wait(day);
-  assert.equal(game.vote(again).myCorrect, true);
+  assert.equal(game.vote(again).myCorrect, undefined);
 });
 
 test("a player who has answered and then drops is not away", (t) => {

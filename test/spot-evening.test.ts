@@ -160,8 +160,8 @@ test("a room points at a photo, sees where everyone did and finds it in the repo
     assert.equal(await phone.locator(".spot-area").count(), 0);
     await click(phone, "Submit");
   }
-  await ari.locator(".receipt").getByText("Correct!").waitFor();
-  await bo.locator(".receipt").getByText("Not quite!").waitFor();
+  await ari.locator(".receipt").getByText("Answer received").waitFor();
+  await bo.locator(".receipt").getByText("Answer received").waitFor();
   await page.getByText("2 / 2 answered").waitFor();
   assert.equal(await page.locator(".spot-area, .spot-mark").count(), 0);
   await click(page, "Reveal answers");

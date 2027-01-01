@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+- Keep live answer correctness hidden on phones until the shared reveal.
+
 - Add an optional 1–1,000 point speed scoring mode.
 - Show when host sign-in is unavailable in the hosted reference.
 

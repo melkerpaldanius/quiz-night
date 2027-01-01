@@ -394,7 +394,7 @@ test("a detached lobby resumes through the normal room entry points", () => {
   });
   assert.equal(phone.screen.state?.question?.prompt, "Two");
   assert.equal(phone.screen.state?.question?.options[0].text, "Second");
-  assert.equal(phone.send("vote", { index: 0, answer: [1] }).myCorrect, true);
+  assert.equal(phone.send("vote", { index: 0, answer: [1] }).myCorrect, undefined);
   const lost = clock.atTime(72_000);
   const bo = destination.device();
   assert.deepEqual(bo.send("join", { pin, token: boToken }), {
@@ -402,7 +402,7 @@ test("a detached lobby resumes through the normal room entry points", () => {
     token: boToken,
   });
   assert.equal(clock.pending.has(lost), false);
-  assert.equal(bo.send("vote", { index: 0, answer: [0] }).myCorrect, false);
+  assert.equal(bo.send("vote", { index: 0, answer: [0] }).myCorrect, undefined);
   clock.runAt(13_200);
   clock.runAt(13_200);
   clock.runAt(13_200);

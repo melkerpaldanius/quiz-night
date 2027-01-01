@@ -251,7 +251,6 @@ test(
     assert.deepEqual(await progress, {
       count: 1,
       voted: true,
-      myCorrect: true,
     });
     await send(host, "end");
   },
@@ -317,7 +316,7 @@ test(
     const restored = await connect();
     const snapshot = await joinDuring(restored, "question", { pin, token });
     assert.equal(snapshot.voted, true);
-    assert.equal(snapshot.myCorrect, true);
+    assert.equal(snapshot.myCorrect, undefined);
     assert.ok(!("myAnswer" in snapshot));
     assert.deepEqual(snapshot.question?.correct, []);
     assert.equal(snapshot.results, undefined);
@@ -811,7 +810,7 @@ test(
 );
 
 function assertLockedViews(tv: State, own: State, other: State) {
-  assert.equal(own.myCorrect, true);
+  assert.equal(own.myCorrect, undefined);
   assert.ok(!("myAnswer" in own));
   assert.equal(other.myCorrect, undefined);
   assert.equal(tv.myCorrect, undefined);
@@ -866,7 +865,7 @@ test(
     assert.ok((await send(host, "next")).error);
     assert.ok((await send(b, "vote", vote)).error);
     const recovered = await joinDuring(waiting, "locked", { pin, token });
-    assert.equal(recovered.myCorrect, true);
+    assert.equal(recovered.myCorrect, undefined);
     const late = await joinDuring(spectator, "locked", { pin, name: "Late" });
     assert.equal(late.myCorrect, undefined);
     assert.equal(late.participants, 2);
@@ -1045,7 +1044,7 @@ test(
 );
 
 test(
-  "only the voter gets an instant verdict, including on resume, with no verdict for surveys",
+  "live answers stay secret until reveal, including on resume and for surveys",
   { timeout: 6000 },
   async (t) => {
     const { host, a, b, token, pin, connect } = await setup(t, {
@@ -1062,22 +1061,18 @@ test(
     const progressOf = (s: Socket) =>
       new Promise<State>((resolve) => s.once("progress", resolve));
     const updates = [host, b, a].map(progressOf);
-    assert.deepEqual(await send(a, "vote", { index: 0, answer: [1] }), {
-      myCorrect: false,
-    });
+    assert.deepEqual(await send(a, "vote", { index: 0, answer: [1] }), {});
     const [tv, other, own] = await Promise.all(updates);
     assert.equal(tv.myCorrect, undefined);
     assert.equal(other.myCorrect, undefined);
-    assert.equal(own.myCorrect, false);
+    assert.equal(own.myCorrect, undefined);
     assert.ok((await send(a, "vote", { index: 0, answer: [0] })).error);
-    assert.deepEqual(await send(b, "vote", { index: 0, answer: [0] }), {
-      myCorrect: true,
-    });
+    assert.deepEqual(await send(b, "vote", { index: 0, answer: [0] }), {});
     const c = await connect();
     const snapshot = state(c, "question");
     await send(c, "join", { pin, token });
     const resumed = await snapshot;
-    assert.equal(resumed.myCorrect, false);
+    assert.equal(resumed.myCorrect, undefined);
     assert.deepEqual(resumed.question?.correct, []);
     assert.ok(resumed.ranks.every((r) => r.score === 0));
     for (const [i, answer] of [[0], [0], "lime", [4]].entries()) {

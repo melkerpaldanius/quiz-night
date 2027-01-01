@@ -753,7 +753,7 @@ test("phones show wrong, late correct, no response and unscored verdicts without
     );
   }
 });
-test("phone verdict hides both the pick and the key, surveys stay neutral", async (t) => {
+test("phone receipt hides both the pick and the key for all question types", async (t) => {
   const p = await setup(t);
   for (const type of [
     "single",
@@ -783,8 +783,7 @@ test("phone verdict hides both the pick and the key, surveys stay neutral", asyn
     );
     const survey = !["single", "multi"].includes(type);
     assert.equal(await p.locator(".live-prompt img").count(), survey ? 1 : 0);
-    if (survey) assert.doesNotMatch(status, /correct|not quite/i);
-    else assert.match(status, type === "single" ? /Correct!/ : /Not quite!/);
+    assert.doesNotMatch(status, /correct|not quite/i);
   }
 });
 
