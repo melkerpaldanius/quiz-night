@@ -145,23 +145,23 @@ test(
 );
 
 test("polling without Origin accepts only configured same-origin browser requests", async (t) => {
-  const origin = "https://quiz.example.invalid";
+  const server = createServer(), io = new Server(server);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error("No port");
+  const port = address.port;
+  const origin = `https://127.0.0.1:${port}`;
   const contexts = hostedSessionContexts({ origin, async readSession({ cookie }) {
     return cookie === "synthetic=a"
       ? { user: { id: "a" }, session: { userId: "a", expiresAt: new Date(Date.now() + 60_000).toISOString() } }
       : undefined;
   } });
-  const server = createServer(), io = new Server(server);
   const identity = composeIdentity({ profile: "hosted", origins: [origin], now: Date.now, resolve: async () => undefined });
   useHostedSocketAdmission(io, identity, { pollingOrigin: origin, checkForSocket(socket, source) {
     if (socket.handshake.auth.intent !== "host" || socket.handshake.auth.token !== undefined) return;
     return contexts.forSocket(source, socket.handshake.headers.cookie);
   } });
   io.on("connection", socket => socket.on("who", ack => ack(socket.data.principal?.account ?? "guest")));
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw Error("No port");
-  const port = address.port;
   const clients: Socket[] = [];
   t.after(async () => { clients.forEach(client => client.disconnect()); await new Promise<void>(resolve => io.close(() => resolve())); });
   function client(headers: Record<string, string>, intent: string, transport: "polling" | "websocket" = "polling") {
@@ -169,17 +169,31 @@ test("polling without Origin accepts only configured same-origin browser request
     clients.push(socket);
     return socket;
   }
-  const headers = { Host: "quiz.example.invalid", "Sec-Fetch-Site": "same-origin", Cookie: "synthetic=a" };
+  const headers = { "Sec-Fetch-Site": "same-origin", Cookie: "synthetic=a" };
   for (const [intent, expected] of [["host", "a"], ["guest", "guest"]]) {
     const socket = client(headers, intent);
     await new Promise<void>((resolve, reject) => { socket.once("connect", resolve); socket.once("connect_error", reject); });
     assert.equal(await socket.timeout(1000).emitWithAck("who"), expected);
   }
-  const wrongHeaders: Record<string, string>[] = [{ Host: "quiz.example.invalid", Cookie: "synthetic=a" }, { ...headers, "Sec-Fetch-Site": "cross-site" }, { ...headers, Origin: "https://other.example.invalid" }, { ...headers, Host: "other.example.invalid" }];
+  const wrongHeaders: Record<string, string>[] = [{ Cookie: "synthetic=a" }, { ...headers, "Sec-Fetch-Site": "cross-site" }, { ...headers, Origin: "https://other.example.invalid" }];
   for (const bad of wrongHeaders) {
     const socket = client(bad, "host");
     await assert.rejects(new Promise<void>((resolve, reject) => { socket.once("connect", resolve); socket.once("connect_error", reject); }), /Origin not allowed/);
   }
   const websocket = client(headers, "host", "websocket");
   await assert.rejects(new Promise<void>((resolve, reject) => { websocket.once("connect", resolve); websocket.once("connect_error", reject); }), /Origin not allowed/);
+});
+
+
+test("polling rejects a browser host different from configured authority", async (t) => {
+  const origin = "https://quiz.example.invalid";
+  const server = createServer(), io = new Server(server);
+  const identity = composeIdentity({ profile: "hosted", origins: [origin], now: Date.now, resolve: async () => undefined });
+  useHostedSocketAdmission(io, identity, { pollingOrigin: origin });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error("No port");
+  const socket = connect(`http://127.0.0.1:${address.port}`, { transports: ["polling"], reconnection: false, extraHeaders: { "Sec-Fetch-Site": "same-origin" } });
+  t.after(async () => { socket.disconnect(); await new Promise<void>(resolve => io.close(() => resolve())); });
+  await assert.rejects(new Promise<void>((resolve, reject) => { socket.once("connect", resolve); socket.once("connect_error", reject); }), /Origin not allowed/);
 });
