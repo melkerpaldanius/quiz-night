@@ -67,6 +67,29 @@ async function boundedBody(request: Request | Response, signal: AbortSignal) {
   }
 }
 
+function loginWindow() {
+  const attempts = new Map<string, { count: number; reset: number }>();
+  return function admit(body: Uint8Array | undefined, now = Date.now()) {
+    if (!body) return true;
+    let email: unknown;
+    try { email = (JSON.parse(Buffer.from(body).toString("utf8")) as { email?: unknown }).email; }
+    catch { return true; }
+    if (typeof email !== "string") return true;
+    const key = email.trim().toLowerCase();
+    if (!key || key.length > 320) return true;
+    for (const [candidate, value] of attempts) if (value.reset <= now) attempts.delete(candidate);
+    let entry = attempts.get(key);
+    if (!entry) {
+      if (attempts.size >= 10_000) return false;
+      entry = { count: 0, reset: now + 15 * 60_000 };
+      attempts.set(key, entry);
+    }
+    if (entry.count >= 5) return false;
+    entry.count++;
+    return true;
+  };
+}
+
 type Session = {
   user?: { id?: unknown };
   session?: { userId?: unknown; expiresAt?: unknown };
@@ -166,6 +189,7 @@ export function authAdapterCore(options: Config, operations: Operations) {
   const { origin } = configuration(options);
   const admitProxy = capacity(),
     admitSession = capacity();
+  const admitLogin = loginWindow();
   async function readSession(context: Context) {
     if (
       context.origin !== origin ||
@@ -201,6 +225,12 @@ export function authAdapterCore(options: Config, operations: Operations) {
       return deny();
     if (request.headers.get("content-type") !== "application/json")
       return deny(415);
+    if (url.pathname === "/api/auth/sign-in/email") {
+      const signal = new AbortController().signal;
+      const body = await boundedBody(request.clone(), signal);
+      if (body === undefined) return deny(413);
+      if (!admitLogin(body)) return new Response(null, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "900" } });
+    }
     return admitProxy(
       (signal) =>
         proxyRequest(request, url, method, options, operations, signal),

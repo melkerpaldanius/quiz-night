@@ -239,3 +239,22 @@ test("session authority failure is not interpreted as a revoked session", async 
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "Session temporarily unavailable." });
 });
+
+test("login attempts are bounded per normalized account and sign-out remains available", async () => {
+  let logins = 0;
+  const core = authAdapterCore(config, {
+    async proxy({ path }) { if (path === "sign-in/email") logins++; return new Response(); },
+    async session() { return undefined; },
+  });
+  const login = (email: string) => core.authHandler(new Request(origin + "/api/auth/sign-in/email", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: "synthetic" }),
+  }));
+  for (let i = 0; i < 5; i++) assert.equal((await login(" Host@Example.Invalid ")).status, 204);
+  const limited = await login("host@example.invalid");
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "900");
+  assert.equal(limited.headers.get("cache-control"), "no-store");
+  assert.equal((await postAuth(core, "sign-out", "synthetic")).status, 204);
+  assert.equal(logins, 5);
+});
