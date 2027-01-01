@@ -295,7 +295,7 @@ The app works without any settings. To change one, set the variable before you s
 | Problem | What to try |
 | --- | --- |
 | A phone cannot connect | Use the address shown under **Connect**. The loopback address `127.0.0.1` only works on the host. Check Wi-Fi, select the correct network interface and choose **Refresh addresses** if the network changed. |
-| The QR code opens but the page times out | Some guest networks and hotspots block connections between devices. Try another trusted network. Check that the host firewall allows Node on that private network. |
+| The QR code opens but the page times out | Check that the host and phones have finished any Wi-Fi sign-in page and are on the same network. Venue guest Wi-Fi may isolate devices, a captive portal may block access, or the host firewall may block Node; these are possible causes, not a diagnosis. Ask the venue whether devices can reach each other. If needed, connect the host and phones to a trusted personal hotspot, then select the matching address and choose **Refresh addresses**. Keep the host firewall restricted to trusted private networks. |
 | A player disconnects | Reload the same link in the same browser with site storage enabled. The host can choose **Resume game** while the server is running. |
 | The host opens an old version | Finish the current game, stop its server, launch the updated copy and have players reopen the new join link. |
 | Port 3000 is busy | Read the actual URL in the terminal. To choose a specific port in Bash, run `PORT=3030 npm start` from a built source copy. |
