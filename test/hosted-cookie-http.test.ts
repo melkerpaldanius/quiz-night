@@ -207,6 +207,20 @@ test("cookie HTTP fails closed on invalid, expired, unavailable and overdue sess
   session = undefined;
   assert.equal((await handler(request("quiz", "synthetic=a"))).status, 403);
   session = { user: { id: "a" }, session: { userId: "a", expiresAt } };
+  const unavailable = hostedCookieHttp({
+    origins: [origin],
+    now: () => time,
+    readSession: async () => { throw Error("synthetic provider unavailable"); },
+    createApi: (identity) => async (_action, call) => ({
+      status: (await identity.identifyHost(call)) ? 200 : 403,
+      body: {},
+    }),
+  });
+  const temporary = await unavailable(request("quiz", "synthetic=a"));
+  assert.equal(temporary.status, 503);
+  assert.equal(temporary.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await temporary.json(), { error: "Session temporarily unavailable." });
+  session = { user: { id: "a" }, session: { userId: "a", expiresAt } };
   const overdue = hostedCookieHttp({
     origins: [origin],
     now: () => time,
@@ -221,7 +235,9 @@ test("cookie HTTP fails closed on invalid, expired, unavailable and overdue sess
       body: {},
     }),
   });
-  assert.equal((await overdue(request("quiz", "synthetic=a"))).status, 403);
+  const late = await overdue(request("quiz", "synthetic=a"));
+  assert.equal(late.status, 503);
+  assert.equal(late.headers.get("cache-control"), "no-store");
 });
 
 test("cookie HTTP bounds pending checks and conceals lookup errors", async () => {
@@ -241,7 +257,8 @@ test("cookie HTTP bounds pending checks and conceals lookup errors", async () =>
       }),
     });
     const response = await handler(request("quiz", "synthetic=a"));
-    assert.equal(response.status, 403);
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(
       JSON.stringify(await response.json()).includes(
         "synthetic-private-detail",
