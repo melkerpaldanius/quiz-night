@@ -1,5 +1,10 @@
 import type { AccountId } from "./identity.ts";
 
+// A failed lookup is not evidence that the session was revoked.
+export class SessionUnavailable extends Error {
+  constructor() { super("Session temporarily unavailable."); }
+}
+
 type Session = {
   user?: { id?: unknown };
   session?: { userId?: unknown; expiresAt?: unknown };
@@ -68,9 +73,9 @@ function boundedResolver(
   return async function resolve(
     cookie: string,
   ): Promise<AccountId | undefined> {
-    if (inFlight >= maximum) return;
+    if (inFlight >= maximum) throw new SessionUnavailable();
     const started = monotonic();
-    if (!Number.isFinite(started)) return;
+    if (!Number.isFinite(started)) throw new SessionUnavailable();
     inFlight++;
     const pending = Promise.resolve()
       .then(() => options.readSession({ origin: options.origin, cookie }))
@@ -81,21 +86,24 @@ function boundedResolver(
         },
         () => {
           inFlight--;
-          return undefined;
+          throw new SessionUnavailable();
         },
       );
     let timer: number | undefined;
     try {
       const value = await Promise.race([
         pending,
-        new Promise<undefined>((done) => {
-          timer = setTimeout(done, timeout);
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new SessionUnavailable()), timeout);
         }),
       ]);
-      return currentAccount(value, monotonic() - started, timeout, now());
+      const elapsed = monotonic() - started;
+      if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= timeout)
+        throw new SessionUnavailable();
+      return currentAccount(value, elapsed, timeout, now());
     } catch {
       // Errors and overdue checks cannot grant authority.
-      return;
+      throw new SessionUnavailable();
     } finally {
       clearTimeout(timer);
     }

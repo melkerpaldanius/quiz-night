@@ -4,10 +4,12 @@ import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { io as connect, type Socket as Client } from "socket.io-client";
 import {
+  SessionUnavailable,
   canonicalHostedUrl,
   hostedSessionContexts,
 } from "../src/hostedAuthContext.ts";
-import { composeIdentity } from "../src/identity.ts";
+import { useHostedSocketAdmission } from "../src/hostedRoom.ts";
+import { composeIdentity, type AccountId } from "../src/identity.ts";
 
 const origin = "https://quiz.example.invalid";
 const time = Date.now();
@@ -170,11 +172,78 @@ test("in-flight limit remains occupied after timeout until lookup settles", asyn
     },
   });
   const check = contexts.forSocket(origin, "synthetic=a")!;
-  assert.equal(await check(), undefined);
-  assert.equal(await check(), undefined);
+  await assert.rejects(check(), SessionUnavailable);
+  await assert.rejects(check(), SessionUnavailable);
   assert.equal(count, 1);
   release({ user: { id: "a" }, session: { userId: "a", expiresAt: expiry } });
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(await check(), "a");
   assert.equal(count, 2);
+});
+
+test("invalid sessions differ from temporarily unavailable session checks", async () => {
+  let available = true;
+  const contexts = hostedSessionContexts({
+    origin,
+    async readSession() {
+      if (!available) throw Error("synthetic provider unavailable");
+      return undefined;
+    },
+  });
+  const check = contexts.forSocket(origin, "synthetic")!;
+  assert.equal(await check(), undefined);
+  available = false;
+  await assert.rejects(check(), SessionUnavailable);
+});
+
+test("cookie host admission fails closed and retries unavailable lease checks", { timeout: 4000 }, async (t) => {
+  const server = createServer(), io = new Server(server);
+  const identity = composeIdentity({ profile: "hosted", origins: [origin], now: Date.now, resolve: async () => undefined });
+  let mode: "valid" | "invalid" | "unavailable" = "valid";
+  let rechecked!: () => void;
+  const retried = new Promise<void>((resolve) => { rechecked = resolve; });
+  let checks = 0;
+  useHostedSocketAdmission(io, identity, {
+    leaseMs: 400,
+    checkForSocket(socket) {
+      if (socket.handshake.auth.intent !== "host" || !socket.handshake.headers.cookie) return;
+      return async () => {
+        checks++;
+        if (checks === 3) { mode = "valid"; rechecked(); }
+        if (mode === "unavailable") throw new SessionUnavailable();
+        return mode === "valid" ? "a" as AccountId : undefined;
+      };
+    },
+  });
+  io.on("connection", (socket) => socket.on("who", (ack) => ack(socket.data.principal?.account ?? "guest")));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error("No port");
+  const port = address.port;
+  const clients: Client[] = [];
+  t.after(async () => { clients.forEach((client) => client.disconnect()); await new Promise<void>((resolve) => io.close(() => resolve())); });
+  const client = (intent: string, cookie = "synthetic") => {
+    const socket = connect(`http://127.0.0.1:${port}`, { transports: ["websocket"], reconnection: false, auth: { intent }, extraHeaders: { Origin: origin, Cookie: cookie } });
+    clients.push(socket);
+    return socket;
+  };
+  const host = client("host");
+  await new Promise<void>((resolve, reject) => { host.once("connect", resolve); host.once("connect_error", reject); });
+  assert.equal(await host.timeout(1000).emitWithAck("who"), "a");
+  mode = "unavailable";
+  const disconnected = new Promise<void>((resolve) => host.once("disconnect", () => resolve()));
+  await retried;
+  assert.equal(await host.timeout(1000).emitWithAck("who"), "a");
+  mode = "unavailable";
+  await disconnected;
+  const unavailable = client("host");
+  await assert.rejects(new Promise<void>((resolve, reject) => { unavailable.once("connect", resolve); unavailable.once("connect_error", reject); }), /temporarily unavailable/);
+  mode = "invalid";
+  const invalid = client("host");
+  await assert.rejects(new Promise<void>((resolve, reject) => { invalid.once("connect", resolve); invalid.once("connect_error", reject); }), /Host admission failed/);
+  const noCookie = client("host", "");
+  await assert.rejects(new Promise<void>((resolve, reject) => { noCookie.once("connect", resolve); noCookie.once("connect_error", reject); }), /Host admission failed/);
+  const guest = client("guest");
+  await new Promise<void>((resolve, reject) => { guest.once("connect", resolve); guest.once("connect_error", reject); });
+  assert.equal(await guest.timeout(1000).emitWithAck("who"), "guest");
 });

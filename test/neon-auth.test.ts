@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { authAdapterCore } from "../src/neonAuthCore.ts";
+import { hostedHttpHandler } from "../src/hostedHttp.ts";
 const origin = "https://app.example.invalid";
 const config = {
   origin,
@@ -198,4 +199,21 @@ test("declared oversized response is discarded before returning 502", async () =
   assert.equal(result.status, 502);
   assert.equal(cancelled, true);
   assert.equal(await result.text(), "");
+});
+
+test("session authority failure is not interpreted as a revoked session", async () => {
+  const core = authAdapterCore(config, {
+    async proxy() { return new Response(); },
+    async session() { throw Error("synthetic unavailable"); },
+  });
+  await assert.rejects(core.readSession({ origin, cookie: "synthetic" }), /Session temporarily unavailable/);
+  const handler = hostedHttpHandler(async () => {
+    await core.readSession({ origin, cookie: "synthetic" });
+    return { status: 200, body: {} };
+  });
+  const response = await handler(new Request(origin + "/api/library", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: "{}",
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "Session temporarily unavailable." });
 });

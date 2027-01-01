@@ -13,6 +13,38 @@ const engines = { chromium, firefox, webkit };
 const engine = process.argv[2] ?? "chromium";
 if (!Object.hasOwn(engines, engine)) throw Error("Unknown browser: " + engine);
 
+function libraryResponse(req, res, state) {
+  state.requests.push({
+    authorization: req.headers.authorization,
+    cookie: req.headers.cookie,
+  });
+  if (state.unavailable) {
+    res.writeHead(503, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Session temporarily unavailable." }));
+    return;
+  }
+  res.writeHead(
+    state.valid && req.headers.cookie === "session=synthetic" ? 200 : 403,
+    { "Content-Type": "application/json" },
+  );
+  res.end(
+    JSON.stringify(
+      state.valid && req.headers.cookie === "session=synthetic"
+        ? {
+            quizzes: [],
+            reports: [],
+            warnings: [],
+            tasks: [],
+            addresses: [],
+            port: 0,
+            laptop: false,
+          }
+        : { error: "Access denied." },
+    ),
+  );
+  return;
+}
+
 function fixtureServer(js, state) {
   return createServer((req, res) => {
     if (req.url === "/app.js") {
@@ -39,32 +71,7 @@ function fixtureServer(js, state) {
       res.writeHead(204, { "Set-Cookie": "session=; Path=/; HttpOnly; Max-Age=0" }).end();
       return;
     }
-    if (req.url === "/api/library") {
-      state.requests.push({
-        authorization: req.headers.authorization,
-        cookie: req.headers.cookie,
-      });
-      res.writeHead(
-        state.valid && req.headers.cookie === "session=synthetic" ? 200 : 403,
-        { "Content-Type": "application/json" },
-      );
-      res.end(
-        JSON.stringify(
-          state.valid && req.headers.cookie === "session=synthetic"
-            ? {
-                quizzes: [],
-                reports: [],
-                warnings: [],
-                tasks: [],
-                addresses: [],
-                port: 0,
-                laptop: false,
-              }
-            : { error: "Access denied." },
-        ),
-      );
-      return;
-    }
+    if (req.url === "/api/library") return libraryResponse(req, res, state);
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(
       '<meta name="quiz-hosted" content="reference"><meta name="quiz-hosted-session" content="cookie"><div id="root"></div><script src="/app.js"></script>',
@@ -133,6 +140,7 @@ async function fixture(t, useRouter = false) {
     renew: () => {
       state.valid = true;
     },
+    unavailable: (value) => { state.unavailable = value; },
   };
 }
 
@@ -174,9 +182,23 @@ test("cookie owner is checked before host intent; PIN guest stays anonymous", as
   await revoked.goto(origin);
   const [serverSocket] = await admitted;
   await revoked.getByRole("button", { name: "Create quiz" }).waitFor();
+  expire();
   serverSocket.disconnect(true);
+  await revoked.getByRole("button", { name: "Try again", exact: true }).click();
   await revoked.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   assert.equal(await revoked.getByLabel("Password").count(), 1);
+});
+
+test("temporary session outage offers retry without signing out", async (t) => {
+  const { origin, context, unavailable, sockets } = await fixture(t);
+  unavailable(true);
+  const page = await context.newPage();
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Try again", exact: true }).waitFor();
+  assert.equal(sockets.length, 0);
+  unavailable(false);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await page.getByRole("button", { name: "Create quiz" }).waitFor();
 });
 
 

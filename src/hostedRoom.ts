@@ -3,6 +3,7 @@ import { games } from "./game.ts";
 import type { AccountId, HostedIdentity } from "./identity.ts";
 import type { LiveReportWriter } from "./liveReport.ts";
 import type { AsyncQuizStorage } from "./store.ts";
+import { SessionUnavailable } from "./hostedAuthContext.ts";
 
 // A stalled identity check cannot keep cached host authority past this lease.
 const MAX_HOST_LEASE_MS = 30_000;
@@ -61,8 +62,13 @@ function leaseHostSocket(
       if (performance.now() >= validUntil || refreshed !== account)
         return revoke();
       schedule();
-    } catch {
-      revoke();
+    } catch (error) {
+      if (!active) return;
+      if (!(error instanceof SessionUnavailable)) return revoke();
+      const remaining = validUntil - performance.now();
+      if (remaining <= 0) return revoke();
+      // Retain the original expiry timer; a retry cannot extend authority.
+      recheck = setTimeout(() => void revalidate(), Math.min(1000, Math.max(25, remaining / 2)));
     }
   }
   socket.once("disconnect", stop);
@@ -108,22 +114,19 @@ export function useHostedSocketAdmission(
     socket.conn.once("close", onTransportClose);
     try {
       const credential = socket.handshake.auth.token;
+      const requiresHost = !!options.checkForSocket && socket.handshake.auth.intent === "host";
       const check = options.checkForSocket
         ? options.checkForSocket(socket, origin)
         : typeof credential === "string" && credential
           ? () => identity.identifyHost({ origin, credential })
           : undefined;
-      if (!check) {
-        socket.data.principal = undefined;
-        next();
-        return;
-      }
-      const account = await check();
+      const account = check ? await check() : undefined;
       if (transportClosed || socket.conn.readyState !== "open") {
         next(new Error("Transport closed."));
         return;
       }
-      if (typeof account !== "string" || !account) {
+      if (!check || typeof account !== "string" || !account) {
+        if (requiresHost) return next(new Error("Host admission failed."));
         socket.data.principal = undefined;
         next();
         return;
@@ -131,8 +134,10 @@ export function useHostedSocketAdmission(
       socket.data.principal = { role: "host", account };
       pendingHosts.set(socket, { check, account });
       next();
-    } catch {
-      next(new Error("Host admission failed."));
+    } catch (error) {
+      next(new Error(error instanceof SessionUnavailable
+        ? "Host session temporarily unavailable."
+        : "Host admission failed."));
     } finally {
       socket.conn.off("close", onTransportClose);
     }

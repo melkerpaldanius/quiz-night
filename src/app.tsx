@@ -91,8 +91,14 @@ const socket = io({
 });
 // Some networks close the WebSocket before the handshake without a transport
 // error. Start the next connection with HTTP in that case.
-socket.on("connect_error", () => {
+socket.on("connect_error", (error) => {
   socket.io.opts.transports = ["polling", "websocket"];
+  if (cookieOwner && error.message === "Host session temporarily unavailable.")
+    showSessionRetry();
+  else if (cookieOwner && error.message === "Host admission failed.") {
+    cookieOwner = false;
+    showSignIn();
+  }
 });
 const post = (action: string, body: object) =>
   fetch("/api/" + action, {
@@ -127,9 +133,8 @@ const renewAccess = createCredentialRenewer(
 // Reconnect only when the trusted hosted source supplies a different credential.
 socket.on("disconnect", (reason) => {
   if (cookieOwner && reason === "io server disconnect") {
-    cookieOwner = false;
-    socket.auth = { intent: "guest" };
-    showSignIn();
+    // A lost connection does not prove that the browser session was revoked.
+    showSessionRetry();
   }
   if (hosted && token && reason === "io server disconnect")
     void renewAccess().catch(() => {
@@ -1452,6 +1457,9 @@ function showSignIn(notice = "") {
     ),
   );
 }
+function showSessionRetry() {
+  root.render(<main className="study"><p role="status">Host access could not be confirmed. Try again.</p><button onClick={() => location.reload()}>Try again</button></main>);
+}
 async function signOutHosted() {
   cookieOwner = false;
   socket.disconnect();
@@ -1478,8 +1486,10 @@ async function signOutHosted() {
 async function cookieLibrary() {
   try {
     return await loadLibrary();
-  } catch {
-    showSignIn();
+  } catch (error) {
+    if (error instanceof Error && error.message === "Session temporarily unavailable.")
+      showSessionRetry();
+    else showSignIn();
   }
 }
 async function start() {

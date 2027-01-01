@@ -1,3 +1,4 @@
+import { SessionUnavailable } from "./hostedAuthContext.ts";
 type Config = { origin: string; baseUrl: string; cookieSecret: string };
 type Context = { origin: string; cookie: string };
 const silent = { warn() {}, error() {}, info() {}, debug() {} };
@@ -168,13 +169,16 @@ export function authAdapterCore(options: Config, operations: Operations) {
       context.cookie.length > 8192
     )
       return;
+    const unavailable = Symbol("unavailable");
     try {
-      return await admitSession(
+      const result = await admitSession<Session | undefined | typeof unavailable>(
         () => operations.session(context, options),
-        undefined,
+        unavailable,
       );
+      if (result === unavailable) throw new SessionUnavailable();
+      return result;
     } catch {
-      return;
+      throw new SessionUnavailable();
     }
   }
   async function authHandler(request: Request) {
