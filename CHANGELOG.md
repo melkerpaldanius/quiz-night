@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+- Fix host sign-in form layout on narrow screens.
+
 - Keep live answer correctness hidden on phones until the shared reveal.
 
 - Add an optional 1–1,000 point speed scoring mode.

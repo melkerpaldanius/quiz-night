@@ -1425,7 +1425,7 @@ function HostedSignIn({ notice = "" }: { notice?: string }) {
     <main className="study">
       <h1>Host sign in</h1>
       {error && <p role="alert">{error}</p>}
-      <form onSubmit={(event) => void submit(event)}>
+      <form className="host-sign-in" onSubmit={(event) => void submit(event)}>
         <label>
           Email{" "}
           <input name="email" type="email" autoComplete="username" required />
