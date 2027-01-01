@@ -7,7 +7,7 @@ import { io } from "socket.io-client";
 import { hostedRoomRouter } from "../src/hostedRoomRouter.ts";
 import { draft } from "./evening.ts";
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, waitMs = 30_000) {
   const http = createServer();
   const server = new Server(http);
   const clients: ReturnType<typeof io>[] = [];
@@ -35,6 +35,7 @@ async function fixture(t: TestContext) {
     }),
     1,
     { connections: 8, perConnection: 3, global: 1, windowMs: 30_000 },
+    waitMs,
   );
   http.listen(0, "127.0.0.1");
   await once(http, "listening");
@@ -56,6 +57,7 @@ async function fixture(t: TestContext) {
       send: (event: string, body: object) =>
         socket.timeout(3000).emitWithAck(event, body),
       disconnect: () => socket.disconnect(),
+      socket,
     };
   };
 }
@@ -93,4 +95,21 @@ test("fresh PIN failures do not block verified reconnects", async (t) => {
   );
   assert.deepEqual(await returning("join", { pin: otherPin, token }), rejected);
   assert.deepEqual(await returning("join", { pin, token }), { pin, token });
+});
+
+
+test("a guest may reconnect and join after its waiting reservation expires", async (t) => {
+  const client = await fixture(t, 200);
+  const host = await client(true);
+  const { pin } = await host.send("start", { id: "a" });
+  const guest = await client();
+  await once(guest.socket, "disconnect");
+  const connected = once(guest.socket, "connect");
+  guest.socket.connect();
+  await connected;
+  const { token } = await guest.send("join", { pin, name: "Pat" });
+  assert.ok(token);
+  guest.disconnect();
+  const returning = await client();
+  assert.deepEqual(await returning.send("join", { pin, token }), { pin, token });
 });

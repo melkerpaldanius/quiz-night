@@ -5,6 +5,9 @@ import { test } from "node:test";
 import { build } from "esbuild";
 import { chromium, firefox, webkit } from "playwright";
 import { Server } from "socket.io";
+import { io as connect } from "socket.io-client";
+import { hostedRoomRouter } from "../src/hostedRoomRouter.ts";
+import { draft } from "./evening.ts";
 
 const engines = { chromium, firefox, webkit };
 const engine = process.argv[2] ?? "chromium";
@@ -15,6 +18,25 @@ function fixtureServer(js, state) {
     if (req.url === "/app.js") {
       res.writeHead(200, { "Content-Type": "text/javascript" });
       res.end(js);
+      return;
+    }
+    if (req.url === "/api/auth/sign-in/email" && req.method === "POST") {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => {
+        const value = JSON.parse(body);
+        if (value.email !== "host@example.invalid" || value.password !== "synthetic-pass") {
+          res.writeHead(401).end();
+          return;
+        }
+        state.valid = true;
+        res.writeHead(204, { "Set-Cookie": "session=synthetic; Path=/; HttpOnly; SameSite=Strict" }).end();
+      });
+      return;
+    }
+    if (req.url === "/api/auth/sign-out" && req.method === "POST") {
+      state.valid = false;
+      res.writeHead(204, { "Set-Cookie": "session=; Path=/; HttpOnly; Max-Age=0" }).end();
       return;
     }
     if (req.url === "/api/library") {
@@ -50,7 +72,7 @@ function fixtureServer(js, state) {
   });
 }
 
-async function fixture(t) {
+async function fixture(t, useRouter = false) {
   const bundle = await build({
     entryPoints: ["src/app.tsx"],
     bundle: true,
@@ -64,6 +86,16 @@ async function fixture(t) {
   const state = { valid: true, requests };
   const http = fixtureServer(js, state);
   const io = new Server(http);
+  if (useRouter) {
+    io.use((socket, next) => {
+      if (socket.handshake.auth.fixtureHost) socket.data.principal = { role: "host", account: "synthetic-owner" };
+      next();
+    });
+    hostedRoomRouter(io, () => ({
+      quizzes: { get: async () => draft(), cover: async () => undefined, list: async () => [], legacyList: async () => [], saveIfVersion: async () => undefined, deleteIfVersion: async () => false },
+      saveReport: () => ({ status: "committed", id: "synthetic" }),
+    }), 1, undefined, 1000);
+  }
   io.on("connection", (socket) => {
     sockets.push({
       auth: socket.handshake.auth,
@@ -71,6 +103,7 @@ async function fixture(t) {
       libraries: requests.length,
     });
     socket.on("active", (_body, ack) => ack({}));
+    if (!useRouter) socket.on("join", (body, ack) => ack({ pin: body.pin, token: "synthetic-player" }));
   });
   http.listen(0, "127.0.0.1");
   await once(http, "listening");
@@ -130,7 +163,8 @@ test("cookie owner is checked before host intent; PIN guest stays anonymous", as
   const denied = await context.newPage();
   const before = sockets.length;
   await denied.goto(origin);
-  await denied.getByText("Host sign-in is not available yet.").waitFor();
+  await denied.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  assert.equal(await denied.getByLabel("Password").count(), 1);
   assert.equal(sockets.length, before);
   renew();
   const revoked = await context.newPage();
@@ -139,5 +173,54 @@ test("cookie owner is checked before host intent; PIN guest stays anonymous", as
   const [serverSocket] = await admitted;
   await revoked.getByRole("button", { name: "Create quiz" }).waitFor();
   serverSocket.disconnect(true);
-  await revoked.getByText("Host sign-in is not available yet.").waitFor();
+  await revoked.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  assert.equal(await revoked.getByLabel("Password").count(), 1);
+});
+
+
+test("guest reconnects after the real router expires its waiting reservation", async (t) => {
+  const { io, origin, context } = await fixture(t, true);
+  const host = connect(origin, { auth: { fixtureHost: true }, reconnection: false });
+  t.after(() => host.disconnect());
+  await once(host, "connect");
+  const { pin } = await host.timeout(3000).emitWithAck("start", { id: "a" });
+  assert.match(pin, /^\d{6}$/);
+  const page = await context.newPage();
+  const connected = once(io, "connection");
+  await page.goto(origin + "/?pin=" + pin);
+  const [first] = await connected;
+  const expired = once(first, "disconnect");
+  await page.getByLabel("Nickname").fill("Synthetic player");
+  await expired;
+  await page.getByRole("button", { name: "Reconnect", exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Nickname").inputValue(), "Synthetic player");
+  assert.equal(await page.getByLabel("Game PIN").inputValue(), pin);
+  await page.getByRole("button", { name: "Reconnect", exact: true }).click();
+  await page.getByRole("button", { name: /Join game/ }).click();
+  await page.getByText("Synthetic player", { exact: true }).first().waitFor();
+  const current = await page.evaluate(() => sessionStorage.getItem("current-game"));
+  assert.equal(current, pin);
+  await page.reload();
+  await page.getByText("Synthetic player", { exact: true }).first().waitFor();
+});
+
+
+test("synthetic login rejects invalid credentials and logout invalidates the old session", async (t) => {
+  const { origin, context, sockets, expire } = await fixture(t);
+  expire();
+  await context.clearCookies();
+  const page = await context.newPage();
+  await page.goto(origin);
+  await page.getByLabel("Email").fill("host@example.invalid");
+  await page.getByLabel("Password").fill("incorrect");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("alert").getByText(/Could not sign in/).waitFor();
+  assert.equal(sockets.length, 0);
+  await page.getByLabel("Password").fill("synthetic-pass");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Create quiz" }).waitFor();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  const old = await fetch(origin + "/api/library", { method: "POST", headers: { "Content-Type": "application/json", Cookie: "session=synthetic" }, body: "{}" });
+  assert.equal(old.status, 403);
 });

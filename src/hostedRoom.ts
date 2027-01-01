@@ -10,6 +10,7 @@ const MAX_HOST_LEASE_MS = 30_000;
 type HostCheck = () => Promise<AccountId | undefined>;
 export type HostedSocketAdmissionOptions = {
   leaseMs?: number;
+  pollingOrigin?: string;
   checkForSocket?: (socket: Socket, origin: string) => HostCheck | undefined;
 };
 
@@ -69,6 +70,17 @@ function leaseHostSocket(
   schedule();
 }
 
+function socketOrigin(socket: Socket, configured?: string) {
+  const supplied = socket.handshake.headers.origin;
+  if (supplied !== undefined) return supplied;
+  if (!configured || socket.conn.transport.name !== "polling" ||
+      socket.handshake.headers["sec-fetch-site"] !== "same-origin") return;
+  const url = URL.parse(configured);
+  if (!url || url.protocol !== "https:" || url.origin !== configured ||
+      socket.handshake.headers.host !== url.host) return;
+  return configured;
+}
+
 export function useHostedSocketAdmission(
   io: Server,
   identity: HostedIdentity,
@@ -86,7 +98,7 @@ export function useHostedSocketAdmission(
     leaseHostSocket(socket, pending.check, pending.account, leaseMs);
   });
   io.use(async (socket, next) => {
-    const origin = socket.handshake.headers.origin;
+    const origin = socketOrigin(socket, options.pollingOrigin);
     if (!origin || !identity.allowsOrigin(origin)) {
       next(new Error("Origin not allowed."));
       return;

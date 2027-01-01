@@ -210,7 +210,7 @@ export function hostedNode(
     void forwardHostedRequest(incoming, outgoing, handle, origin, !!cookie);
   });
   const socketServer = new Server(http);
-  admitSockets(socketServer, options.identity, contexts);
+  admitSockets(socketServer, options.identity, contexts, cookie?.origin);
   if (options.multiRoom)
     hostedRoomRouter(
       socketServer,
@@ -227,12 +227,14 @@ function admitSockets(
   socketServer: Server,
   identity: Parameters<typeof useHostedSocketAdmission>[1],
   contexts: ReturnType<typeof hostedSessionContexts> | undefined,
+  origin: string | undefined,
 ) {
   useHostedSocketAdmission(
     socketServer,
     identity,
     contexts
       ? {
+          pollingOrigin: origin,
           checkForSocket(socket, origin) {
             if (
               socket.handshake.auth.intent !== "host" ||

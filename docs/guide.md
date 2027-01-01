@@ -291,6 +291,11 @@ The app works without any settings. To change one, set the variable before you s
 | `QUIZ_NO_OPEN` | `1` keeps the launchers from opening the browser | The launchers open the host page |
 | `QUIZ_HOSTED_WIRING` | Absolute path to the operator-supplied wiring module for the experimental hosted entry point | Hosted entry point does not start |
 | `QUIZ_HOSTED_BIND` | Bind address for the experimental hosted entry point | Hosted entry point does not start |
+| `QUIZ_HOSTED_ORIGIN` | Canonical external HTTPS origin of the hosted app | Hosted entry point does not start |
+| `NEON_AUTH_BASE_URL` | Managed Auth HTTPS endpoint for the configured branch | Hosted entry point does not start |
+| `NEON_AUTH_COOKIE_SECRET` | Server-only secret for signing Auth session cookies; keep it in the runtime secret store | Hosted entry point does not start |
+| `DATABASE_URL` | Pooled, TLS-verified PostgreSQL connection for hosted runtime | Hosted entry point does not start |
+| `DATABASE_URL_UNPOOLED` | Direct TLS-verified PostgreSQL connection for the explicitly confirmed migration target; used only by the migration command | Migration command does not run |
 
 ## Troubleshooting
 

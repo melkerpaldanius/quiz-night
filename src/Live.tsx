@@ -684,6 +684,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
   const [error, setError] = useState("");
   const [online, connect] = useState(socket.connected);
   const [busy, wait] = useState(false);
+  const retrying = useRef(false);
   const [expired, setExpired] = useState(false);
   const identity = useRef<Identity | undefined>(undefined);
   const [muted, mute] = useState(false);
@@ -709,6 +710,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     identity,
     activeCode,
     pending,
+    retrying,
     exit,
   };
   useEffect(() => listen(connection), [socket, initialPin, host]);
@@ -729,6 +731,7 @@ function useSession({ socket, host, initialPin, onExit }: Props) {
     mute,
     join: (pin: string, name: string) =>
       join(connection, pin, name, form.animal),
+    reconnect: () => reconnect(connection),
     request: (event: string, data: object, done?: (ack: Ack) => void) =>
       request(connection, event, data, done),
   };
@@ -796,6 +799,7 @@ type Connection = Pick<Props, "socket" | "host" | "initialPin"> & {
   identity: React.RefObject<Identity | undefined>;
   activeCode: React.RefObject<string>;
   pending: React.RefObject<number>;
+  retrying: React.RefObject<boolean>;
   exit: React.RefObject<() => void>;
 };
 function request(
@@ -838,6 +842,15 @@ function request(
       setError(ack?.error || "No response. Check Wi-Fi and try again.");
     } else done?.(ack);
   });
+}
+
+function reconnect(session: Connection) {
+  if (!session.socket.connected && session.socket.connect && !session.retrying.current) {
+    session.retrying.current = true;
+    session.wait(true);
+    session.setError("Connecting…");
+    session.socket.connect();
+  }
 }
 
 function join(
@@ -1001,8 +1014,13 @@ function roundReceiver(session: Connection) {
 }
 
 function listen(session: Connection) {
-  const { socket, pending, wait, connect, update } = session;
-  const resumeGame = () => resume(session);
+  const { socket, host, pending, wait, connect, update } = session;
+  const resumeGame = () => {
+    session.retrying.current = false;
+    wait(false);
+    session.setError("");
+    resume(session);
+  };
   const { receive, abort } = roundReceiver(session);
   function cancel() {
     abort();
@@ -1012,6 +1030,13 @@ function listen(session: Connection) {
   function offline() {
     cancel();
     connect(false);
+    if (!host) {
+      if (session.retrying.current) {
+        session.retrying.current = false;
+        socket.disconnect?.();
+      }
+      session.setError("Disconnected. Reconnect to join.");
+    }
   }
   function closed() {
     cancel();
@@ -1116,6 +1141,7 @@ function JoinFields({ session }: { session: Session }) {
         </button>
       </div>
       <PickAnimal animal={session.animal} choose={session.setAnimal} />
+      {!online && <button type="button" disabled={busy} onClick={session.reconnect}>Reconnect</button>}
       <button disabled={!online || busy || !name.trim() || pin.length !== 6}>
         Join game <ArrowRight />
       </button>
@@ -1621,7 +1647,9 @@ export function Live(props: Props) {
   const session = useSession(props);
   const { host, network, onExit } = props;
   const { online, error, state } = session;
-  const notice = !online ? "Reconnecting… Check your Wi-Fi." : error;
+  const notice = !online
+    ? host ? "Reconnecting… Check your Wi-Fi." : session.busy ? "Connecting…" : "Disconnected. Reconnect to continue."
+    : error;
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
   const message = notice || s.problem;
@@ -1640,6 +1668,7 @@ export function Live(props: Props) {
     >
       <LiveHeader session={session} s={s} />
       {message && <p role="alert">{message}</p>}
+      {!host && !online && <button type="button" disabled={session.busy} onClick={session.reconnect}>Reconnect</button>}
       {host && <ClipNotice clip={session.clip} />}
       <Stage s={s} session={session} network={network} next={() => next(s)} />
       <QuestionBox
