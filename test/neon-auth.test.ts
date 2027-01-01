@@ -243,7 +243,13 @@ test("session authority failure is not interpreted as a revoked session", async 
 test("login attempts are bounded per normalized account and sign-out remains available", async () => {
   let logins = 0;
   const core = authAdapterCore(config, {
-    async proxy({ path }) { if (path === "sign-in/email") logins++; return new Response(); },
+    async proxy({ path, request }) {
+      if (path === "sign-in/email") {
+        logins++;
+        assert.deepEqual(await request.json(), { email: " Host@Example.Invalid ", password: "synthetic" });
+      }
+      return new Response();
+    },
     async session() { return undefined; },
   });
   const login = (email: string) => core.authHandler(new Request(origin + "/api/auth/sign-in/email", {

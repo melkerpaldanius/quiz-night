@@ -105,7 +105,7 @@ type Operations = {
   }) => Promise<Response>;
   session: (context: Context, config: Config) => Promise<Session | undefined>;
 };
-function capacity() {
+function capacity(reserve = 0) {
   let pendingCount = 0;
   let ordinaryPending = 0;
   return async function admitted<T>(
@@ -113,7 +113,7 @@ function capacity() {
     fallback: T,
     renewal = false,
   ): Promise<T> {
-    if (pendingCount >= 16 || (!renewal && ordinaryPending >= 14)) return fallback;
+    if (pendingCount >= 16 || (!renewal && ordinaryPending >= 16 - reserve)) return fallback;
     pendingCount++;
     if (!renewal) ordinaryPending++;
     const controller = new AbortController();
@@ -147,11 +147,14 @@ async function proxyRequest(
   options: Config,
   operations: Operations,
   signal: AbortSignal,
+  admitLogin: ReturnType<typeof loginWindow>,
 ) {
   const { origin, baseUrl, cookieSecret } = options;
   try {
     const body = await boundedBody(request, signal);
     if (body === undefined) return deny(413);
+    if (url.pathname === "/api/auth/sign-in/email" && !admitLogin(body))
+      return new Response(null, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "900" } });
     const headers = new Headers({
       Origin: origin,
       "Content-Type": "application/json",
@@ -188,7 +191,8 @@ async function proxyRequest(
 export function authAdapterCore(options: Config, operations: Operations) {
   const { origin } = configuration(options);
   const admitProxy = capacity(),
-    admitSession = capacity();
+    admitLogout = capacity(),
+    admitSession = capacity(2);
   const admitLogin = loginWindow();
   async function readSession(context: Context) {
     if (
@@ -225,15 +229,10 @@ export function authAdapterCore(options: Config, operations: Operations) {
       return deny();
     if (request.headers.get("content-type") !== "application/json")
       return deny(415);
-    if (url.pathname === "/api/auth/sign-in/email") {
-      const signal = new AbortController().signal;
-      const body = await boundedBody(request.clone(), signal);
-      if (body === undefined) return deny(413);
-      if (!admitLogin(body)) return new Response(null, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "900" } });
-    }
-    return admitProxy(
+    const admit = url.pathname === "/api/auth/sign-out" ? admitLogout : admitProxy;
+    return admit(
       (signal) =>
-        proxyRequest(request, url, method, options, operations, signal),
+        proxyRequest(request, url, method, options, operations, signal, admitLogin),
       deny(503),
     );
   }
