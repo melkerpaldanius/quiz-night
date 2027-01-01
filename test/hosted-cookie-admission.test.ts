@@ -161,10 +161,11 @@ test("polling without Origin accepts only configured same-origin browser request
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw Error("No port");
+  const port = address.port;
   const clients: Socket[] = [];
   t.after(async () => { clients.forEach(client => client.disconnect()); await new Promise<void>(resolve => io.close(() => resolve())); });
   function client(headers: Record<string, string>, intent: string, transport: "polling" | "websocket" = "polling") {
-    const socket = connect(`http://127.0.0.1:${address.port}`, { transports: [transport], reconnection: false, auth: { intent }, extraHeaders: headers });
+    const socket = connect(`http://127.0.0.1:${port}`, { transports: [transport], reconnection: false, auth: { intent }, extraHeaders: headers });
     clients.push(socket);
     return socket;
   }

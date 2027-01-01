@@ -98,13 +98,29 @@ test("fresh PIN failures do not block verified reconnects", async (t) => {
 });
 
 
+function waitForSocket(socket: ReturnType<typeof io>, event: "connect" | "disconnect") {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => finish(new Error("Socket event timed out")), 3000);
+    function finish(error?: Error) {
+      clearTimeout(timer);
+      socket.off(event, onEvent);
+      socket.off("connect_error", onError);
+      if (error) reject(error); else resolve();
+    }
+    function onEvent() { finish(); }
+    function onError(error: Error) { finish(error); }
+    socket.once(event, onEvent);
+    socket.once("connect_error", onError);
+  });
+}
+
 test("a guest may reconnect and join after its waiting reservation expires", async (t) => {
   const client = await fixture(t, 200);
   const host = await client(true);
   const { pin } = await host.send("start", { id: "a" });
   const guest = await client();
-  await once(guest.socket, "disconnect");
-  const connected = once(guest.socket, "connect");
+  await waitForSocket(guest.socket, "disconnect");
+  const connected = waitForSocket(guest.socket, "connect");
   guest.socket.connect();
   await connected;
   const { token } = await guest.send("join", { pin, name: "Pat" });
