@@ -129,6 +129,48 @@ async function socketFixture(t: TestContext) {
   };
 }
 
+test("timed-out shared lookup cannot grant late authority and keeps its slot", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let release!: (value: {
+    user: { id: string };
+    session: { userId: string; expiresAt: string };
+  }) => void;
+  const pending = new Promise<{
+    user: { id: string };
+    session: { userId: string; expiresAt: string };
+  }>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  const contexts = hostedSessionContexts({
+    origin,
+    maxInFlight: 2,
+    timeoutMs: 10,
+    now: () => time,
+    monotonic: () => 0,
+    readSession: async () => {
+      calls++;
+      return pending;
+    },
+  });
+  const check = contexts.forSocket(origin, "synthetic=a")!;
+  const first = assert.rejects(check(), SessionUnavailable);
+  const second = assert.rejects(check(true), SessionUnavailable);
+  await Promise.resolve();
+  t.mock.timers.tick(10);
+  await Promise.all([first, second]);
+  await assert.rejects(check(), SessionUnavailable);
+  await assert.rejects(
+    contexts.forSocket(origin, "synthetic=b")!(),
+    SessionUnavailable,
+  );
+  assert.equal(calls, 1);
+  release({ user: { id: "a" }, session: { userId: "a", expiresAt: expiry } });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(await check(), "a");
+  assert.equal(calls, 2);
+});
+
 test("socket seam binds two owners, leaves guest anonymous and rechecks revoked session", async (t) => {
   const { open, revokeA, expire } = await socketFixture(t);
   const [a, b, guest] = await Promise.all([
@@ -193,10 +235,10 @@ test("new session checks leave capacity for verified host renewal", async () => 
   });
   const check = contexts.forSocket(origin, "synthetic")!;
   const first = check();
-  const second = check();
+  const second = contexts.forSocket(origin, "synthetic=2")!();
   await new Promise<void>((resolve) => setImmediate(resolve));
-  await assert.rejects(check(), SessionUnavailable);
-  const renewal = check(true);
+  await assert.rejects(contexts.forSocket(origin, "synthetic=3")!(), SessionUnavailable);
+  const renewal = contexts.forSocket(origin, "synthetic=4")!(true);
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(calls, 3);
   release(undefined);
@@ -268,4 +310,46 @@ test("cookie host admission fails closed and retries unavailable lease checks", 
   const guest = client("guest");
   await new Promise<void>((resolve, reject) => { guest.once("connect", resolve); guest.once("connect_error", reject); });
   assert.equal(await guest.timeout(1000).emitWithAck("who"), "guest");
+});
+
+test("admission and renewal share in-flight checks and recheck after settlement", async () => {
+  const snapshot = { user: { id: "a" }, session: { userId: "a", expiresAt: expiry } };
+  const lookup = Promise.withResolvers<typeof snapshot>();
+  const calls: boolean[] = [];
+  const contexts = hostedSessionContexts({
+    origin,
+    maxInFlight: 2,
+    now: () => time,
+    readSession: async ({ renewal }) => {
+      calls.push(renewal);
+      return calls.length === 1 ? lookup.promise : undefined;
+    },
+  });
+  const check = contexts.forSocket(origin, "synthetic=a")!;
+  const renewal = check(true);
+  const admission = check();
+  lookup.resolve(snapshot);
+  assert.deepEqual(await Promise.all([renewal, admission]), ["a", "a"]);
+  assert.deepEqual(calls, [true]);
+  assert.equal(await check(), undefined);
+  assert.deepEqual(calls, [true, false]);
+});
+
+test("shared session lookups bound ordinary waiters and leave room for renewal", async () => {
+  const snapshot = { user: { id: "a" }, session: { userId: "a", expiresAt: expiry } };
+  const lookup = Promise.withResolvers<typeof snapshot>();
+  const contexts = hostedSessionContexts({
+    origin,
+    maxInFlight: 4,
+    now: () => time,
+    readSession: () => lookup.promise,
+  });
+  const check = contexts.forSocket(origin, "synthetic=a")!;
+  const ordinary = [check(), check()];
+  const overflow = assert.rejects(check(), SessionUnavailable);
+  const renewals = [check(true), check(true)];
+  const full = assert.rejects(check(true), SessionUnavailable);
+  lookup.resolve(snapshot);
+  await Promise.all([overflow, full]);
+  assert.deepEqual(await Promise.all([...ordinary, ...renewals]), ["a", "a", "a", "a"]);
 });

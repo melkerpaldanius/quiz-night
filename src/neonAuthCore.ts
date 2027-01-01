@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
 import { SessionUnavailable } from "./identity.ts";
 type Config = { origin: string; baseUrl: string; cookieSecret: string };
 type Context = { origin: string; cookie: string; renewal?: boolean };
@@ -67,17 +69,39 @@ async function boundedBody(request: Request | Response, signal: AbortSignal) {
   }
 }
 
+const jsonString = String.raw`("(?:\\.|[^"\\])*")`;
+const jsonSpace = String.raw`[\t\n\r ]*`;
+const loginBody = new RegExp(
+  `^${jsonSpace}\\{${jsonSpace}${jsonString}${jsonSpace}:${jsonSpace}${jsonString}` +
+    `${jsonSpace},${jsonSpace}${jsonString}${jsonSpace}:${jsonSpace}${jsonString}${jsonSpace}\\}${jsonSpace}$`,
+);
+const emailAddress = z.email();
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+function loginEmail(body: Uint8Array) {
+  try {
+    const fields = loginBody.exec(utf8.decode(body));
+    if (!fields) return;
+    const [first, firstValue, second, secondValue] =
+      fields.slice(1).map((field) => JSON.parse(field) as string);
+    if (first === "email" && second === "password" && secondValue.length &&
+        emailAddress.safeParse(firstValue).success) return firstValue;
+    if (first === "password" && second === "email" && firstValue.length &&
+        emailAddress.safeParse(secondValue).success) return secondValue;
+  } catch {
+    // Invalid UTF-8 or JSON string syntax.
+  }
+}
+
 function loginWindow() {
   const attempts = new Map<string, { count: number; reset: number }>();
-  return function admit(body: Uint8Array | undefined, now = Date.now()) {
-    if (!body) return true;
-    let email: unknown;
-    try { email = (JSON.parse(Buffer.from(body).toString("utf8")) as { email?: unknown }).email; }
-    catch { return true; }
-    if (typeof email !== "string") return true;
-    const key = email.trim().toLowerCase();
-    if (!key || key.length > 320) return true;
-    for (const [candidate, value] of attempts) if (value.reset <= now) attempts.delete(candidate);
+  return function admit(email: string, now = performance.now()) {
+    const key = createHash("sha256").update(email.toLowerCase()).digest("hex");
+    // Monotonic insertion times and equal window lengths keep expiry ordered.
+    for (const [candidate, value] of attempts) {
+      if (value.reset > now) break;
+      attempts.delete(candidate);
+    }
     let entry = attempts.get(key);
     if (!entry) {
       if (attempts.size >= 10_000) return false;
@@ -151,10 +175,19 @@ async function proxyRequest(
 ) {
   const { origin, baseUrl, cookieSecret } = options;
   try {
+    const signIn = url.pathname === "/api/auth/sign-in/email";
+    if (signIn && !request.body) return deny(400);
     const body = await boundedBody(request, signal);
     if (body === undefined) return deny(413);
-    if (url.pathname === "/api/auth/sign-in/email" && !admitLogin(body))
-      return new Response(null, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "900" } });
+    if (signIn) {
+      const email = loginEmail(body);
+      if (!email) return deny(400);
+      if (!admitLogin(email))
+        return new Response(null, {
+          status: 429,
+          headers: { "Cache-Control": "no-store", "Retry-After": "900" },
+        });
+    }
     const headers = new Headers({
       Origin: origin,
       "Content-Type": "application/json",
