@@ -35,7 +35,7 @@ GitHub, follow “Run from source” in README.md first.
 
 5. Click Start quiz. The timer starts after pictures load. If a device is
    stuck, use Start anyway. Let time run out or press Reveal answers.
-   Phones immediately show if a scored answer was right or wrong.
+   Phones confirm answers without revealing whether they were right.
    Ask everyone to use one nickname so nobody gets extra guesses.
    The reveal adds points, response times and streaks. The TV shows
    the answer, counts of correct, wrong and skipped votes, and changes

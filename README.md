@@ -22,7 +22,7 @@ Free and open source, for macOS, Windows and Linux.
 
 - **Guess the photo.** Let a blurred picture come into focus as the clock runs down. How early can you name it?
 - **Name that tune.** Add a sound clip to any question for a music round, a famous voice or a singing bird. It plays on the shared screen when the question opens, and you can play it again.
-- **Built-up suspense.** Each phone tells its player right or wrong in private. Then the owl reveals the answer to the whole room.
+- **Built-up suspense.** Each phone confirms its answer without revealing whether it was right. Then the owl reveals the answer to the whole room.
 - **Points for speed, or not.** Choose classic or wider speed scoring, or the same points for everyone. Streaks, speed awards and places gained are celebrated.
 - **No rush.** Turn off the clock, and each question waits until everyone has answered. Slow readers get to shine too.
 - **Rounds and breaks.** Put a title card between the questions to introduce the music round, or to send everyone to the snacks. It stays up until you are back.
@@ -233,9 +233,7 @@ There is more to see. Expand a section to look around. QR codes are examples and
 
 ![A title card announces the snack round on the shared screen while the phone asks its player to look up](docs/screens/title-card.png)
 
-| Private feedback | Answers locked |
-| --- | --- |
-| ![Correct and incorrect phone receipts with the answers hidden](docs/screens/right.png) | ![The owl waits for the shared reveal on the host screen and phone](docs/screens/suspense.png) |
+![The owl waits for the shared reveal on the host screen and phone](docs/screens/suspense.png)
 
 </details>
 

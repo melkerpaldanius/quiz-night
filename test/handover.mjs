@@ -237,7 +237,7 @@ async function checkMarks(host, steps) {
   assert.equal(await host.locator(".end-line .end-mark").count(), 2 * marks);
 }
 const received = (q) =>
-  q.type === "popular" ? "Vote received" : "Answer received";
+  q.type === "popular" ? "Vote received" : q.type === "number" && q.closest ? "Guess received" : "Answer received";
 const digits = (str) => Number(str.replace(/\D/g, ""));
 const scores = Object.fromEntries(names.map((n) => [n, 0]));
 const results = [];
@@ -583,14 +583,7 @@ try {
         if (steps[i] === "-") return;
         assert.equal(await p.locator(".live-prompt").count(), graded ? 0 : 1);
         const heading = await p.locator(".receipt h2").innerText();
-        assert.equal(
-          heading,
-          !graded
-            ? received(q)
-            : i % 8 < groups[j].right
-              ? "Correct!"
-              : "Not quite!",
-        );
+        assert.equal(heading, received(q));
         assert.equal(await p.locator(".vote-tile,.receipt img").count(), 0);
       }),
     );

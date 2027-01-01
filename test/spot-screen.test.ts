@@ -402,7 +402,7 @@ test("a phone sees its own mark, the right area and the result, but no other mar
 test("before the reveal neither the drum roll nor a receipt shows a circle", async (t) => {
   const { p, show } = await screen(t);
   await show("question", { ...ask("wide"), voted: true, myCorrect: false });
-  await p.getByText("Not quite!").waitFor();
+  await p.getByText("Answer received").waitFor();
   assert.equal(await p.locator(".spot, .live-prompt").count(), 0);
   await show("locked", ask("wide"));
   await p.getByText("Answers locked!").waitFor();

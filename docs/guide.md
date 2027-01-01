@@ -95,7 +95,7 @@ Select **Open question box** to collect questions from phones alongside the quiz
 
 ### What players see
 
-A scored answer gets an immediate **Correct!** or **Not quite!** on that phone. The phone hides the player's pick and the answer key until voting closes and the shared reveal begins. Names that look the same count as the same nickname, whatever the capitals, the style of apostrophes and dashes, extra spaces or invisible characters. Ask everyone to stick to one nickname. A second identity could try another answer and see its verdict.
+The phone confirms the answer without revealing whether it was correct. It hides the player's pick and the answer key until voting closes and the shared reveal begins. Names that look the same count as the same nickname, whatever the capitals, the style of apostrophes and dashes, extra spaces or invisible characters. Ask everyone to stick to one nickname.
 
 The reveal shows the right answer, how many people got it right, wrong or skipped it, and personal highlights for speed and streaks. Players move to their new leaderboard positions. Equal scores share a rank. If the standings are secret, the screens show the results of the question and each phone its player's own points for the round. Totals and places are not sent to any screen before the podium. The TV shows up to 20 players per page, and each phone opens on its player's page. Device settings for reduced motion are respected.
 
