@@ -8,10 +8,20 @@ import { Server } from "socket.io";
 import { bundledAssets } from "./bundledAssets.ts";
 import { createHostedApi } from "./api.ts";
 import { hostedHttpHandler } from "./hostedHttp.ts";
+import { hostedCookieHttp } from "./hostedCookieHttp.ts";
+import {
+  canonicalHostedUrl,
+  hostedSessionContexts,
+} from "./hostedAuthContext.ts";
 import { hostedRoom, useHostedSocketAdmission } from "./hostedRoom.ts";
+import { hostedRoomRouter } from "./hostedRoomRouter.ts";
 import type { AccountId } from "./identity.ts";
 
-function webRequest(incoming: IncomingMessage) {
+function webRequest(
+  incoming: IncomingMessage,
+  origin: string,
+  cookieMode: boolean,
+) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(incoming.headers))
     if (value !== undefined)
@@ -22,12 +32,14 @@ function webRequest(incoming: IncomingMessage) {
       ? undefined
       : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>);
   return new Request(
-    new URL(
-      incoming.url?.startsWith("/") && !incoming.url.startsWith("//")
-        ? incoming.url
-        : "/",
-      "http://localhost",
-    ),
+    cookieMode
+      ? canonicalHostedUrl(origin, incoming.url ?? "")
+      : new URL(
+          incoming.url?.startsWith("/") && !incoming.url.startsWith("//")
+            ? incoming.url
+            : "/",
+          origin,
+        ),
     {
       method,
       headers,
@@ -39,17 +51,58 @@ function webRequest(incoming: IncomingMessage) {
 async function forwardHostedRequest(
   incoming: IncomingMessage,
   outgoing: ServerResponse,
-  handle: ReturnType<typeof hostedHttpHandler>,
+  handle: (request: Request) => Promise<Response>,
+  origin: string,
+  cookieMode: boolean,
 ) {
   try {
-    const response = await handle(webRequest(incoming));
-    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    const response = await handle(webRequest(incoming, origin, cookieMode));
+    const headers: Record<string, string | string[]> = {};
+    for (const [name, value] of response.headers)
+      if (name !== "set-cookie") headers[name] = value;
+    const cookies = response.headers.getSetCookie();
+    if (cookies.length) headers["set-cookie"] = cookies;
+    outgoing.writeHead(response.status, headers);
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
     outgoing.destroy(
       error instanceof Error ? error : new Error("HTTP bridge failed"),
     );
   }
+}
+
+function authRoute(
+  handler: (request: Request) => Promise<Response>,
+  origin: string,
+) {
+  return async (request: Request) => {
+    const url = new URL(request.url);
+    const routes = new Map([
+      ["/api/auth/sign-in/email", "POST"],
+      ["/api/auth/get-session", "GET"],
+      ["/api/auth/sign-out", "POST"],
+    ]);
+    const method = routes.get(url.pathname);
+    const source = request.headers.get("origin");
+    const validSource =
+      method === "GET"
+        ? request.headers.get("sec-fetch-site") === "same-origin" &&
+          (source === null || source === origin)
+        : source === origin;
+    if (
+      !method ||
+      request.method !== method ||
+      url.origin !== origin ||
+      url.search ||
+      !validSource ||
+      request.headers.has("authorization")
+    )
+      return new Response(null, {
+        status: 403,
+        headers: { "Cache-Control": "no-store" },
+      });
+    return handler(request);
+  };
 }
 
 type Asset = ReturnType<typeof bundledAssets>[number];
@@ -113,17 +166,97 @@ function serveAsset(
 export function hostedNode(
   options: Parameters<typeof createHostedApi>[0] & {
     owner: AccountId;
+    processHealth?: boolean;
+    multiRoom?: boolean;
+    maxOwnerRooms?: number;
+    guestAdmissionLimits?: Parameters<typeof hostedRoomRouter>[3];
+    guestAdmissionWaitMs?: number;
     bindRoom: Parameters<typeof hostedRoom>[2];
+    cookieHttp?: Omit<
+      Parameters<typeof hostedCookieHttp>[0],
+      "origins" | "createApi" | "contexts"
+    > & {
+      origin: string;
+      authHandler?: (request: Request) => Promise<Response>;
+    };
   },
 ) {
-  const assets = bundledAssets("hosted");
-  const handle = hostedHttpHandler(createHostedApi(options));
+  const cookie = options.cookieHttp;
+  const assets = bundledAssets(cookie ? "hosted-cookie" : "hosted");
+  const origin = cookie?.origin ?? "http://localhost";
+  const contexts = cookie && hostedSessionContexts(cookie);
+  const handle = cookie
+    ? hostedCookieHttp({
+        ...cookie,
+        origins: [cookie.origin],
+        contexts,
+        createApi: (identity) => createHostedApi({ ...options, identity }),
+      })
+    : hostedHttpHandler(createHostedApi(options));
   const http = createServer((incoming, outgoing) => {
+    if (serveHealth(incoming, outgoing, options.processHealth)) return;
     if (serveAsset(incoming, outgoing, assets)) return;
-    void forwardHostedRequest(incoming, outgoing, handle);
+    const authHandler = cookie?.authHandler;
+    if (authHandler && incoming.url?.startsWith("/api/auth/")) {
+      void forwardHostedRequest(
+        incoming,
+        outgoing,
+        authRoute(authHandler, origin),
+        origin,
+        true,
+      );
+      return;
+    }
+    void forwardHostedRequest(incoming, outgoing, handle, origin, !!cookie);
   });
   const socketServer = new Server(http);
-  useHostedSocketAdmission(socketServer, options.identity);
-  hostedRoom(socketServer, options.owner, options.bindRoom);
+  admitSockets(socketServer, options.identity, contexts);
+  if (options.multiRoom)
+    hostedRoomRouter(
+      socketServer,
+      options.bindRoom,
+      options.maxOwnerRooms,
+      options.guestAdmissionLimits,
+      options.guestAdmissionWaitMs,
+    );
+  else hostedRoom(socketServer, options.owner, options.bindRoom);
   return { http, socketServer };
+}
+
+function admitSockets(
+  socketServer: Server,
+  identity: Parameters<typeof useHostedSocketAdmission>[1],
+  contexts: ReturnType<typeof hostedSessionContexts> | undefined,
+) {
+  useHostedSocketAdmission(
+    socketServer,
+    identity,
+    contexts
+      ? {
+          checkForSocket(socket, origin) {
+            if (
+              socket.handshake.auth.intent !== "host" ||
+              socket.handshake.auth.token !== undefined
+            )
+              return;
+            return contexts.forSocket(origin, socket.handshake.headers.cookie);
+          },
+        }
+      : undefined,
+  );
+}
+
+function serveHealth(
+  request: IncomingMessage,
+  response: ServerResponse,
+  enabled?: boolean,
+) {
+  if (!enabled || request.url !== "/healthz" || request.method !== "GET")
+    return false;
+  response.writeHead(200, {
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json",
+  });
+  response.end('{"process":"ready"}');
+  return true;
 }

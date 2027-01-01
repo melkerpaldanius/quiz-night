@@ -1411,6 +1411,17 @@ function hostControls(room: Room, socket: RoomConnection) {
   );
 }
 
+// Trusted routing may admit the first join before binding the remaining listeners.
+function admit(
+  room: Room,
+  socket: RoomConnection,
+  body: Record<string, unknown>,
+) {
+  const reply = join(room.current, socket, body);
+  if (room.current) endVotingInTime(room, room.current);
+  return reply;
+}
+
 function connect(room: Room, socket: RoomConnection) {
   watchReadiness(room, socket);
   socket.on("cheer", (body) => cheer(room.current, socket, body));
@@ -1419,11 +1430,7 @@ function connect(room: Room, socket: RoomConnection) {
   );
   listenRequest(socket, "start", (body) => start(room, socket, body));
   listenRequest(socket, "resume", (body) => resume(room, socket, body));
-  listenRequest(socket, "join", (body) => {
-    const reply = join(room.current, socket, body);
-    if (room.current) endVotingInTime(room, room.current);
-    return reply;
-  });
+  listenRequest(socket, "join", (body) => admit(room, socket, body));
   listenRequest(socket, "vote", (body) => castVote(room, socket, body));
   listenRequest(socket, "team", (body) =>
     chooseTeam(room.current, socket, body),
@@ -1587,7 +1594,10 @@ export function createRoom(
   // caller keeps snapshots private: they contain existing reconnect secrets.
   return {
     connect: (socket: RoomConnection) => connect(room, socket),
+    admit: (socket: RoomConnection, body: Record<string, unknown>) =>
+      admit(room, socket, body),
     shutdown,
+    isIdle: () => !room.closed && !room.current && room.pendingWork === 0,
     takeLobbySnapshot: () => takeLobbySnapshot(room),
     restoreLobby: (snapshot: unknown) => restoreLobby(room, snapshot),
   };

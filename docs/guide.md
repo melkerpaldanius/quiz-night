@@ -289,6 +289,8 @@ The app works without any settings. To change one, set the variable before you s
 | `QUIZ_DIR` | Folder for quizzes, photos, sounds and reports | The [default data directory](#network-and-saved-data) |
 | `QUIZ_MODEL` | Installed Ollama model for **Local AI** | The first local model that Ollama lists |
 | `QUIZ_NO_OPEN` | `1` keeps the launchers from opening the browser | The launchers open the host page |
+| `QUIZ_HOSTED_WIRING` | Absolute path to the operator-supplied wiring module for the experimental hosted entry point | Hosted entry point does not start |
+| `QUIZ_HOSTED_BIND` | Bind address for the experimental hosted entry point | Hosted entry point does not start |
 
 ## Troubleshooting
 

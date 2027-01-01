@@ -19,6 +19,7 @@ import {
   type HostedSession,
 } from "../src/identity.ts";
 import type { State } from "../src/types.ts";
+import type { LiveReportWriter } from "../src/liveReport.ts";
 import { draft, question } from "./evening.ts";
 
 function createStores(dir: string) {
@@ -222,19 +223,25 @@ async function roomFixture(
   return { connect, startClient, a, b, db, selected, ...auth };
 }
 
-async function hostedRoundTripFixture(t: TestContext) {
+async function hostedRoundTripFixture(t: TestContext, multiRoom = false, maxOwnerRooms?: number, saveOverride?: LiveReportWriter, guestAdmissionLimits?: { connections: number; perConnection: number; global: number; windowMs: number }, guestAdmissionWaitMs?: number) {
   const dir = mkdtempSync(join(tmpdir(), "quiz-hosted-roundtrip-"));
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const { a, b } = createStores(dir);
   const { identity } = hostedIdentityFixture();
   const sessions = scopedSessions(db, a);
+  const roomBindings: string[] = [];
   const node = hostedNode({
     identity,
     owner: "a" as AccountId,
+    multiRoom,
+    maxOwnerRooms,
+    guestAdmissionLimits,
+    guestAdmissionWaitMs,
     bindRoom(owner) {
+      roomBindings.push(owner);
       const store = owner === "a" ? a : b;
-      return { quizzes: asyncQuizStorage(store), saveReport: ownerScopedReports(db, store, owner).save };
+      return { quizzes: asyncQuizStorage(store), saveReport: saveOverride ?? ownerScopedReports(db, store, owner).save };
     },
     guestSessions: sessions.guest,
     now: () => 1,
@@ -265,9 +272,10 @@ async function hostedRoundTripFixture(t: TestContext) {
   assert.ok(address && typeof address === "object");
   return {
     apiBase: `http://127.0.0.1:${address.port}`,
+    startClient: (token: string | undefined) => startRoomClient(address.port, clients, token),
     connect: (token: string | undefined, options?: ClientOptions) =>
       connectRoomClient(startRoomClient(address.port, clients, token, options)),
-    a, b, db,
+    a, b, db, roomBindings,
   };
 }
 
@@ -670,4 +678,141 @@ test("hosted reference serves only built frontend assets", async (t) => {
   assert.equal(await head.text(), "");
   const invalid = await fetch(apiBase + "/app.js", { headers: { "Accept-Encoding": "gzip;q=garbage" } });
   assert.equal(invalid.headers.get("content-encoding"), null);
+});
+
+test("hosted admission keeps guest retry and reconnect in its room", async (t) => {
+  const { connect } = await roomFixture(t);
+  const host = await connect("verified-a");
+  const guest = await connect(undefined);
+  const { pin } = await send(host, "start", { id: "same" });
+  assert.match(pin, /^\d{6}$/);
+  assert.ok((await send(guest, "join", { pin: "bad", name: "Guest" })).error);
+  let acknowledgements = 0;
+  const reply = await new Promise<{ token: string }>((resolve) => {
+    guest.emit("join", { pin, name: "Guest" }, (result: { token: string }) => {
+      acknowledgements++;
+      resolve(result);
+    });
+  });
+  assert.ok(reply.token);
+  await send(host, "active", {});
+  assert.equal(acknowledgements, 1);
+  guest.disconnect();
+  const returning = await connect(undefined);
+  assert.equal((await send(returning, "join", { pin, token: reply.token })).token, reply.token);
+});
+
+
+test("opt-in hosted listener routes two owners and guest reconnect", async (t) => {
+  const { connect } = await hostedRoundTripFixture(t, true);
+  const a = await connect("verified-a"), b = await connect("verified-b"), guest = await connect(undefined);
+  const first = await send(a, "start", { id: "same" });
+  const second = await send(b, "start", { id: "same" });
+  assert.match(first.pin, /^\d{6}$/); assert.match(second.pin, /^\d{6}$/); assert.notEqual(first.pin, second.pin);
+  assert.ok((await send(b, "resume", { pin: first.pin })).error);
+  assert.ok((await send(guest, "join", { pin: "invalid", name: "Guest" })).error);
+  assert.ok((await send(guest, "join", { pin: second.pin, name: "" })).error);
+  let acknowledgements = 0;
+  const joined = await new Promise<{token: string}>((resolve) => guest.emit("join", { pin: second.pin, name: "Guest" }, (reply: {token: string}) => { acknowledgements++; resolve(reply); }));
+  assert.ok(joined.token); await send(a, "active", {}); assert.equal(acknowledgements, 1);
+  guest.disconnect(); const retry = await connect(undefined);
+  assert.ok((await send(retry, "join", { pin: first.pin, token: joined.token })).error);
+  assert.equal((await send(retry, "join", { pin: second.pin, token: joined.token })).token, joined.token);
+  await send(b, "end", { pin: second.pin, confirmed: true });
+  const late = await connect(undefined); assert.ok((await send(late, "join", { pin: second.pin, name: "Late" })).error);
+});
+
+
+test("opt-in rooms evict disconnected idle owners but preserve active games", async (t) => {
+  const { connect, roomBindings } = await hostedRoundTripFixture(t, true);
+  const idle = await connect("verified-a");
+  assert.equal(roomBindings.filter(owner => owner === "a").length, 1);
+  idle.disconnect();
+  const other = await connect("verified-b");
+  const host = await connect("verified-a");
+  assert.equal(roomBindings.filter(owner => owner === "a").length, 2);
+  const { pin } = await send(host, "start", { id: "same" });
+  host.disconnect();
+  const returning = await connect("verified-a");
+  assert.equal((await send(returning, "resume", { pin })).pin, pin);
+  assert.equal(roomBindings.filter(owner => owner === "a").length, 2);
+  await send(returning, "end", { pin, confirmed: true });
+  returning.disconnect();
+  const replacement = await connect("verified-a");
+  assert.equal(roomBindings.filter(owner => owner === "a").length, 3);
+  assert.ok((await send(replacement, "resume", { pin })).error);
+  other.disconnect();
+});
+
+
+test("owner room capacity keeps active game and permits new owner after close", async (t) => {
+  const { connect, startClient } = await hostedRoundTripFixture(t, true, 1);
+  const host = await connect("verified-a");
+  const { pin } = await send(host, "start", { id: "same" });
+  const denied = startClient("verified-b");
+  await new Promise<void>((resolve) => denied.once("disconnect", () => resolve()));
+  assert.equal((await send(host, "active", {})).pin, pin);
+  await send(host, "end", { pin, confirmed: true });
+  host.disconnect();
+  const next = await connect("verified-b");
+  assert.match((await send(next, "start", { id: "same" })).pin, /^\d{6}$/);
+});
+
+test("pending report retains room until successful persistence and close", async (t) => {
+  let finish!: (value: { status: "committed"; id: string }) => void;
+  let persistence!: Promise<{ status: "committed"; id: string }>;
+  let started!: () => void;
+  const saving = new Promise<void>((resolve) => { started = resolve; });
+  const { connect, startClient } = await hostedRoundTripFixture(t, true, 1, () => {
+    started();
+    persistence = new Promise((resolve) => { finish = resolve; });
+    return persistence;
+  });
+  const host = await connect("verified-a"), guest = await connect(undefined);
+  const { pin } = await send(host, "start", { id: "same" });
+  await verifyGuestQuestionAndVote(host, guest, pin, send);
+  const results = new Promise<void>((resolve) => {
+    const listener = (state: State) => { if (state.phase === "results") { guest.off("state", listener); resolve(); } };
+    guest.on("state", listener);
+  });
+  await send(host, "next", { pin, phase: "question", index: 0 });
+  await results;
+  host.emit("next", { pin, phase: "results", index: 0 }, () => {});
+  await saving;
+  assert.equal((await send(host, "end", { pin, confirmed: true })).error, "The report is being saved.");
+  host.disconnect(); guest.disconnect();
+  const denied = startClient("verified-b");
+  await new Promise<void>((resolve) => denied.once("disconnect", () => resolve()));
+  finish({ status: "committed", id: "synthetic" });
+  await persistence;
+  const returning = await connect("verified-a");
+  assert.equal((await send(returning, "resume", { pin })).pin, pin);
+  assert.equal((await send(returning, "end", { pin, confirmed: true })).error, undefined);
+  returning.disconnect();
+  const next = await connect("verified-b");
+  assert.match((await send(next, "start", { id: "same" })).pin, /^\d{6}$/);
+});
+
+
+test("hosted guest admission limits failed joins and preserves the active room", async (t) => {
+  const { connect } = await hostedRoundTripFixture(t, true, undefined, undefined, {connections: 4, perConnection: 2, global: 4, windowMs: 30000});
+  const host = await connect("verified-a");
+  const guest = await connect(undefined);
+  const { pin } = await send(host, "start", { id: "same" });
+  assert.ok((await send(guest, "join", { pin: "wrong", name: "Guest" })).error);
+  assert.ok((await send(guest, "join", { pin, name: "" })).error);
+  assert.equal((await send(guest, "join", { pin, name: "Guest" })).error, "Please try again later.");
+  guest.disconnect();
+  const another = await connect(undefined);
+  assert.ok((await send(another, "join", { pin, name: "Guest" })).token);
+  assert.equal((await send(host, "active", {})).pin, pin);
+});
+
+
+test("unused guest reservation expires and frees its slot", async (t) => {
+  const { connect } = await hostedRoundTripFixture(t, true, undefined, undefined, { connections: 1, perConnection: 2, global: 4, windowMs: 30000 }, 100);
+  const guest = await connect(undefined);
+  await waitForDisconnect(guest);
+  const next = await connect(undefined);
+  assert.ok(next.connected);
 });

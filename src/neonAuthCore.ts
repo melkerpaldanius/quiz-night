@@ -1,0 +1,202 @@
+type Config = { origin: string; baseUrl: string; cookieSecret: string };
+type Context = { origin: string; cookie: string };
+const silent = { warn() {}, error() {}, info() {}, debug() {} };
+const routes = new Map([
+  ["/api/auth/sign-in/email", "POST"],
+  ["/api/auth/sign-out", "POST"],
+]);
+const deny = (status: number = 403) =>
+  new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+
+function configuration({ origin, baseUrl, cookieSecret }: Config) {
+  const app = URL.parse(origin),
+    auth = URL.parse(baseUrl);
+  if (
+    !app ||
+    app.protocol !== "https:" ||
+    app.origin !== origin ||
+    app.username ||
+    app.password ||
+    !auth ||
+    auth.protocol !== "https:" ||
+    auth.username ||
+    auth.password ||
+    auth.port ||
+    !/^[a-z0-9-]+\.neonauth\.[a-z0-9.-]+\.neon\.tech$/.test(auth.hostname) ||
+    !auth.pathname.endsWith("/auth") ||
+    auth.search ||
+    auth.hash ||
+    auth.href !== baseUrl ||
+    typeof cookieSecret !== "string" ||
+    cookieSecret.length < 32
+  )
+    throw new Error("Invalid auth configuration");
+  return { origin, baseUrl, cookieSecret };
+}
+
+async function boundedBody(request: Request | Response, signal: AbortSignal) {
+  if (Number(request.headers.get("content-length")) > 8192) {
+    if (request.body) void request.body.cancel().catch(() => {});
+    return;
+  }
+  if (!request.body) return;
+  const reader = request.body.getReader(),
+    chunks: Uint8Array[] = [];
+  let size = 0;
+  const aborted = new Promise<never>((_, reject) => {
+    if (signal.aborted) reject(new Error("Body deadline"));
+    else
+      signal.addEventListener(
+        "abort",
+        () => reject(new Error("Body deadline")),
+        { once: true },
+      );
+  });
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), aborted]);
+      if (done) return Buffer.concat(chunks);
+      size += value.byteLength;
+      if (size > 8192) return;
+      chunks.push(value);
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+type Session = {
+  user?: { id?: unknown };
+  session?: { userId?: unknown; expiresAt?: unknown };
+};
+type Operations = {
+  proxy: (config: {
+    request: Request;
+    path: string;
+    baseUrl: string;
+    cookieSecret: string;
+    sameSite: "strict";
+    log: typeof silent;
+  }) => Promise<Response>;
+  session: (context: Context, config: Config) => Promise<Session | undefined>;
+};
+function capacity() {
+  let pendingCount = 0;
+  return async function admitted<T>(
+    work: (signal: AbortSignal) => Promise<T>,
+    fallback: T,
+  ): Promise<T> {
+    if (pendingCount >= 16) return fallback;
+    pendingCount++;
+    const controller = new AbortController();
+    const pending = Promise.resolve()
+      .then(() => work(controller.signal))
+      .finally(() => {
+        pendingCount--;
+      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        pending,
+        new Promise<T>((resolve) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            resolve(fallback);
+          }, 3000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+async function proxyRequest(
+  request: Request,
+  url: URL,
+  method: string,
+  options: Config,
+  operations: Operations,
+  signal: AbortSignal,
+) {
+  const { origin, baseUrl, cookieSecret } = options;
+  try {
+    const body = await boundedBody(request, signal);
+    if (body === undefined) return deny(413);
+    const headers = new Headers({
+      Origin: origin,
+      "Content-Type": "application/json",
+    });
+    const cookie = request.headers.get("cookie");
+    if (cookie) headers.set("Cookie", cookie);
+    const clean = new Request(url, { method, headers, body });
+    const result = await operations.proxy({
+      request: clean,
+      path: url.pathname.slice("/api/auth/".length),
+      baseUrl,
+      cookieSecret,
+      sameSite: "strict",
+      log: silent,
+    });
+    const responseBody = result.body
+      ? await boundedBody(result, signal)
+      : Buffer.alloc(0);
+    if (responseBody === undefined) return deny(502);
+    if (!result.ok)
+      return deny(result.status === 401 || result.status === 403 ? 401 : 502);
+    const cookies = result.headers.getSetCookie();
+    if (cookies.length > 16 || cookies.some((cookie) => cookie.length > 4096))
+      return deny(502);
+    const output = new Headers({ "Cache-Control": "no-store" });
+    for (const cookie of cookies) output.append("Set-Cookie", cookie);
+    return new Response(null, { status: 204, headers: output });
+  } catch {
+    return deny(503);
+  }
+}
+
+// Internal integration seam: production factory below never accepts operations.
+export function authAdapterCore(options: Config, operations: Operations) {
+  const { origin } = configuration(options);
+  const admitProxy = capacity(),
+    admitSession = capacity();
+  async function readSession(context: Context) {
+    if (
+      context.origin !== origin ||
+      typeof context.cookie !== "string" ||
+      context.cookie.length > 8192
+    )
+      return;
+    try {
+      return await admitSession(
+        () => operations.session(context, options),
+        undefined,
+      );
+    } catch {
+      return;
+    }
+  }
+  async function authHandler(request: Request) {
+    const url = new URL(request.url),
+      method = routes.get(url.pathname);
+    if (
+      !method ||
+      request.method !== method ||
+      url.origin !== origin ||
+      url.search ||
+      request.headers.get("origin") !== origin ||
+      request.headers.has("authorization") ||
+      (request.headers.get("cookie")?.length ?? 0) > 8192
+    )
+      return deny();
+    if (request.headers.get("content-type") !== "application/json")
+      return deny(415);
+    return admitProxy(
+      (signal) =>
+        proxyRequest(request, url, method, options, operations, signal),
+      deny(503),
+    );
+  }
+  return { origin, readSession, authHandler };
+}

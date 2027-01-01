@@ -15,7 +15,17 @@
           "src/bundledAssets.ts",
           "src/game.ts",
           "src/hostedNode.ts",
+          "src/hostedAuthContext.ts",
+          "src/hostedCookieHttp.ts",
+          "src/hostedStart.ts",
+          "src/hostedProcess.ts",
+          "src/hostedPostgresWiring.ts",
+          "src/hostedNodePostgres.ts",
+          "src/hostedReadiness.ts",
           "src/hostedRoom.ts",
+          "src/hostedRoomDirectory.ts",
+          "src/hostedRoomRouter.ts",
+          "src/hostedGuestAdmission.ts",
           "src/liveReportStorage.ts",
           "src/localSnapshotAssets.ts",
           "src/generate.ts",
@@ -23,11 +33,23 @@
           "src/photos.ts",
           "src/quizVersion.ts",
           "src/platform.ts",
+          "src/postgresQuizPrototype.ts",
+          "src/postgresMigrations.ts",
+          "src/postgresMigrationManifest.ts",
+          "src/postgresPool.ts",
+          "src/postgresRuntime.ts",
+          "src/postgresAssignmentSubmit.ts",
+          "src/postgresAssignmentTasks.ts",
+          "src/postgresAssignmentSessions.ts",
+          "src/postgresLiveReports.ts",
           "src/server.ts",
           "src/start.ts",
           "src/starter.ts",
           "src/store.ts",
-          "src/submissions.ts"
+          "src/submissions.ts",
+          "src/neonAuthCore.ts",
+          "src/neonAuth.ts",
+          "src/hostedNeon.ts"
         ]
       },
       {
@@ -43,12 +65,25 @@
           "src/qr.ts"
         ]
       },
-      { "name": "rules", "patterns": ["src/*.ts"] }
+      {
+        "name": "rules",
+        "patterns": ["src/*.ts"]
+      }
     ],
     "rules": [
-      { "from": "rules", "allow": [] },
-      { "from": "server", "allow": ["rules"] },
-      { "from": "browser", "allow": ["rules"], "allowTypeOnly": ["server"] }
+      {
+        "from": "rules",
+        "allow": []
+      },
+      {
+        "from": "server",
+        "allow": ["rules"]
+      },
+      {
+        "from": "browser",
+        "allow": ["rules"],
+        "allowTypeOnly": ["server"]
+      }
     ]
   },
   "rulePacks": ["scripts/layers.json"]
