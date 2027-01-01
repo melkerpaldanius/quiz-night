@@ -115,7 +115,7 @@ export function listAssignments(
     });
 }
 
-function submissionFingerprint(report: Report) {
+export function submissionFingerprint(report: Report) {
   const answers = report.rounds.map((round) => round.results[0].answer);
   return createHash("sha256")
     .update(JSON.stringify([report.ranks[0].name, answers]))

@@ -1,0 +1,1 @@
+{"name":"quiz-pglite-harness","private":true,"type":"module","dependencies":{"@electric-sql/pglite":"0.3.16","@electric-sql/pglite-socket":"0.0.22","@types/pg":"8.15.5","pg":"8.16.3"}}

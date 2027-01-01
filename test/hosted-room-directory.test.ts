@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hostedRoomDirectory } from "../src/hostedRoomDirectory.ts";
+
+test("room directory reserves unique pins and releases only its own leases", () => {
+  const directory = hostedRoomDirectory(() => 123456);
+  const a = directory.register("a", "room-a");
+  const b = directory.register("b", "room-b");
+  assert.throws(() => directory.register("a", "duplicate"));
+  const old = a.leases.reserve();
+  assert.equal(old?.pin, "123456");
+  assert.equal(directory.owner("a"), "room-a");
+  assert.equal(directory.pin("123456"), "room-a");
+  assert.equal(b.leases.reserve("123456"), undefined);
+  assert.equal(b.leases.reserve(), undefined);
+  a.close();
+  assert.equal(directory.pin("123456"), undefined);
+  assert.equal(a.leases.reserve(), undefined);
+  const current = b.leases.reserve("123456");
+  assert.ok(current);
+  old?.release();
+  assert.equal(directory.pin("123456"), "room-b");
+  const replacement = directory.register("a", "new-a");
+  a.close();
+  assert.equal(directory.owner("a"), "new-a");
+  current.release();
+  assert.equal(directory.pin("123456"), undefined);
+  replacement.close();
+  b.close();
+});

@@ -1,0 +1,5 @@
+# Hosted database prototype migrations
+
+`npm run migrate:hosted -- --apply --target HOST/DATABASE` is an explicit operator command, never part of app startup. The target must match the direct URL host and database exactly; do not include credentials in the confirmation. Supply `DATABASE_URL_UNPOOLED` for a direct TLS-verified PostgreSQL connection; pooled URLs and URI query options are not accepted. The operator must verify the target and back it up before running. The manifest pins the exact bytes of each versioned SQL file; the ledger records and checks their SHA-256 digests. Startup readiness checks the ledger, not physical schema drift.
+
+The prototype assumes a fresh hosted database. An earlier experimental version-only ledger is not automatically upgraded and requires a reviewed, separately authorized migration. These additive tables have no automatic rollback: restore from a verified backup after reviewing any data written since migration. Do not use this procedure for local SQLite or import legacy data without a separate migration plan.

@@ -1,3 +1,4 @@
+import { SessionUnavailable } from "./identity.ts";
 type HostedAction = (
   action: string,
   call: {
@@ -92,7 +93,9 @@ export function hostedHttpHandler(api: HostedAction) {
         body,
       });
       return json(result.body, result.status);
-    } catch {
+    } catch (cause) {
+      if (cause instanceof SessionUnavailable)
+        return error(503, "Session temporarily unavailable.");
       // Storage and identity failures must not expose internal details.
       return error(500, "Request failed.");
     }

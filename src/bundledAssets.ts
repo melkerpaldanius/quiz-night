@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-export function bundledAssets(mode: "local" | "hosted" = "local") {
+export function bundledAssets(
+  mode: "local" | "hosted" | "hosted-cookie" = "local",
+) {
   const dist = fileURLToPath(new URL("../dist/", import.meta.url));
   // Inline CSS so phones need fewer requests when joining a room.
   const css = readFileSync(join(dist, "app.css"), "utf8");
@@ -12,10 +14,15 @@ export function bundledAssets(mode: "local" | "hosted" = "local") {
     /<link rel="stylesheet" href="\/app\.css"\s*\/?>/,
     () => "<style>" + css + "</style>",
   );
-  if (mode === "hosted")
+  if (mode !== "local")
     html = html.replace(
       "</head>",
       '<meta name="quiz-hosted" content="reference" /></head>',
+    );
+  if (mode === "hosted-cookie")
+    html = html.replace(
+      "</head>",
+      '<meta name="quiz-hosted-session" content="cookie" /></head>',
     );
   return (
     [

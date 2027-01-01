@@ -80,6 +80,8 @@ const search = new URLSearchParams(location.search);
 const pin = search.get("pin");
 const task = search.get("task");
 const hosted = document.querySelector('meta[name="quiz-hosted"][content="reference"]') !== null;
+const cookieSession = hosted && document.querySelector('meta[name="quiz-hosted-session"][content="cookie"]') !== null;
+let cookieOwner = false;
 let token = "";
 const socket = io({
   autoConnect: false,
@@ -89,15 +91,21 @@ const socket = io({
 });
 // Some networks close the WebSocket before the handshake without a transport
 // error. Start the next connection with HTTP in that case.
-socket.on("connect_error", () => {
+socket.on("connect_error", (error) => {
   socket.io.opts.transports = ["polling", "websocket"];
+  if (cookieOwner && error.message === "Host session temporarily unavailable.")
+    showSessionRetry();
+  else if (cookieOwner && error.message === "Host admission failed.") {
+    cookieOwner = false;
+    showSignIn();
+  }
 });
 const post = (action: string, body: object) =>
   fetch("/api/" + action, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(token && { Authorization: "Bearer " + token }),
+      ...(!cookieSession && token && { Authorization: "Bearer " + token }),
     },
     body: JSON.stringify(body),
   });
@@ -124,6 +132,10 @@ const renewAccess = createCredentialRenewer(
 // A server-side revocation disconnects Socket.IO without automatic retry.
 // Reconnect only when the trusted hosted source supplies a different credential.
 socket.on("disconnect", (reason) => {
+  if (cookieOwner && reason === "io server disconnect") {
+    // A lost connection does not prove that the browser session was revoked.
+    showSessionRetry();
+  }
   if (hosted && token && reason === "io server disconnect")
     void renewAccess().catch(() => {
       // A failed identity refresh leaves the host disconnected.
@@ -133,6 +145,12 @@ async function api(action: string, body: object = {}) {
   let res = await post(action, body);
   if (res.status === 403 && token && (await renewAccess()))
     res = await post(action, body);
+  if (cookieOwner && res.status === 403) {
+    cookieOwner = false;
+    socket.disconnect();
+    socket.auth = { intent: "guest" };
+    showSignIn();
+  }
   // A failed download doesn't revoke a paired device. Only clear a rejected token.
   if (action === "library" && res.status === 403)
     sessionStorage.removeItem("host");
@@ -938,6 +956,9 @@ function Navigation({ screen, nav }: Pick<HomeState, "screen" | "nav">) {
         <div className="brand">
           <Mark /> Quiz Night
         </div>
+        {cookieSession && (
+          <button onClick={() => void signOutHosted()}>Sign out</button>
+        )}
         {(hosted ? ["Library", "Reports"] : ["Library", "Reports", "Connect"]).map((page, i) => {
           const Icon = [Layers, ChartColumn, Wifi][i];
           return (
@@ -1374,6 +1395,103 @@ function QuizActions({
 }
 
 const root = createRoot(document.getElementById("root")!);
+function HostedSignIn({ notice = "" }: { notice?: string }) {
+  const [error, setError] = useState(notice);
+  const [pending, setPending] = useState(false);
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const email = String(data.get("email") ?? "");
+    const password = String(data.get("password") ?? "");
+    const field = form.elements.namedItem("password");
+    if (field instanceof HTMLInputElement) field.value = "";
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!response.ok) throw Error("Sign-in failed");
+      location.reload();
+    } catch {
+      setError("Could not sign in. Check your details and try again.");
+      setPending(false);
+    }
+  }
+  return (
+    <main className="study">
+      <h1>Host sign in</h1>
+      {error && <p role="alert">{error}</p>}
+      <form onSubmit={(event) => void submit(event)}>
+        <label>
+          Email{" "}
+          <input name="email" type="email" autoComplete="username" required />
+        </label>
+        <label>
+          Password{" "}
+          <input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        <button type="submit" disabled={pending}>
+          Sign in
+        </button>
+      </form>
+    </main>
+  );
+}
+function showSignIn(notice = "") {
+  root.render(
+    cookieSession ? (
+      <HostedSignIn notice={notice} />
+    ) : (
+      <main className="study">
+        <p role="status">Host sign-in is not available yet.</p>
+      </main>
+    ),
+  );
+}
+function showSessionRetry() {
+  root.render(<main className="study"><p role="status">Host access could not be confirmed. Try again.</p><button onClick={() => location.reload()}>Try again</button></main>);
+}
+async function signOutHosted() {
+  cookieOwner = false;
+  socket.disconnect();
+  socket.auth = { intent: "guest" };
+  root.render(
+    <main className="study" role="status">
+      Signing out…
+    </main>,
+  );
+  try {
+    const response = await fetch("/api/auth/sign-out", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!response.ok) throw Error("Sign-out failed");
+    showSignIn();
+  } catch {
+    showSignIn(
+      "Sign out could not be confirmed. This device may still be signed in.",
+    );
+  }
+}
+async function cookieLibrary() {
+  try {
+    return await loadLibrary();
+  } catch (error) {
+    if (error instanceof Error && error.message === "Session temporarily unavailable.")
+      showSessionRetry();
+    else showSignIn();
+  }
+}
 async function start() {
   if (task)
     return root.render(
@@ -1385,9 +1503,15 @@ async function start() {
     );
   if (hosted && location.hash.startsWith("#pair="))
     history.replaceState({}, "", location.pathname + location.search);
-  if (hosted && pin === null) {
+  let initial: Library | undefined;
+  if (cookieSession && pin === null) {
+    initial = await cookieLibrary();
+    if (!initial) return;
+    cookieOwner = true;
+  }
+  if (hosted && !cookieSession && pin === null) {
     token = (await hostedCredentials()) || "";
-    if (!token) return root.render(<main className="study"><p role="status">Host sign-in is not available yet.</p></main>);
+    if (!token) return showSignIn();
   }
   if (!hosted) await acquireLocalCredentials({
     hash: location.hash,
@@ -1403,12 +1527,12 @@ async function start() {
       token = value;
     },
   });
-  socket.auth = { token };
+  socket.auth = cookieSession ? { intent: cookieOwner ? "host" : "guest" } : { token };
   socket.connect();
-  if (token) {
+  if (token || cookieOwner) {
     // Back after a dropout, or after a restart that needs new access.
     socket.io.on("reconnect", credentialPolicy.reconnected);
-    root.render(<Home initial={await loadLibrary()} />);
+    root.render(<Home initial={initial ?? await loadLibrary()} />);
   } else {
     // Pasting a pairing link on the PIN page changes only the URL fragment.
     if (!hosted) window.addEventListener("hashchange", () => {

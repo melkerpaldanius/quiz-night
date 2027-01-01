@@ -1,13 +1,18 @@
 import type { Server, Socket } from "socket.io";
 import { games } from "./game.ts";
-import type { AccountId, HostedIdentity } from "./identity.ts";
+import { SessionUnavailable, type AccountId, type HostedIdentity } from "./identity.ts";
 import type { LiveReportWriter } from "./liveReport.ts";
 import type { AsyncQuizStorage } from "./store.ts";
 
 // A stalled identity check cannot keep cached host authority past this lease.
 const MAX_HOST_LEASE_MS = 30_000;
 
-export type HostedSocketAdmissionOptions = { leaseMs?: number };
+type HostCheck = (renewal?: boolean) => Promise<AccountId | undefined>;
+export type HostedSocketAdmissionOptions = {
+  leaseMs?: number;
+  pollingOrigin?: string;
+  checkForSocket?: (socket: Socket, origin: string) => HostCheck | undefined;
+};
 
 function boundedLeaseMs(requested?: number) {
   if (requested === undefined || !Number.isFinite(requested) || requested < 2)
@@ -17,9 +22,7 @@ function boundedLeaseMs(requested?: number) {
 
 function leaseHostSocket(
   socket: Socket,
-  identity: HostedIdentity,
-  origin: string,
-  credential: string,
+  check: HostCheck,
   account: AccountId,
   leaseMs: number,
 ) {
@@ -53,18 +56,34 @@ function leaseHostSocket(
   }
   async function revalidate() {
     try {
-      const refreshed = await identity.identifyHost({ origin, credential });
+      const refreshed = await check(true);
       if (!active) return;
       if (performance.now() >= validUntil || refreshed !== account)
         return revoke();
       schedule();
-    } catch {
-      revoke();
+    } catch (error) {
+      if (!active) return;
+      if (!(error instanceof SessionUnavailable)) return revoke();
+      const remaining = validUntil - performance.now();
+      if (remaining <= 0) return revoke();
+      // Retain the original expiry timer; a retry cannot extend authority.
+      recheck = setTimeout(() => void revalidate(), Math.min(1000, Math.max(25, remaining / 2)));
     }
   }
   socket.once("disconnect", stop);
   socket.conn.once("close", stop);
   schedule();
+}
+
+function socketOrigin(socket: Socket, configured?: string) {
+  const supplied = socket.handshake.headers.origin;
+  if (supplied !== undefined) return supplied;
+  if (!configured || socket.conn.transport.name !== "polling" ||
+      socket.handshake.headers["sec-fetch-site"] !== "same-origin") return;
+  const url = URL.parse(configured);
+  if (!url || url.protocol !== "https:" || url.origin !== configured ||
+      socket.handshake.headers.host !== url.host) return;
+  return configured;
 }
 
 export function useHostedSocketAdmission(
@@ -75,52 +94,49 @@ export function useHostedSocketAdmission(
   const leaseMs = boundedLeaseMs(options.leaseMs);
   const pendingHosts = new WeakMap<
     Socket,
-    { origin: string; credential: string; account: AccountId }
+    { check: HostCheck; account: AccountId }
   >();
   io.on("connection", (socket) => {
     const pending = pendingHosts.get(socket);
     if (!pending) return;
     pendingHosts.delete(socket);
-    leaseHostSocket(
-      socket,
-      identity,
-      pending.origin,
-      pending.credential,
-      pending.account,
-      leaseMs,
-    );
+    leaseHostSocket(socket, pending.check, pending.account, leaseMs);
   });
   io.use(async (socket, next) => {
-    const origin = socket.handshake.headers.origin;
+    const origin = socketOrigin(socket, options.pollingOrigin);
     if (!origin || !identity.allowsOrigin(origin)) {
       next(new Error("Origin not allowed."));
-      return;
-    }
-    const credential = socket.handshake.auth.token;
-    if (typeof credential !== "string" || !credential) {
-      socket.data.principal = undefined;
-      next();
       return;
     }
     let transportClosed = false;
     const onTransportClose = () => (transportClosed = true);
     socket.conn.once("close", onTransportClose);
     try {
-      const account = await identity.identifyHost({ origin, credential });
+      const credential = socket.handshake.auth.token;
+      const requiresHost = !!options.checkForSocket && socket.handshake.auth.intent === "host";
+      const check = options.checkForSocket
+        ? options.checkForSocket(socket, origin)
+        : typeof credential === "string" && credential
+          ? () => identity.identifyHost({ origin, credential })
+          : undefined;
+      const account = check ? await check() : undefined;
       if (transportClosed || socket.conn.readyState !== "open") {
         next(new Error("Transport closed."));
         return;
       }
-      if (!account) {
+      if (!check || typeof account !== "string" || !account) {
+        if (requiresHost) return next(new Error("Host admission failed."));
         socket.data.principal = undefined;
         next();
         return;
       }
       socket.data.principal = { role: "host", account };
-      pendingHosts.set(socket, { origin, credential, account });
+      pendingHosts.set(socket, { check, account });
       next();
-    } catch {
-      next(new Error("Host admission failed."));
+    } catch (error) {
+      next(new Error(error instanceof SessionUnavailable
+        ? "Host session temporarily unavailable."
+        : "Host admission failed."));
     } finally {
       socket.conn.off("close", onTransportClose);
     }

@@ -35,11 +35,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
       - run: npm run quality
       - run: npm run lint
       - run: npm run test:unit
       - run: npm run test:integration
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+      - name: Test hosted SQL and socket lease
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        run: |
+          npm ci --prefix test/hosted-fixture --ignore-scripts --no-audit --no-fund
+          npm audit --prefix test/hosted-fixture --omit=dev
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" node --test test/hosted-fixture/auth-lease.test.mjs
 
   phones:
     # Most guests bring an iPhone. The rehearsal plays the same game in Chrome.
