@@ -187,7 +187,7 @@ test("new session checks leave capacity for verified host renewal", async () => 
   let calls = 0;
   const contexts = hostedSessionContexts({
     origin,
-    maxInFlight: 3,
+    maxInFlight: 4,
     timeoutMs: 500,
     readSession: async () => { calls++; return pending; },
   });
