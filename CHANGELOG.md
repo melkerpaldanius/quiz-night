@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+- Add an optional, default-off hosted account verification and password recovery form.
+
 - Add an experimental, default-off hosted account registration form for staging.
 
 - Give live players neutral, actionable connection guidance.

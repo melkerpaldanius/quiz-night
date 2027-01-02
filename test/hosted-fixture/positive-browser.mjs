@@ -21,6 +21,7 @@ import { draft, question } from '../evening.ts';
 
 const loopback = '127.0.0.1';
 const enrollment = process.env.QUIZ_TEST_ENROLLMENT === '1';
+const recovery = process.env.QUIZ_TEST_RECOVERY === '1';
 const authUrl = 'https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth';
 
 async function listenLoopback(server) {
@@ -98,14 +99,17 @@ try {
   });
   const database = nodePostgresTransaction(pool);
   const sessions = new Set();
-  let registered = false;
+  let registered = recovery;
   let verified = false;
+  let passwordSet = false;
   const identity = composeIdentity({ profile: 'hosted', origins: [origin], now: Date.now, resolve: async () => undefined });
   const core = authAdapterCore({ origin, baseUrl: authUrl, cookieSecret: 'synthetic-only-012345678901234567890' }, {
     async proxy({ request, path }) {
       const login = path === 'sign-in/email' ? await request.json() : undefined;
       const owner = login ? login.email.split('@')[0] : 'host';
       if (login && enrollment && (!registered || !verified || login.email !== 'host@example.invalid' || login.password !== 'synthetic-password'))
+        return new Response(null, { status: 401 });
+      if (login && recovery && (!verified || !passwordSet || login.email !== 'host@example.invalid' || login.password !== 'synthetic-password'))
         return new Response(null, { status: 401 });
       if (path === 'sign-in/email') sessions.add(owner); else sessions.delete(owner);
       return new Response('{}', { headers: { 'Set-Cookie': `sid=${owner}; Secure; HttpOnly; Path=/` } });
@@ -115,7 +119,7 @@ try {
       return sessions.has(owner) ? { user: { id: owner }, session: { userId: owner, expiresAt: '2099-01-01T00:00:00.000Z' } } : undefined;
     },
   });
-  const auth = { ...core, ...(enrollment ? { enrollmentBaseUrl: authUrl } : {}) };
+  const auth = { ...core, ...(enrollment ? { enrollmentBaseUrl: authUrl } : {}), ...(recovery ? { recoveryBaseUrl: authUrl } : {}) };
   const reports = owner => postgresLiveReports(database, owner);
   node = hostedNode({ identity, owner: 'host', multiRoom: true, now: Date.now, cookieHttp: auth,
     guestSessions: { assignment: async () => undefined, submit: async () => 'missing' },
@@ -138,13 +142,16 @@ try {
   });
   const hostContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 375, height: 720 }, reducedMotion: 'reduce' });
   let resendCalls = 0;
-  if (enrollment) await hostContext.route('https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/**', async route => {
+  let resetCalls = 0;
+  if (enrollment || recovery) await hostContext.route('https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/**', async route => {
     const request = route.request();
     const headers = { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': '*' };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     assert.equal(request.headers().cookie, undefined);
     const path = new URL(request.url()).pathname;
     const body = request.postDataJSON();
+    if (recovery && body.email === 'unknown@example.invalid' && path.endsWith('/email-otp/send-verification-otp'))
+      return route.fulfill({ status: 400, headers, json: { code: 'USER_NOT_FOUND' } });
     assert.equal(body.email, 'host@example.invalid');
     if (path.endsWith('/sign-up/email')) {
       assert.equal(body.name, 'Quiz host');
@@ -159,9 +166,22 @@ try {
     }
     if (path.endsWith('/email-otp/verify-email')) {
       assert.equal(registered, true);
+      if (recovery && body.otp !== '123456') return route.fulfill({ status: 400, headers, json: { code: 'INVALID_OTP' } });
       assert.equal(body.otp, '123456');
       verified = true;
       return route.fulfill({ status: 200, headers, json: { status: true, token: null, user: { id: 'host', email: body.email, emailVerified: true } } });
+    }
+    if (recovery && path.endsWith('/forget-password/email-otp')) {
+      assert.equal(verified, true);
+      resetCalls++;
+      return route.fulfill({ status: 200, headers, json: { success: true } });
+    }
+    if (recovery && path.endsWith('/email-otp/reset-password')) {
+      assert.equal(verified, true);
+      if (body.otp !== '654321') return route.fulfill({ status: 400, headers, json: { code: 'OTP_EXPIRED' } });
+      assert.equal(body.password, 'synthetic-password');
+      passwordSet = true;
+      return route.fulfill({ status: 200, headers, json: { success: true } });
     }
     throw Error('Unexpected provider route');
   });
@@ -205,7 +225,42 @@ try {
     assert.equal(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     mark('synthetic enrollment and OTP verification');
   } else assert.equal(await host.getByRole('button', { name: 'Create account' }).count(), 0);
-  await email.fill('host@example.invalid'); await password.fill(enrollment ? 'synthetic-password' : 'synthetic');
+  if (recovery) {
+    await email.fill('host@example.invalid'); await password.fill('synthetic-password');
+    await host.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await host.getByText('Could not sign in. Check your details and try again.').waitFor();
+    assert.equal(sessions.size, 0);
+    await host.getByRole('button', { name: 'Set or reset password' }).click();
+    await host.getByLabel('Email').fill('unknown@example.invalid');
+    await host.getByRole('button', { name: 'Send verification code' }).click();
+    await host.getByText('If the address can be verified, a code will be sent.').waitFor();
+    await host.getByRole('button', { name: 'Back to sign in' }).click();
+    await host.getByRole('button', { name: 'Set or reset password' }).click();
+    await host.getByLabel('Email').fill('host@example.invalid');
+    await host.getByRole('button', { name: 'Send verification code' }).click();
+    await host.getByLabel('Code').fill('000000');
+    await host.getByRole('button', { name: 'Verify email' }).click();
+    await host.getByText('Could not complete the request. Check the code and try again.').waitFor();
+    assert.equal(verified, false);
+    await host.getByLabel('Code').fill('123456');
+    await host.getByRole('button', { name: 'Verify email' }).click();
+    await host.getByText('Email verified. Request a password reset code.').waitFor();
+    await host.getByRole('button', { name: 'Send reset code' }).click();
+    await host.getByText('If the address can receive a code, one will be sent.').waitFor();
+    await host.getByRole('button', { name: 'Send reset code' }).click();
+    await host.getByText('Please wait before requesting another code.').waitFor();
+    assert.equal(resetCalls, 1);
+    await host.getByLabel('Code').fill('000000'); await host.getByLabel('New password').fill('synthetic-password');
+    await host.getByRole('button', { name: 'Set password' }).click();
+    await host.getByText('Could not complete the request. Check the code and try again.').waitFor();
+    assert.equal(passwordSet, false);
+    await host.getByLabel('Code').fill('654321'); await host.getByLabel('New password').fill('synthetic-password');
+    await host.getByRole('button', { name: 'Set password' }).click();
+    await host.getByText('Password set. Sign in to continue.').waitFor();
+    await host.getByRole('button', { name: 'Back to sign in' }).click();
+    mark('existing account verified and password set');
+  } else assert.equal(await host.getByRole('button', { name: 'Set or reset password' }).count(), 0);
+  await email.fill('host@example.invalid'); await password.fill(enrollment || recovery ? 'synthetic-password' : 'synthetic');
   await host.getByRole('button', { name: 'Sign in', exact: true }).click();
   await host.getByRole('button', { name: 'Create quiz' }).waitFor(); mark('synthetic sign-in');
   const quiz = draft({ id: 'positive-rehearsal', title: 'Synthetic Quiz', questions: [question({ seconds: 60 })] });

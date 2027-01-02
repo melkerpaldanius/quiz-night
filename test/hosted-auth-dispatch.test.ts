@@ -30,6 +30,7 @@ test("Neon sessions require an explicit verified-email claim", async (t) => {
 function fixture(auth?: ReturnType<typeof authAdapterCore> & {
   selectSessionCookie?: SessionCookieSelector;
   enrollmentBaseUrl?: string;
+  recoveryBaseUrl?: string;
 }) {
   const origin = "https://quiz.example.invalid";
   let calls = 0;
@@ -62,6 +63,7 @@ function fixture(auth?: ReturnType<typeof authAdapterCore> & {
     cookieHttp: {
       origin,
       enrollmentBaseUrl: auth?.enrollmentBaseUrl,
+      recoveryBaseUrl: auth?.recoveryBaseUrl,
       selectSessionCookie: auth?.selectSessionCookie,
       readSession: auth?.readSession ?? (async () => undefined),
       authHandler:
@@ -109,6 +111,20 @@ test("host enrollment is absent by default and permits only a validated Neon ori
   assert.ok(onResponse.headers.get("content-security-policy")?.includes(new URL(baseUrl).origin));
   assert.equal((await fetch(`${onBase}/neon-enrollment.js`)).status, 200);
   assert.throws(() => fixture({ ...auth, enrollmentBaseUrl: 'https://evil.invalid/"/auth' }), /Invalid enrollment URL/);
+});
+
+test("recovery has an independent default-off flag and validated origin", async (t) => {
+  const origin = "https://quiz.example.invalid";
+  const baseUrl = "https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth";
+  const auth = neonAuthAdapter({ origin, baseUrl, cookieSecret: "synthetic-only-012345678901234567890" });
+  const off = await fetch(await listen(t, fixture(auth).node));
+  assert.doesNotMatch(await off.text(), /quiz-recovery/);
+  const on = await fetch(await listen(t, fixture({ ...auth, recoveryBaseUrl: baseUrl }).node));
+  const html = await on.text();
+  assert.match(html, /quiz-recovery/);
+  assert.doesNotMatch(html, /quiz-enrollment/);
+  assert.ok(on.headers.get("content-security-policy")?.includes(new URL(baseUrl).origin));
+  assert.throws(() => fixture({ ...auth, recoveryBaseUrl: "https://other.invalid/auth" }), /Invalid enrollment URL/);
 });
 
 test("verified Neon sessions alone reach protected HTTP and host sockets", async (t) => {

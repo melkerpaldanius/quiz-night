@@ -74,8 +74,9 @@ jobs:
         run: |
           set -e
           openssl version
-          QUIZ_TEST_ENROLLMENT=0 node test/hosted-fixture/positive-browser.mjs
-          QUIZ_TEST_ENROLLMENT=1 node test/hosted-fixture/positive-browser.mjs
+          QUIZ_TEST_ENROLLMENT=0 QUIZ_TEST_RECOVERY=0 node test/hosted-fixture/positive-browser.mjs
+          QUIZ_TEST_ENROLLMENT=1 QUIZ_TEST_RECOVERY=0 node test/hosted-fixture/positive-browser.mjs
+          QUIZ_TEST_ENROLLMENT=0 QUIZ_TEST_RECOVERY=1 node test/hosted-fixture/positive-browser.mjs
 
   zip-rehearsal:
     needs: package

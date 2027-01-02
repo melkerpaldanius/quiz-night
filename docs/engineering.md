@@ -297,6 +297,14 @@ and [TLS documentation](https://node-postgres.com/features/ssl) when reviewing t
 
 ## Hosted staging release
 
+`QUIZ_HOSTED_RECOVERY=1` separately enables existing-account verification and password reset;
+it does not enable public signup. Neon requires email sign-in for OTP and sends time-limited,
+rate-limited codes. The mailbox owner verifies the email, requests a separate reset code, then
+chooses a password and signs in. Verify the actual provider flow on staging before use. Neon
+recommends a dedicated email provider for production and offers session revocation on reset as a
+provider setting. The local cooldown is only a usability limit; direct provider endpoints require
+provider-side abuse controls.
+
 The experimental host registration form is off by default. Set `QUIZ_HOSTED_ENROLLMENT=1`
 only for an isolated staging candidate with Neon email/password signup, required email verification,
 OTP verification and automatic sign-in after verification disabled. The public auth URL is exposed

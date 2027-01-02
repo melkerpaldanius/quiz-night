@@ -1,5 +1,6 @@
 import { hostedCredentials } from "./hostedCredentials.ts";
 import { HostEnrollment } from "./HostEnrollment.tsx";
+import { HostRecovery } from "./HostRecovery.tsx";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io } from "socket.io-client";
@@ -1400,8 +1401,11 @@ function HostedSignIn({ notice = "" }: { notice?: string }) {
   const [error, setError] = useState(notice);
   const [pending, setPending] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const enrollment = document.querySelector<HTMLMetaElement>('meta[name="quiz-enrollment"]')?.content;
+  const recovery = document.querySelector<HTMLMetaElement>('meta[name="quiz-recovery"]')?.content;
   if (enrolling && enrollment) return <HostEnrollment baseUrl={enrollment} back={() => setEnrolling(false)} />;
+  if (recovering && recovery) return <HostRecovery baseUrl={recovery} back={() => setRecovering(false)} />;
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1448,6 +1452,7 @@ function HostedSignIn({ notice = "" }: { notice?: string }) {
         </button>
       </form>
       {enrollment && <button className="secondary" onClick={() => setEnrolling(true)}>Create account</button>}
+      {recovery && <button className="secondary" onClick={() => setRecovering(true)}>Set or reset password</button>}
       <p><a href="/?pin=">Join a game as a guest</a></p>
     </main>
   );
