@@ -91,6 +91,7 @@ import { suggestNickname } from "./nicknames.ts";
 import { readAs } from "./text.ts";
 import { cloudTask, wordLimit } from "./words.ts";
 import { SeveralWords } from "./Words.tsx";
+import { connectionFailureMessage, connectionNotice } from "./connectionMessage.ts";
 
 function tiles(q: Question) {
   return q.type === "rating"
@@ -1027,7 +1028,10 @@ function roundReceiver(session: Connection) {
 }
 
 function handleOffline(session: Connection, reason?: unknown) {
-  if (session.host) return;
+  if (session.host) {
+    session.setError(connectionFailureMessage(reason, true));
+    return;
+  }
   let manual = reason === "io server disconnect" || session.socket.active === false;
   if (session.retrying.current) {
     session.retrying.current = false;
@@ -1035,7 +1039,7 @@ function handleOffline(session: Connection, reason?: unknown) {
     manual = true;
   }
   session.setManualReconnect(manual);
-  session.setError(manual ? "Disconnected. Reconnect to join." : "");
+  session.setError(connectionFailureMessage(reason));
 }
 
 function listen(session: Connection) {
@@ -1667,9 +1671,14 @@ export function Live(props: Props) {
   const session = useSession(props);
   const { host, network, onExit } = props;
   const { online, error, state } = session;
-  const notice = !online
-    ? host || !session.manualReconnect ? "Reconnecting… Check your Wi-Fi." : session.busy ? "Connecting…" : "Disconnected. Reconnect to continue."
-    : error;
+  const notice = online
+    ? error
+    : connectionNotice({
+        host,
+        manualReconnect: session.manualReconnect,
+        busy: session.busy,
+        error,
+      });
   const s = state;
   if (!s) return <JoinGame session={session} onExit={onExit} notice={notice} />;
   const message = notice || s.problem;

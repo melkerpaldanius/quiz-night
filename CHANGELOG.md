@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+- Give live players neutral, actionable connection guidance.
+
 - Let guests open the game PIN form from hosted host sign-in.
 
 - Keep live answer correctness hidden on phones until the shared reveal.
