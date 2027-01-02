@@ -56,6 +56,7 @@ export function neonAuthAdapter(options: Config) {
       });
       if (result.error?.status === 401 || result.error?.status === 403) return;
       if (result.error) throw new SessionUnavailable();
+      if (result.data?.user?.emailVerified !== true) return;
       return result.data ?? undefined;
     },
   });
