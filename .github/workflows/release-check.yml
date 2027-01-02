@@ -72,8 +72,10 @@ jobs:
       - run: npm ci --prefix test/hosted-fixture --ignore-scripts --no-audit --no-fund
       - name: Rehearse hosted browser play with local SQL
         run: |
+          set -e
           openssl version
-          node test/hosted-fixture/positive-browser.mjs
+          QUIZ_TEST_ENROLLMENT=0 node test/hosted-fixture/positive-browser.mjs
+          QUIZ_TEST_ENROLLMENT=1 node test/hosted-fixture/positive-browser.mjs
 
   zip-rehearsal:
     needs: package

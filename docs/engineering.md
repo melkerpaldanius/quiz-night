@@ -297,6 +297,13 @@ and [TLS documentation](https://node-postgres.com/features/ssl) when reviewing t
 
 ## Hosted staging release
 
+The experimental host registration form is off by default. Set `QUIZ_HOSTED_ENROLLMENT=1`
+only for an isolated staging candidate with Neon email/password signup, required email verification,
+OTP verification and automatic sign-in after verification disabled. The public auth URL is exposed
+to the browser. Before any public enrollment, establish provider-side registration and resend abuse
+limits and resolve the risk that a password set before email verification belongs to someone other
+than the mailbox owner. Verify the actual provider configuration and end-to-end flow separately.
+
 The hosted entry point is experimental and is separate from the local ZIP. Before staging, agree on the
 operator, target, change window, backup and recovery plan. Confirm the intended full commit is current
 `main` and run `node scripts/collect-release-evidence.ts FULL_SHA` as described in the

@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 
 export function bundledAssets(
   mode: "local" | "hosted" | "hosted-cookie" = "local",
+  enrollmentBaseUrl?: string,
 ) {
   const dist = fileURLToPath(new URL("../dist/", import.meta.url));
   // Inline CSS so phones need fewer requests when joining a room.
@@ -24,6 +25,8 @@ export function bundledAssets(
       "</head>",
       '<meta name="quiz-hosted-session" content="cookie" /></head>',
     );
+  if (mode === "hosted-cookie" && enrollmentBaseUrl)
+    html = html.replace("</head>", `<meta name="quiz-enrollment" content="${enrollmentBaseUrl}" /></head>`);
   return (
     [
       [["/", "/index.html"], "html", Buffer.from(html)],
@@ -31,6 +34,9 @@ export function bundledAssets(
       ["/qr.js", "js", readFileSync(join(dist, "qr.js"))],
       ["/quiz-file.js", "js", readFileSync(join(dist, "quiz-file.js"))],
       ["/app.css", "css", Buffer.from(css)],
+      ...(mode === "hosted-cookie" && enrollmentBaseUrl
+        ? [["/neon-enrollment.js", "js", readFileSync(join(dist, "neon-enrollment.js"))] as [string, string, Buffer]]
+        : []),
     ] satisfies [string | string[], string, Buffer][]
   ).map(([path, mime, content]) => ({
     path,

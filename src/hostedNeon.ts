@@ -13,7 +13,11 @@ export function createHostedWiring() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!origin || !baseUrl || !cookieSecret || !databaseUrl)
     throw new Error("Complete hosted configuration is required");
-  const cookie = neonAuthAdapter({ origin, baseUrl, cookieSecret });
+  const enrollment = process.env.QUIZ_HOSTED_ENROLLMENT;
+  if (enrollment !== undefined && enrollment !== "0" && enrollment !== "1")
+    throw new Error("Invalid hosted enrollment setting");
+  const cookie = { ...neonAuthAdapter({ origin, baseUrl, cookieSecret }),
+    ...(enrollment === "1" ? { enrollmentBaseUrl: baseUrl } : {}) };
   const identity = composeIdentity({
     profile: "hosted",
     origins: [origin],

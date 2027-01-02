@@ -140,6 +140,7 @@ function serveAsset(
   request: IncomingMessage,
   response: ServerResponse,
   assets: Asset[],
+  enrollmentOrigin?: string,
 ) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   const path = request.url?.split("?", 1)[0];
@@ -159,7 +160,7 @@ function serveAsset(
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+    `default-src 'self'; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; connect-src 'self'${enrollmentOrigin ? ` ${enrollmentOrigin}` : ""}; frame-ancestors 'none'`,
   );
   response.setHeader("Content-Type", types[asset.mime]);
   response.setHeader("Cache-Control", "private, no-cache");
@@ -182,8 +183,14 @@ function serveAsset(
 }
 
 // Reference composition: the caller supplies trusted identity and owner-bound adapters.
-export function hostedNode(
-  options: Parameters<typeof createHostedApi>[0] & {
+function enrollmentOrigin(enrollment?: string) {
+  if (!enrollment) return;
+  if (!/^https:\/\/[a-z0-9-]+\.neonauth\.[a-z0-9.-]+\.neon\.tech\/[a-zA-Z0-9_/-]+\/auth$/.test(enrollment))
+    throw Error("Invalid enrollment URL");
+  return new URL(enrollment).origin;
+}
+
+type HostedNodeOptions = Parameters<typeof createHostedApi>[0] & {
     owner: AccountId;
     processHealth?: boolean;
     multiRoom?: boolean;
@@ -197,11 +204,15 @@ export function hostedNode(
     > & {
       origin: string;
       authHandler?: (request: Request) => Promise<Response>;
+      enrollmentBaseUrl?: string;
     };
-  },
-) {
+  };
+
+export function hostedNode(options: HostedNodeOptions) {
   const cookie = options.cookieHttp;
-  const assets = bundledAssets(cookie ? "hosted-cookie" : "hosted");
+  const enrollment = cookie?.enrollmentBaseUrl;
+  const providerOrigin = enrollmentOrigin(enrollment);
+  const assets = bundledAssets(cookie ? "hosted-cookie" : "hosted", enrollment);
   const origin = cookie?.origin ?? "http://localhost";
   const contexts = cookie && hostedSessionContexts(cookie);
   const handle = cookie
@@ -214,7 +225,7 @@ export function hostedNode(
     : hostedHttpHandler(createHostedApi(options));
   const http = createServer((incoming, outgoing) => {
     if (serveHealth(incoming, outgoing, options.processHealth)) return;
-    if (serveAsset(incoming, outgoing, assets)) return;
+    if (serveAsset(incoming, outgoing, assets, providerOrigin)) return;
     const authHandler = cookie?.authHandler;
     if (authHandler && incoming.url?.startsWith("/api/auth/")) {
       void forwardHostedRequest(

@@ -20,7 +20,7 @@ const browser = {
 // Players do not need QR codes or the schema for editing quiz files.
 const host = await build({
   ...browser,
-  entryPoints: { qr: "src/qr.ts", "quiz-file": "src/quiz.ts" },
+  entryPoints: { qr: "src/qr.ts", "quiz-file": "src/quiz.ts", "neon-enrollment": "src/neonEnrollmentSdk.ts" },
   outdir: "dist",
   format: "esm",
 });
@@ -33,11 +33,11 @@ const web = await build({
       name: "separate-host-assets",
       setup({ onResolve }) {
         onResolve(
-          { filter: /^\.\/(qr|quiz)\.ts$/, namespace: "file" },
+          { filter: /^\.\/(qr|quiz|neonEnrollmentSdk)\.ts$/, namespace: "file" },
           ({ kind, path }) => {
             if (kind !== "dynamic-import") return;
             return {
-              path: path === "./qr.ts" ? "/qr.js" : "/quiz-file.js",
+              path: path === "./qr.ts" ? "/qr.js" : path === "./quiz.ts" ? "/quiz-file.js" : "/neon-enrollment.js",
               external: true,
             };
           },

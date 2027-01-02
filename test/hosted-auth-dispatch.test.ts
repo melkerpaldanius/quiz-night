@@ -29,6 +29,7 @@ test("Neon sessions require an explicit verified-email claim", async (t) => {
 
 function fixture(auth?: ReturnType<typeof authAdapterCore> & {
   selectSessionCookie?: SessionCookieSelector;
+  enrollmentBaseUrl?: string;
 }) {
   const origin = "https://quiz.example.invalid";
   let calls = 0;
@@ -60,6 +61,7 @@ function fixture(auth?: ReturnType<typeof authAdapterCore> & {
     ownerData: async () => undefined,
     cookieHttp: {
       origin,
+      enrollmentBaseUrl: auth?.enrollmentBaseUrl,
       selectSessionCookie: auth?.selectSessionCookie,
       readSession: auth?.readSession ?? (async () => undefined),
       authHandler:
@@ -89,6 +91,25 @@ async function listen(t: TestContext, node: ReturnType<typeof hostedNode>) {
   assert.ok(address && typeof address === "object");
   return `http://127.0.0.1:${address.port}`;
 }
+
+test("host enrollment is absent by default and permits only a validated Neon origin", async (t) => {
+  const origin = "https://quiz.example.invalid";
+  const baseUrl = "https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth";
+  const auth = neonAuthAdapter({ origin, baseUrl, cookieSecret: "synthetic-only-012345678901234567890" });
+  const off = fixture(auth);
+  const offBase = await listen(t, off.node);
+  const offResponse = await fetch(offBase);
+  assert.doesNotMatch(await offResponse.text(), /name="quiz-enrollment"/);
+  assert.match(offResponse.headers.get("content-security-policy") ?? "", /connect-src 'self';/);
+  assert.equal((await fetch(`${offBase}/neon-enrollment.js`, { headers: { Origin: origin } })).status, 404);
+  const on = fixture({ ...auth, enrollmentBaseUrl: baseUrl });
+  const onBase = await listen(t, on.node);
+  const onResponse = await fetch(onBase);
+  assert.match(await onResponse.text(), /name="quiz-enrollment"/);
+  assert.ok(onResponse.headers.get("content-security-policy")?.includes(new URL(baseUrl).origin));
+  assert.equal((await fetch(`${onBase}/neon-enrollment.js`)).status, 200);
+  assert.throws(() => fixture({ ...auth, enrollmentBaseUrl: 'https://evil.invalid/"/auth' }), /Invalid enrollment URL/);
+});
 
 test("verified Neon sessions alone reach protected HTTP and host sockets", async (t) => {
   const originalFetch = globalThis.fetch;

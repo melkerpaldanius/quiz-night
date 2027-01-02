@@ -20,6 +20,8 @@ import { composeIdentity } from '../../src/identity.ts';
 import { draft, question } from '../evening.ts';
 
 const loopback = '127.0.0.1';
+const enrollment = process.env.QUIZ_TEST_ENROLLMENT === '1';
+const authUrl = 'https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth';
 
 async function listenLoopback(server) {
   const listening = once(server, 'listening');
@@ -96,10 +98,15 @@ try {
   });
   const database = nodePostgresTransaction(pool);
   const sessions = new Set();
+  let registered = false;
+  let verified = false;
   const identity = composeIdentity({ profile: 'hosted', origins: [origin], now: Date.now, resolve: async () => undefined });
-  const auth = authAdapterCore({ origin, baseUrl: 'https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth', cookieSecret: 'synthetic-only-012345678901234567890' }, {
+  const core = authAdapterCore({ origin, baseUrl: authUrl, cookieSecret: 'synthetic-only-012345678901234567890' }, {
     async proxy({ request, path }) {
-      const owner = path === 'sign-in/email' ? (await request.json()).email.split('@')[0] : 'host';
+      const login = path === 'sign-in/email' ? await request.json() : undefined;
+      const owner = login ? login.email.split('@')[0] : 'host';
+      if (login && enrollment && (!registered || !verified || login.email !== 'host@example.invalid' || login.password !== 'synthetic-password'))
+        return new Response(null, { status: 401 });
       if (path === 'sign-in/email') sessions.add(owner); else sessions.delete(owner);
       return new Response('{}', { headers: { 'Set-Cookie': `sid=${owner}; Secure; HttpOnly; Path=/` } });
     },
@@ -108,6 +115,7 @@ try {
       return sessions.has(owner) ? { user: { id: owner }, session: { userId: owner, expiresAt: '2099-01-01T00:00:00.000Z' } } : undefined;
     },
   });
+  const auth = { ...core, ...(enrollment ? { enrollmentBaseUrl: authUrl } : {}) };
   const reports = owner => postgresLiveReports(database, owner);
   node = hostedNode({ identity, owner: 'host', multiRoom: true, now: Date.now, cookieHttp: auth,
     guestSessions: { assignment: async () => undefined, submit: async () => 'missing' },
@@ -129,7 +137,37 @@ try {
       websocketPages.add(page);
   });
   const hostContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 375, height: 720 }, reducedMotion: 'reduce' });
+  let resendCalls = 0;
+  if (enrollment) await hostContext.route('https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/**', async route => {
+    const request = route.request();
+    const headers = { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': '*' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    assert.equal(request.headers().cookie, undefined);
+    const path = new URL(request.url()).pathname;
+    const body = request.postDataJSON();
+    assert.equal(body.email, 'host@example.invalid');
+    if (path.endsWith('/sign-up/email')) {
+      assert.equal(body.name, 'Quiz host');
+      assert.equal(body.password, 'synthetic-password');
+      registered = true;
+      return route.fulfill({ status: 200, headers, json: { token: null, user: { id: 'host', email: body.email, emailVerified: false } } });
+    }
+    if (path.endsWith('/email-otp/send-verification-otp')) {
+      resendCalls++;
+      assert.equal(body.type, 'email-verification');
+      return route.fulfill({ status: 200, headers, json: { success: true } });
+    }
+    if (path.endsWith('/email-otp/verify-email')) {
+      assert.equal(registered, true);
+      assert.equal(body.otp, '123456');
+      verified = true;
+      return route.fulfill({ status: 200, headers, json: { status: true, token: null, user: { id: 'host', email: body.email, emailVerified: true } } });
+    }
+    throw Error('Unexpected provider route');
+  });
   const host = await hostContext.newPage(); host.setDefaultTimeout(12000);
+  let enrollmentAssets = 0;
+  host.on('request', request => { if (new URL(request.url()).pathname === '/neon-enrollment.js') enrollmentAssets++; });
   observeWebSocket(host);
   await host.goto(origin);
   const email = host.getByLabel('Email'), password = host.getByLabel('Password');
@@ -138,7 +176,36 @@ try {
   const boxes = await Promise.all([email.locator('..').boundingBox(), password.locator('..').boundingBox(), host.getByRole('button', { name: 'Sign in', exact: true }).boundingBox()]);
   assert.ok(boxes.every(Boolean) && boxes[0].y + boxes[0].height <= boxes[1].y && boxes[1].y + boxes[1].height <= boxes[2].y);
   mark('mobile sign-in layout', '375px');
-  await email.fill('host@example.invalid'); await password.fill('synthetic');
+  assert.equal(enrollmentAssets, 0);
+  if (enrollment) {
+    await host.getByRole('button', { name: 'Create account' }).click();
+    await host.getByLabel('Email').fill('host@example.invalid');
+    await host.getByLabel('Password').fill('synthetic-password');
+    await host.getByRole('button', { name: 'Create account', exact: true }).click();
+    await host.getByLabel('Verification code').waitFor();
+    assert.equal(enrollmentAssets, 1);
+    await host.getByRole('button', { name: 'Back to sign in' }).click();
+    await email.fill('host@example.invalid'); await password.fill('synthetic-password');
+    await host.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await host.getByText('Could not sign in. Check your details and try again.').waitFor();
+    assert.equal(sessions.size, 0);
+    mark('unverified account cannot sign in');
+    await host.getByRole('button', { name: 'Create account' }).click();
+    await host.getByLabel('Email').fill('host@example.invalid');
+    await host.getByRole('button', { name: 'Enter a code instead' }).click();
+    await host.getByRole('button', { name: 'Request another code', exact: true }).click();
+    await host.getByText('If the address can be verified, a code will be sent.').waitFor();
+    assert.equal(resendCalls, 1);
+    await host.getByLabel('Verification code').fill('123456');
+    assert.equal(await host.getByRole('button', { name: /Request another code/ }).isDisabled(), true);
+    await host.getByRole('button', { name: 'Verify email' }).click();
+    await host.getByText('Email verified. Sign in to continue.').waitFor();
+    assert.equal(resendCalls, 1);
+    await host.getByRole('button', { name: 'Back to sign in' }).click();
+    assert.equal(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    mark('synthetic enrollment and OTP verification');
+  } else assert.equal(await host.getByRole('button', { name: 'Create account' }).count(), 0);
+  await email.fill('host@example.invalid'); await password.fill(enrollment ? 'synthetic-password' : 'synthetic');
   await host.getByRole('button', { name: 'Sign in', exact: true }).click();
   await host.getByRole('button', { name: 'Create quiz' }).waitFor(); mark('synthetic sign-in');
   const quiz = draft({ id: 'positive-rehearsal', title: 'Synthetic Quiz', questions: [question({ seconds: 60 })] });
