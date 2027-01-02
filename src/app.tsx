@@ -1,4 +1,5 @@
 import { hostedCredentials } from "./hostedCredentials.ts";
+import { HostEnrollment } from "./HostEnrollment.tsx";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io } from "socket.io-client";
@@ -1398,6 +1399,9 @@ const root = createRoot(document.getElementById("root")!);
 function HostedSignIn({ notice = "" }: { notice?: string }) {
   const [error, setError] = useState(notice);
   const [pending, setPending] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
+  const enrollment = document.querySelector<HTMLMetaElement>('meta[name="quiz-enrollment"]')?.content;
+  if (enrolling && enrollment) return <HostEnrollment baseUrl={enrollment} back={() => setEnrolling(false)} />;
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1443,6 +1447,7 @@ function HostedSignIn({ notice = "" }: { notice?: string }) {
           Sign in
         </button>
       </form>
+      {enrollment && <button className="secondary" onClick={() => setEnrolling(true)}>Create account</button>}
       <p><a href="/?pin=">Join a game as a guest</a></p>
     </main>
   );
