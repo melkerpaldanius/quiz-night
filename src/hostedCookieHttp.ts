@@ -1,6 +1,9 @@
 import { hostedHttpHandler } from "./hostedHttp.ts";
 import type { HostedIdentity } from "./identity.ts";
-import { hostedSessionContexts } from "./hostedAuthContext.ts";
+import {
+  hostedSessionContexts,
+  type SessionCookieSelector,
+} from "./hostedAuthContext.ts";
 
 type SessionData = {
   user?: { id?: unknown };
@@ -8,6 +11,7 @@ type SessionData = {
 };
 type Options = {
   origins: readonly string[];
+  selectSessionCookie?: SessionCookieSelector;
   readSession: (context: {
     origin: string;
     cookie: string;

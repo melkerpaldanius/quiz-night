@@ -4,20 +4,32 @@ import { pathToFileURL } from "node:url";
 // Offline evidence check only. Callers must verify the live main head and fetch
 // every run and its jobs at /actions/runs/{id}/attempts/{run_attempt}/jobs.
 // A pass does not authorize deployment, migration, or starting a live game.
-const requiredWorkflows = new Map([
+type JsonRecord = Record<string, unknown>;
+const requiredWorkflows = new Map<string, { id: number; jobs: readonly string[] }>([
   [".github/workflows/checks.yml", { id: 467422792, jobs: ["checks", "phones (firefox)", "phones (webkit)"] }],
   [".github/workflows/release-check.yml", { id: 467641949, jobs: ["source-tests", "package", "launch (windows-latest)", "zip-rehearsal", "rehearse"] }],
   [".github/workflows/security-advisory.yml", { id: 470875770, jobs: ["zizmor"] }],
 ]);
 const fullSha = /^[0-9a-f]{40}$/;
-const positiveInteger = (value) => Number.isSafeInteger(value) && value > 0;
-const fail = (errors, message) => errors.push(message);
+const isRecord = (value: unknown): value is JsonRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const positiveInteger = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && typeof value === "number" && value > 0;
+const fail = (errors: string[], message: string) => errors.push(message);
 
-function verifyWorkflow(run, expectedSha, foundPaths, runIds, workflowIds, jobIds, errors) {
+function verifyWorkflow(
+  run: JsonRecord,
+  expectedSha: string,
+  foundPaths: Set<string>,
+  runIds: Set<number>,
+  workflowIds: Set<number>,
+  jobIds: Set<number>,
+  errors: string[],
+) {
   const path = typeof run.path === "string" ? run.path.split("@", 1)[0] : "";
   const expectedWorkflow = requiredWorkflows.get(path);
   if (!expectedWorkflow) {
-    fail(errors, `unexpected or missing workflow path: ${run.path ?? "<missing>"}`);
+    fail(errors, `unexpected or missing workflow path: ${String(run.path ?? "<missing>")}`);
     return;
   }
   if (foundPaths.has(path)) fail(errors, `duplicate workflow path: ${path}`);
@@ -37,34 +49,41 @@ function verifyWorkflow(run, expectedSha, foundPaths, runIds, workflowIds, jobId
   if (!positiveInteger(run.run_attempt)) fail(errors, `${path} has no valid latest run attempt`);
   if (run.jobs_attempt !== run.run_attempt)
     fail(errors, `${path} jobs were not fetched for the latest run attempt`);
-  verifyJobs(run, expectedWorkflow.jobs, expectedSha, jobIds, errors);
+  verifyJobs(run, path, expectedWorkflow.jobs, expectedSha, jobIds, errors);
 }
 
-function verifyJobs(run, expectedJobs, expectedSha, jobIds, errors) {
-  const path = run.path.split("@", 1)[0];
+function verifyJobs(
+  run: JsonRecord,
+  path: string,
+  expectedJobs: readonly string[],
+  expectedSha: string,
+  jobIds: Set<number>,
+  errors: string[],
+) {
   if (!Array.isArray(run.jobs)) {
     fail(errors, `${path} has no jobs array`);
     return;
   }
-  if (run.jobs_total_count !== run.jobs.length)
+  const jobs = run.jobs as unknown[];
+  if (run.jobs_total_count !== jobs.length)
     fail(errors, `${path} jobs collection is incomplete or ambiguous`);
-  const byName = new Map();
-  for (const job of run.jobs) {
-    if (!job || typeof job !== "object") {
+  const byName = new Map<string, number>();
+  for (const value of jobs) {
+    if (!isRecord(value)) {
       fail(errors, `${path} contains an invalid job record`);
       continue;
     }
-    if (!positiveInteger(job.id) || jobIds.has(job.id)) fail(errors, `${path} contains a missing or duplicate job id`);
-    else jobIds.add(job.id);
-    if (job.run_id !== run.id) fail(errors, `${path} contains a job for a different run`);
-    if (job.head_sha !== expectedSha) fail(errors, `${path} contains a job for a different head SHA`);
-    if (typeof job.name !== "string") {
+    if (!positiveInteger(value.id) || jobIds.has(value.id)) fail(errors, `${path} contains a missing or duplicate job id`);
+    else jobIds.add(value.id);
+    if (value.run_id !== run.id) fail(errors, `${path} contains a job for a different run`);
+    if (value.head_sha !== expectedSha) fail(errors, `${path} contains a job for a different head SHA`);
+    if (typeof value.name !== "string") {
       fail(errors, `${path} contains a job without a name`);
       continue;
     }
-    byName.set(job.name, (byName.get(job.name) ?? 0) + 1);
-    if (job.status !== "completed" || job.conclusion !== "success")
-      fail(errors, `${path} job ${job.name} did not complete successfully`);
+    byName.set(value.name, (byName.get(value.name) ?? 0) + 1);
+    if (value.status !== "completed" || value.conclusion !== "success")
+      fail(errors, `${path} job ${value.name} did not complete successfully`);
   }
   for (const name of expectedJobs) {
     if (byName.get(name) !== 1) fail(errors, `${path} must contain exactly one successful ${name} job`);
@@ -74,27 +93,31 @@ function verifyJobs(run, expectedJobs, expectedSha, jobIds, errors) {
   }
 }
 
-export function verifyReleaseEvidence({ expectedSha, verifiedHeadSha, total_count, workflow_runs } = {}) {
-  const errors = [];
-  if (!fullSha.test(expectedSha ?? "")) fail(errors, "expectedSha must be a full 40-character lowercase commit SHA");
-  if (!fullSha.test(verifiedHeadSha ?? "")) fail(errors, "verifiedHeadSha must be a full 40-character lowercase commit SHA");
-  if (fullSha.test(expectedSha ?? "") && expectedSha !== verifiedHeadSha)
+export function verifyReleaseEvidence(input: unknown = {}) {
+  const errors: string[] = [];
+  const data = isRecord(input) ? input : {};
+  const expectedSha = typeof data.expectedSha === "string" ? data.expectedSha : "";
+  const verifiedHeadSha = typeof data.verifiedHeadSha === "string" ? data.verifiedHeadSha : "";
+  if (!fullSha.test(expectedSha)) fail(errors, "expectedSha must be a full 40-character lowercase commit SHA");
+  if (!fullSha.test(verifiedHeadSha)) fail(errors, "verifiedHeadSha must be a full 40-character lowercase commit SHA");
+  if (fullSha.test(expectedSha) && expectedSha !== verifiedHeadSha)
     fail(errors, "expected SHA does not equal the verified main head");
-  if (!Array.isArray(workflow_runs)) {
+  if (!Array.isArray(data.workflow_runs)) {
     fail(errors, "workflow_runs must be an array");
     return { ok: false, errors };
   }
-  if (workflow_runs.length !== requiredWorkflows.size)
+  const workflowRuns = data.workflow_runs as unknown[];
+  if (workflowRuns.length !== requiredWorkflows.size)
     fail(errors, `expected exactly ${requiredWorkflows.size} workflow runs`);
-  if (total_count !== workflow_runs.length)
+  if (data.total_count !== workflowRuns.length)
     fail(errors, "workflow run collection is incomplete or ambiguous");
-  const foundPaths = new Set();
-  const runIds = new Set();
-  const workflowIds = new Set();
-  const jobIds = new Set();
-  for (const run of workflow_runs) {
-    if (!run || typeof run !== "object") fail(errors, "workflow run record is missing or invalid");
-    else verifyWorkflow(run, expectedSha, foundPaths, runIds, workflowIds, jobIds, errors);
+  const foundPaths = new Set<string>();
+  const runIds = new Set<number>();
+  const workflowIds = new Set<number>();
+  const jobIds = new Set<number>();
+  for (const value of workflowRuns) {
+    if (!isRecord(value)) fail(errors, "workflow run record is missing or invalid");
+    else verifyWorkflow(value, expectedSha, foundPaths, runIds, workflowIds, jobIds, errors);
   }
   for (const path of requiredWorkflows.keys()) {
     if (!foundPaths.has(path)) fail(errors, `missing workflow ${path}`);
@@ -102,20 +125,27 @@ export function verifyReleaseEvidence({ expectedSha, verifiedHeadSha, total_coun
   return { ok: errors.length === 0, errors };
 }
 
-function main(argv) {
+function main(argv: string[]) {
   const [file, expectedSha, verifiedHeadSha, ...extra] = argv;
   if (!file || !expectedSha || !verifiedHeadSha || extra.length) {
-    process.stderr.write("Usage: node scripts/release-evidence.mjs EVIDENCE.json EXPECTED_FULL_SHA VERIFIED_MAIN_HEAD_SHA\n");
+    process.stderr.write("Usage: node scripts/release-evidence.ts EVIDENCE.json EXPECTED_FULL_SHA VERIFIED_MAIN_HEAD_SHA\n");
     process.exitCode = 2;
     return;
   }
   try {
-    const input = JSON.parse(readFileSync(file, "utf8"));
-    const result = verifyReleaseEvidence({ expectedSha, verifiedHeadSha, total_count: input.total_count, workflow_runs: input.workflow_runs });
+    const input: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const data = isRecord(input) ? input : {};
+    const result = verifyReleaseEvidence({
+      expectedSha,
+      verifiedHeadSha,
+      total_count: data.total_count,
+      workflow_runs: data.workflow_runs,
+    });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     if (!result.ok) process.exitCode = 1;
   } catch (error) {
-    process.stderr.write(`Unable to read evidence JSON: ${error.message}\n`);
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`Unable to read evidence JSON: ${message}\n`);
     process.exitCode = 2;
   }
 }

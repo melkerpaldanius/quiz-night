@@ -35,7 +35,7 @@ function makeRequests(base) {
     const response = await fetch(base() + '/api/' + action, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...(owner ? { Cookie: 'sid=' + owner } : {}) }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
   }
-  async function authCall(path, owner) {return fetch(base()+'/api/auth/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(path==='sign-out'?{Cookie:'sid='+owner}:{})},body:JSON.stringify({owner})})}
+  async function authCall(path, owner) {return fetch(base()+'/api/auth/'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(path==='sign-out'?{Cookie:'sid='+owner}:{})},body:JSON.stringify(path === 'sign-in/email' ? {email: owner + '@example.invalid', password: 'synthetic'} : {})})}
   return { call, authCall };
 }
 
@@ -63,7 +63,7 @@ function syntheticAuth() {
   const identity = composeIdentity({ profile:'hosted', origins:[origin], now:Date.now, resolve:async()=>undefined });
   const sessions = new Set();
   const auth = authAdapterCore({origin, baseUrl:'https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth',cookieSecret:'synthetic-only-012345678901234567890'}, {
-    async proxy({request,path}) { const owner = path === 'sign-in/email' ? (await request.json()).owner : request.headers.get('cookie')?.slice(4); if(path === 'sign-in/email') sessions.add(owner); else sessions.delete(owner); return new Response('{}',{headers:{'Set-Cookie':`sid=${owner}; Secure; HttpOnly`}}); },
+    async proxy({request,path}) { const owner = path === 'sign-in/email' ? (await request.json()).email.split('@')[0] : request.headers.get('cookie')?.slice(4); if(path === 'sign-in/email') sessions.add(owner); else sessions.delete(owner); return new Response('{}',{headers:{'Set-Cookie':`sid=${owner}; Secure; HttpOnly`}}); },
     async session({cookie}) {const owner=cookie.startsWith('sid=')?cookie.slice(4):'';return sessions.has(owner)?{user:{id:owner},session:{userId:owner,expiresAt:'2099-01-01T00:00:00.000Z'}}:undefined;}
   });
   return { identity, auth };

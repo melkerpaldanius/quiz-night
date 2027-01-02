@@ -1,15 +1,47 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { verifyReleaseEvidence } from "../scripts/release-evidence.mjs";
+import { verifyReleaseEvidence } from "../scripts/release-evidence.ts";
 
 const sha = "d93ddfdb1272879cb1d2ed150d85ec08382b93af";
-const workflows = [
+type Job = {
+  id: number;
+  run_id: number;
+  name: string;
+  head_sha: string;
+  status: string;
+  conclusion: string;
+};
+type Run = {
+  id: number;
+  workflow_id: number;
+  path: string;
+  head_sha: string;
+  head_branch: string;
+  event: string;
+  run_attempt: number;
+  jobs_attempt: number;
+  status: string;
+  conclusion: string;
+  jobs_total_count: number;
+  jobs: Job[];
+};
+type Evidence = { total_count: number; workflow_runs: Run[] };
+type Input = Evidence & { expectedSha: string; verifiedHeadSha: string };
+type Mutation = (input: Input) => void;
+type Workflow = readonly [path: string, id: number, jobs: readonly string[]];
+
+const workflows: readonly Workflow[] = [
   [".github/workflows/checks.yml", 467422792, ["checks", "phones (firefox)", "phones (webkit)"]],
   [".github/workflows/release-check.yml", 467641949, ["source-tests", "package", "launch (windows-latest)", "zip-rehearsal", "rehearse"]],
   [".github/workflows/security-advisory.yml", 470875770, ["zizmor"]],
 ];
 
-function evidence() {
+function evidence(): Evidence {
   const workflow_runs = [];
   for (const [path, workflow_id, names] of workflows) {
     const id = workflow_id + 1000;
@@ -45,7 +77,7 @@ test("accepts exact successful main push evidence for the pinned full SHA", () =
 });
 
 test("fails closed when evidence is missing, stale, failed, skipped, neutral, cancelled, or ambiguous", () => {
-  const cases = [
+  const cases: Mutation[] = [
     (input) => input.workflow_runs.pop(),
     (input) => { input.total_count += 1; },
     (input) => { input.workflow_runs[0].jobs_total_count += 1; },
@@ -62,14 +94,14 @@ test("fails closed when evidence is missing, stale, failed, skipped, neutral, ca
     (input) => { input.workflow_runs[0].jobs.push({ ...input.workflow_runs[0].jobs[0] }); },
   ];
   for (const alter of cases) {
-    const input = evidence();
+    const input: Input = { expectedSha: sha, verifiedHeadSha: sha, ...evidence() };
     alter(input);
-    assert.equal(verifyReleaseEvidence({ expectedSha: sha, verifiedHeadSha: sha, ...input }).ok, false);
+    assert.equal(verifyReleaseEvidence(input).ok, false);
   }
 });
 
 test("requires exact immutable SHA, main push identity, latest attempt, and exact jobs", () => {
-  const alterations = [
+  const alterations: Mutation[] = [
     (input) => { input.expectedSha = sha.slice(0, -1); },
     (input) => { input.verifiedHeadSha = "b".repeat(40); },
     (input) => { input.workflow_runs[0].event = "workflow_dispatch"; },
@@ -89,4 +121,24 @@ test("requires exact immutable SHA, main push identity, latest attempt, and exac
     alter(input);
     assert.equal(verifyReleaseEvidence(input).ok, false);
   }
+});
+
+test("CLI treats the operator SHA arguments as authoritative, not evidence JSON", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-release-evidence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "evidence.json");
+  const script = fileURLToPath(new URL("../scripts/release-evidence.ts", import.meta.url));
+  const otherSha = "b".repeat(40);
+  writeFileSync(file, JSON.stringify({ ...evidence(), expectedSha: sha, verifiedHeadSha: sha }));
+  const mismatch = spawnSync(process.execPath, [script, file, sha, otherSha], { encoding: "utf8" });
+  assert.equal(mismatch.status, 1, mismatch.stderr || mismatch.stdout);
+  assert.match(mismatch.stdout, /expected SHA does not equal the verified main head/);
+  const stale = spawnSync(process.execPath, [script, file, otherSha, otherSha], { encoding: "utf8" });
+  assert.equal(stale.status, 1, stale.stderr || stale.stdout);
+  assert.match(stale.stdout, /head SHA does not match expected SHA/);
+
+  writeFileSync(file, JSON.stringify({ ...evidence(), expectedSha: otherSha, verifiedHeadSha: otherSha }));
+  const matching = spawnSync(process.execPath, [script, file, sha, sha], { encoding: "utf8" });
+  assert.equal(matching.status, 0, matching.stderr || matching.stdout);
+  assert.deepEqual(JSON.parse(matching.stdout), { ok: true, errors: [] });
 });

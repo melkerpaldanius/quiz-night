@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+- Let guests open the game PIN form from hosted host sign-in.
+
 - Keep live answer correctness hidden on phones until the shared reveal.
 
 - Add an optional 1–1,000 point speed scoring mode.
@@ -11,6 +13,7 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ### Fixed
 
+- Share simultaneous hosted session checks and discard pending checks for the signed-out browser session.
 - Reconnect a hosted host after its credentials are refreshed following a server disconnect.
 - Open and submit hosted assignment links without a host credential.
 - Open the host session immediately when a pairing link is used from a PIN page.
