@@ -16,8 +16,12 @@ export function createHostedWiring() {
   const enrollment = process.env.QUIZ_HOSTED_ENROLLMENT;
   if (enrollment !== undefined && enrollment !== "0" && enrollment !== "1")
     throw new Error("Invalid hosted enrollment setting");
+  const recovery = process.env.QUIZ_HOSTED_RECOVERY;
+  if (recovery !== undefined && recovery !== "0" && recovery !== "1")
+    throw new Error("Invalid hosted recovery setting");
   const cookie = { ...neonAuthAdapter({ origin, baseUrl, cookieSecret }),
-    ...(enrollment === "1" ? { enrollmentBaseUrl: baseUrl } : {}) };
+    ...(enrollment === "1" ? { enrollmentBaseUrl: baseUrl } : {}),
+    ...(recovery === "1" ? { recoveryBaseUrl: baseUrl } : {}) };
   const identity = composeIdentity({
     profile: "hosted",
     origins: [origin],

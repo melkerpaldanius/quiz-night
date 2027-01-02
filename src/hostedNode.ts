@@ -205,14 +205,19 @@ type HostedNodeOptions = Parameters<typeof createHostedApi>[0] & {
       origin: string;
       authHandler?: (request: Request) => Promise<Response>;
       enrollmentBaseUrl?: string;
+      recoveryBaseUrl?: string;
     };
   };
 
 export function hostedNode(options: HostedNodeOptions) {
   const cookie = options.cookieHttp;
   const enrollment = cookie?.enrollmentBaseUrl;
+  const recovery = cookie?.recoveryBaseUrl;
   const providerOrigin = enrollmentOrigin(enrollment);
-  const assets = bundledAssets(cookie ? "hosted-cookie" : "hosted", enrollment);
+  const recoveryOrigin = enrollmentOrigin(recovery);
+  if (providerOrigin && recoveryOrigin && providerOrigin !== recoveryOrigin)
+    throw Error("Conflicting auth origins");
+  const assets = bundledAssets(cookie ? "hosted-cookie" : "hosted", enrollment, recovery);
   const origin = cookie?.origin ?? "http://localhost";
   const contexts = cookie && hostedSessionContexts(cookie);
   const handle = cookie
@@ -225,7 +230,7 @@ export function hostedNode(options: HostedNodeOptions) {
     : hostedHttpHandler(createHostedApi(options));
   const http = createServer((incoming, outgoing) => {
     if (serveHealth(incoming, outgoing, options.processHealth)) return;
-    if (serveAsset(incoming, outgoing, assets, providerOrigin)) return;
+    if (serveAsset(incoming, outgoing, assets, providerOrigin ?? recoveryOrigin)) return;
     const authHandler = cookie?.authHandler;
     if (authHandler && incoming.url?.startsWith("/api/auth/")) {
       void forwardHostedRequest(
