@@ -293,6 +293,24 @@ summary {
 .host-sign-in button {
   justify-self: start;
 }
+.auth-card {
+  width: min(100% - 32px, 480px);
+  margin: clamp(24px, 6vh, 72px) auto;
+  padding: clamp(20px, 5vw, 32px);
+  display: grid;
+  gap: 16px;
+  background: white;
+  border: 1px solid #d6e5df;
+  border-radius: 18px;
+  box-shadow: 0 12px 36px #092a3012;
+}
+.auth-card h1, .auth-card p { margin: 0; }
+.auth-card .host-sign-in { max-width: none; gap: 16px; }
+.auth-card .host-sign-in label { display: grid; gap: 7px; font-weight: 700; }
+.auth-card .host-sign-in input { width: 100%; min-height: 48px; }
+.auth-card .host-sign-in button { justify-self: stretch; }
+.auth-card > button { width: 100%; }
+.auth-card > p:last-child { text-align: center; margin-top: 4px; }
 .study > .sheet {
   margin-top: 18px;
 }

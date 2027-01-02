@@ -299,8 +299,9 @@ and [TLS documentation](https://node-postgres.com/features/ssl) when reviewing t
 
 `QUIZ_HOSTED_RECOVERY=1` separately enables existing-account verification and password reset;
 it does not enable public signup. Neon requires email sign-in for OTP and sends time-limited,
-rate-limited codes. The mailbox owner verifies the email, requests a separate reset code, then
-chooses a password and signs in. Verify the actual provider flow on staging before use. Neon
+rate-limited codes. The mailbox owner can request a password reset code directly. If email is
+unverified, choose verification first, then request a separate reset code before choosing a password.
+Verify the actual provider flow on staging before use. Neon
 recommends a dedicated email provider for production and offers session revocation on reset as a
 provider setting. The local cooldown is only a usability limit; direct provider endpoints require
 provider-side abuse controls.
