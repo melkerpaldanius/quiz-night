@@ -295,6 +295,47 @@ and fixture. Keep `@neon/auth` at 0.10.0 because the 0.10.1 SDK cancellation con
 and unsupported by the current integration. See the [node-postgres changelog](https://github.com/brianc/node-postgres/blob/master/CHANGELOG.md)
 and [TLS documentation](https://node-postgres.com/features/ssl) when reviewing the upgrade.
 
+## Hosted staging release
+
+The hosted entry point is experimental and is separate from the local ZIP. Before staging, agree on the
+operator, target, change window, backup and recovery plan. Confirm the intended full commit is current
+`main` and run `node scripts/collect-release-evidence.ts FULL_SHA` as described in the
+[guide](guide.md#development-and-testing). A passing collector supplies CI evidence, not permission to
+deploy or migrate. Verify the real provider integration and invite-only, existing-account host onboarding
+separately. The app exposes sign-in and sign-out; it does not provide public signup or account provisioning.
+A successful synthetic rehearsal alone does not establish production readiness.
+
+Use the [hosted settings](guide.md#settings) for `PORT`, `QUIZ_HOSTED_BIND`, `QUIZ_HOSTED_WIRING`,
+`QUIZ_HOSTED_ORIGIN`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `DATABASE_URL`. The wiring
+module path must be absolute and export `createHostedWiring`; the supplied composition is
+[`src/hostedNeon.ts`](../src/hostedNeon.ts). Keep secrets in the runtime secret store. Give the runtime a
+scoped pooled TLS credential through `DATABASE_URL`. Give the migration operator a separately scoped,
+direct TLS credential through `DATABASE_URL_UNPOOLED`; do not put it in the runtime environment or logs.
+Confirm the direct host, optional port and database against the intended staging target before applying the
+reviewed migrations, using the exact target without credentials or URI options:
+
+```sh
+npm run migrate:hosted -- --apply --target HOST[:PORT]/DATABASE
+```
+
+The command rejects a mismatched or pooled target and checks the migration manifest before applying it.
+It does not run migrations at startup. Hosted startup checks the recorded schema versions and checksums
+before listening and fails if they are not ready. Keep a tested backup and verify migration compatibility
+with both the new and previous builds before any change; a code rollback does not undo schema changes.
+
+Deploy deliberately during an agreed idle window and verify that no game is active before changing the
+service or applying migrations. There is no implemented idle gate or automated drain. After starting the
+hosted entry point with `node src/hostedStart.ts` and the approved wiring, `GET /healthz` reports process
+liveness only, not database or
+gameplay readiness. Avoid frequent database probes so idle database compute can scale to zero. For the
+post-deploy staging check, use the actual HTTPS entry point and an existing authorized host account: sign
+in, create and read a sample quiz, start it, join from a guest browser using its PIN, submit and reveal a
+scored answer, finish and read the report. Confirm the live browser connection uses WSS and the quiz and
+report are stored through the configured SQL backend. Sign out and record the result without recording
+credentials, PINs or personal data. If verification fails, stop use and follow the reviewed recovery plan;
+revert the application only when it is compatible with the current schema, and handle database recovery
+explicitly. Keep the local ZIP and its documented local workflow available as a fallback.
+
 ## Release procedure
 
 1. Prepare an authorized release PR. Rename `## Unreleased` to `## <version> - <YYYY-MM-DD>` and run
