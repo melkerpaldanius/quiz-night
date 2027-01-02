@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,8 +90,16 @@ test("fails closed when evidence is missing, stale, failed, skipped, neutral, ca
     (input) => { input.workflow_runs[0].jobs[0].conclusion = "neutral"; },
     (input) => { input.workflow_runs[0].conclusion = "cancelled"; },
     (input) => { input.workflow_runs.push({ ...input.workflow_runs[0] }); },
-    (input) => { input.workflow_runs[0].jobs.pop(); },
-    (input) => { input.workflow_runs[0].jobs.push({ ...input.workflow_runs[0].jobs[0] }); },
+    (input) => {
+      const run = input.workflow_runs[0];
+      run.jobs.pop();
+      run.jobs_total_count = run.jobs.length;
+    },
+    (input) => {
+      const run = input.workflow_runs[0];
+      run.jobs.push({ ...run.jobs[0], id: 8 });
+      run.jobs_total_count = run.jobs.length;
+    },
   ];
   for (const alter of cases) {
     const input: Input = { expectedSha: sha, verifiedHeadSha: sha, ...evidence() };
@@ -113,7 +121,11 @@ test("requires exact immutable SHA, main push identity, latest attempt, and exac
     (input) => { input.workflow_runs[0].jobs[0].run_id += 1; },
     (input) => { input.workflow_runs[0].jobs[0].head_sha = "c".repeat(40); },
     (input) => { input.workflow_runs[0].jobs[0].status = "queued"; },
-    (input) => { input.workflow_runs[0].jobs.push({ ...input.workflow_runs[0].jobs[0], id: 8, name: "unexpected" }); },
+    (input) => {
+      const run = input.workflow_runs[0];
+      run.jobs.push({ ...run.jobs[0], id: 8, name: "unexpected" });
+      run.jobs_total_count = run.jobs.length;
+    },
     (input) => { input.workflow_runs[1].jobs[0].id = input.workflow_runs[0].jobs[0].id; },
   ];
   for (const alter of alterations) {
@@ -141,4 +153,19 @@ test("CLI treats the operator SHA arguments as authoritative, not evidence JSON"
   const matching = spawnSync(process.execPath, [script, file, sha, sha], { encoding: "utf8" });
   assert.equal(matching.status, 0, matching.stderr || matching.stdout);
   assert.deepEqual(JSON.parse(matching.stdout), { ok: true, errors: [] });
+});
+
+test("CLI validates evidence when invoked through a linked directory", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "quiz-release-evidence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, "scripts");
+  const scripts = fileURLToPath(new URL("../scripts/", import.meta.url));
+  symlinkSync(scripts, link, process.platform === "win32" ? "junction" : "dir");
+
+  const script = join(link, "release-evidence.ts");
+  const file = join(dir, "evidence.json");
+  writeFileSync(file, "{}");
+  const result = spawnSync(process.execPath, [script, file, sha, sha], { encoding: "utf8" });
+  assert.equal(result.status, 1, result.stderr || result.stdout);
+  assert.match(result.stdout, /workflow_runs must be an array/);
 });

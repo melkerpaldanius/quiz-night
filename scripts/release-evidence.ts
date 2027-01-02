@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // Offline evidence check only. Callers must verify the live main head and fetch
@@ -150,4 +150,15 @@ function main(argv: string[]) {
   }
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main(process.argv.slice(2));
+function isMain(entry: string | undefined): boolean {
+  if (!entry) return false;
+  if (pathToFileURL(entry).href === import.meta.url) return true;
+  try {
+    return pathToFileURL(realpathSync(entry)).href === import.meta.url;
+  } catch {
+    // An importing process may supply an argument that does not name a file.
+    return false;
+  }
+}
+
+if (isMain(process.argv[1])) main(process.argv.slice(2));
