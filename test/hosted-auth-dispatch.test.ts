@@ -8,6 +8,25 @@ import type { SessionCookieSelector } from "../src/hostedAuthContext.ts";
 import { hostedNode } from "../src/hostedNode.ts";
 import { composeIdentity, type AccountId } from "../src/identity.ts";
 
+test("Neon sessions require an explicit verified-email claim", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let claim: unknown = true;
+  globalThis.fetch = async () => Response.json({
+    user: { id: "a", emailVerified: claim },
+    session: { userId: "a", expiresAt: "2099-01-01T00:00:00Z" },
+  });
+  const origin = "https://quiz.example.invalid";
+  const auth = neonAuthAdapter({
+    origin,
+    baseUrl: "https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth",
+    cookieSecret: "synthetic-only-012345678901234567890",
+  });
+  const read = () => auth.readSession({ origin, cookie: "__Secure-neon-auth.session_token=synthetic" });
+  assert.equal((await read())?.user?.id, "a");
+  for (claim of [false, undefined, null, "true", 1]) assert.equal(await read(), undefined);
+});
+
 function fixture(auth?: ReturnType<typeof authAdapterCore> & {
   selectSessionCookie?: SessionCookieSelector;
 }) {
@@ -70,6 +89,39 @@ async function listen(t: TestContext, node: ReturnType<typeof hostedNode>) {
   assert.ok(address && typeof address === "object");
   return `http://127.0.0.1:${address.port}`;
 }
+
+test("verified Neon sessions alone reach protected HTTP and host sockets", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input, init) => {
+    if (!String(input).startsWith("https://ep-test.neonauth.")) return originalFetch(input, init);
+    const cookie = new Headers(init?.headers).get("cookie") ?? "";
+    const token = cookie.split("=").at(-1);
+    const claims: Record<string, unknown> = { yes: true, no: false, malformed: "true" };
+    return Response.json({ user: { id: "a", emailVerified: claims[token ?? ""] },
+      session: { userId: "a", expiresAt: "2099-01-01T00:00:00Z" } });
+  };
+  const origin = "https://quiz.example.invalid";
+  const auth = neonAuthAdapter({ origin,
+    baseUrl: "https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/quiz_night/auth",
+    cookieSecret: "synthetic-only-012345678901234567890" });
+  const { node } = fixture(auth);
+  const base = await listen(t, node);
+  for (const token of ["yes", "no", "missing", "malformed"]) {
+    const cookie = `__Secure-neon-auth.session_token=${token}`;
+    const response = await originalFetch(`${base}/api/nonexistent`, { method: "POST",
+      headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" }, body: "{}" });
+    assert.equal(response.status, token === "yes" ? 404 : 403);
+    const socket = io(base, { auth: { intent: "host" },
+      extraHeaders: { Origin: origin, Cookie: cookie }, reconnection: false, transports: ["websocket"] });
+    const result = await new Promise<boolean>((resolve) => {
+      socket.once("connect", () => resolve(true));
+      socket.once("connect_error", () => resolve(false));
+    });
+    assert.equal(result, token === "yes");
+    socket.disconnect();
+  }
+});
 
 test("hosted node dispatches only opt-in auth routes and preserves separate cookies", async (t) => {
   const { node, origin, calls } = fixture();
