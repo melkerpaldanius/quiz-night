@@ -287,6 +287,14 @@ command belongs in a dependency change. Review the release notes before a major 
 and `oxlint-tsgolint` compatible. Prefer updating a transitive package through its parent dependency's
 supported range. Use separate GitHub update PRs or a maintenance session if an update is unrelated.
 
+Keep `pg` at 8.16.3 and `@types/pg` at 8.15.5 until the 8.23.1 upgrade passes tests against actual
+PostgreSQL using authenticated TLS and the guarded direct migration CLI. The candidate passed the local
+positive SQL/WSS rehearsal, build, lint and production dependency audits; those checks do not cover these
+two paths. Main's checks job 164834624205 reported zero production audit vulnerabilities for both the root
+and fixture. Keep `@neon/auth` at 0.10.0 because the 0.10.1 SDK cancellation contract remains unverified
+and unsupported by the current integration. See the [node-postgres changelog](https://github.com/brianc/node-postgres/blob/master/CHANGELOG.md)
+and [TLS documentation](https://node-postgres.com/features/ssl) when reviewing the upgrade.
+
 ## Release procedure
 
 1. Prepare an authorized release PR. Rename `## Unreleased` to `## <version> - <YYYY-MM-DD>` and run
