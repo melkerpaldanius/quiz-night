@@ -41,7 +41,9 @@ async function checkAuthLayout(page) {
   let previous;
   for (const element of await fields.all()) {
     const current = await element.boundingBox();
-    assert.ok(current && current.height >= 44 && current.x >= box.x && current.x + current.width <= box.x + box.width);
+    const label = await element.evaluate(control => control.closest('label')?.innerText.trim() || control.textContent.trim() || control.tagName).catch(() => 'detached control');
+    assert.ok(current && current.height >= 44 && current.x >= box.x && current.x + current.width <= box.x + box.width,
+      `${label} has no valid layout box at ${page.url()}`);
     if (previous) assert.ok(current.y >= previous.y + previous.height + 5);
     previous = current;
   }
@@ -248,6 +250,7 @@ try {
   assert.equal(enrollmentAssets, 0);
   if (enrollment) {
     await host.getByRole('button', { name: 'Create account' }).click();
+    await host.getByRole('heading', { name: 'Create host account' }).waitFor();
     await checkMobileAndDesktop(host);
     await host.getByLabel('Email').fill('host@example.invalid');
     await host.getByLabel('Password').fill('synthetic-password');
@@ -281,6 +284,7 @@ try {
     await host.getByText('Could not sign in. Check your details and try again.').waitFor();
     assert.equal(sessions.size, 0);
     await host.getByRole('button', { name: 'Set or reset password' }).click();
+    await host.getByRole('heading', { name: 'Set or reset password' }).waitFor();
     await checkMobileAndDesktop(host);
     await host.getByLabel('Email').fill('unknown@example.invalid');
     await host.getByRole('button', { name: 'Send password reset code' }).click();
@@ -289,6 +293,7 @@ try {
     await host.getByRole('button', { name: 'Set or reset password' }).click();
     await host.getByLabel('Email').fill('host@example.invalid');
     await host.getByRole('button', { name: 'Verify email first' }).click();
+    await host.getByLabel('Verification code').waitFor();
     await checkMobileAndDesktop(host);
     await host.getByLabel('Verification code').fill('000000');
     await host.getByRole('button', { name: 'Verify email' }).click();
@@ -297,6 +302,7 @@ try {
     await host.getByLabel('Verification code').fill('123456');
     await host.getByRole('button', { name: 'Verify email' }).click();
     await host.getByText('Email verified. Request a new password reset code.').waitFor();
+    await host.getByRole('button', { name: 'Send password reset code', exact: true }).waitFor();
     await checkMobileAndDesktop(host);
     assert.equal(await host.getByLabel('New password').count(), 0);
     await host.getByRole('button', { name: 'Send password reset code' }).click();
