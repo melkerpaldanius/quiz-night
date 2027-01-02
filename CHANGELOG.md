@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/). [AGENTS.md](AGENTS.m
 
 ## Unreleased
 
+- Show hosted players a scannable QR code and copyable direct join link.
+
 - Clarify host email verification and password reset, and improve mobile sign-in layout.
 
 - Add an optional, default-off hosted account verification and password recovery form.

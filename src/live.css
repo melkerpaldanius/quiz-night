@@ -241,6 +241,39 @@ button[data-waiting] {
   max-width: 100%;
   height: auto;
 }
+.hosted-share {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.hosted-share img {
+  width: min(100%, 220px);
+}
+.hosted-share a {
+  color: var(--ink);
+  font-size: 14px;
+}
+.hosted-share label {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+}
+.hosted-share input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.hosted-share button {
+  min-height: 44px;
+}
 .live-ticket > div:last-child {
   margin-top: 15px;
   border-top: 3px dashed #bfd5cd;
