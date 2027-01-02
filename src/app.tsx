@@ -270,6 +270,58 @@ function Network({ path }: { path: string }) {
     </div>
   );
 }
+
+function HostedShare({ pin }: { pin: string }) {
+  const url = new URL("/", window.location.href);
+  url.protocol = "https:";
+  url.searchParams.set("pin", pin);
+  const link = url.href;
+  const [qrImage, setQrImage] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
+  const [showCopyFallback, setShowCopyFallback] = useState(false);
+  const linkInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let current = true;
+    drawCode(link)
+      .then((src) => { if (current) setQrImage(src); })
+      .catch(() => { if (current) setCopyMessage("QR code unavailable. Use the join link below."); });
+    return () => { current = false; };
+  }, [link]);
+
+  useEffect(() => {
+    if (!showCopyFallback) return;
+    linkInput.current?.focus();
+    linkInput.current?.select();
+  }, [showCopyFallback]);
+
+  async function copyLink() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(link);
+      setShowCopyFallback(false);
+      setCopyMessage("Join link copied.");
+    } catch {
+      setShowCopyFallback(true);
+      setCopyMessage("Copy unavailable. Select the join link below to copy it.");
+    }
+  }
+
+  return (
+    <div className="hosted-share">
+      {qrImage && <img src={qrImage} alt="QR code for the hosted quiz join link" />}
+      <a href={link} target="_blank" rel="noreferrer">{link}</a>
+      {showCopyFallback && <label>
+        Join link
+        <input ref={linkInput} readOnly value={link} onFocus={(event) => event.currentTarget.select()} />
+      </label>}
+      <button className="secondary" onClick={() => void copyLink()}>
+        <Copy size={16} /> Copy join link
+      </button>
+      {copyMessage && <p role="status">{copyMessage}</p>}
+    </div>
+  );
+}
 function count(n: number, word: string) {
   return n + " " + word + (n === 1 ? "" : "s");
 }
@@ -999,7 +1051,7 @@ function Home({ initial }: { initial: Library }) {
           play("");
           nav("Library");
         }}
-        network={(code) => hosted ? <p>Share PIN {code} with players.</p> : <Network path={"/?pin=" + code} />}
+        network={(code) => hosted ? <HostedShare pin={code} /> : <Network path={"/?pin=" + code} />}
       />
     );
   if (edit) return <LibraryEditor state={state} edit={edit} />;

@@ -11,6 +11,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import pg from 'pg';
 import { chromium } from 'playwright';
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
 import { authAdapterCore } from '../../src/neonAuthCore.ts';
 import { hostedNode } from '../../src/hostedNode.ts';
 import { nodePostgresTransaction } from '../../src/nodePostgresTransaction.ts';
@@ -172,6 +174,16 @@ try {
       websocketPages.add(page);
   });
   const hostContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 375, height: 720 }, reducedMotion: 'reduce' });
+  await hostContext.addInitScript(() => {
+    window.copiedJoinLink = '';
+    window.failClipboard = false;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      async writeText(value) {
+        if (window.failClipboard) throw new Error('Clipboard unavailable');
+        window.copiedJoinLink = value;
+      },
+    } });
+  });
   if (recovery) await hostContext.addInitScript(() => {
     const now = Date.now.bind(Date);
     window.advanceFixtureClock = 0;
@@ -324,10 +336,43 @@ try {
   await host.reload(); await host.locator('.pack').filter({ hasText: quiz.title }).click();
   await host.getByRole('button', { name: 'Start game', exact: true }).click();
   const pin = (await host.locator('.live-ticket strong').innerText()).replace(/\D/g, ''); assert.match(pin, /^\d{6}$/); mark('host issued PIN');
+  const joinLink = `https://${new URL(origin).host}/?pin=${encodeURIComponent(pin)}`;
+  const share = host.locator('.hosted-share');
+  const qr = host.getByRole('img', { name: 'QR code for the hosted quiz join link' });
+  await qr.waitFor();
+  const decodedQr = await qr.evaluate(image => image.src);
+  const png = PNG.sync.read(Buffer.from(decodedQr.slice('data:image/png;base64,'.length), 'base64'));
+  const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  assert.equal(decoded?.data, joinLink); mark('host QR decodes to the canonical hosted PIN link');
+  const link = host.getByRole('link', { name: joinLink, exact: true });
+  assert.equal(await link.getAttribute('href'), joinLink);
+  assert.equal(await share.locator('input').count(), 0);
+  await host.getByRole('button', { name: 'Copy join link', exact: true }).click();
+  assert.equal(await host.evaluate(() => window.copiedJoinLink), joinLink);
+  await host.getByText('Join link copied.').waitFor();
+  assert.equal(await share.locator('input').count(), 0);
+  await host.evaluate(() => { window.failClipboard = true; });
+  await host.getByRole('button', { name: 'Copy join link', exact: true }).click();
+  await host.getByText('Copy unavailable. Select the join link below to copy it.').waitFor();
+  const fallback = share.getByLabel('Join link');
+  await fallback.waitFor();
+  assert.equal(await fallback.evaluate(input => input === document.activeElement && input.selectionStart === 0 && input.selectionEnd === input.value.length), true);
+  await host.evaluate(() => { window.failClipboard = false; });
+  await host.getByRole('button', { name: 'Copy join link', exact: true }).click();
+  await host.getByText('Join link copied.').waitFor();
+  assert.equal(await share.locator('input').count(), 0);
+  for (const width of [375, 1280]) {
+    await host.setViewportSize({ width, height: 800 });
+    const bounds = await share.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+    assert.ok(await qr.isVisible() && await link.isVisible());
+  }
+  await host.setViewportSize({ width: 375, height: 720 });
+  mark('host share link and copy fallback fit mobile and desktop');
   const guestContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 375, height: 720 }, reducedMotion: 'reduce' });
   const guest = await guestContext.newPage(); guest.setDefaultTimeout(12000);
   observeWebSocket(guest);
-  await guest.goto(`${origin}/?pin=${pin}`); assert.equal(await guest.getByLabel('Game PIN').inputValue(), pin);
+  await guest.goto(await link.getAttribute('href')); assert.equal(await guest.getByLabel('Game PIN').inputValue(), pin);
   await guest.getByLabel('Nickname').fill('Synthetic guest'); await guest.getByRole('button', { name: 'Join game', exact: true }).click();
   await guest.getByText("You're in! Waiting for the host to start.").waitFor(); await host.getByText('1 joined').waitFor(); mark('one browser guest joined via direct PIN link');
   await host.getByRole('button', { name: 'Start quiz', exact: true }).click();
