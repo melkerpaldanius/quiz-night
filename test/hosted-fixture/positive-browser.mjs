@@ -31,6 +31,37 @@ async function listenLoopback(server) {
   return server.address().port;
 }
 
+async function checkAuthLayout(page) {
+  const card = page.locator('.auth-card');
+  const box = await card.boundingBox();
+  assert.ok(box && box.x >= 0 && box.x + box.width <= page.viewportSize().width);
+  const fields = card.locator('input, button');
+  let previous;
+  for (const element of await fields.all()) {
+    const current = await element.boundingBox();
+    assert.ok(current && current.height >= 44 && current.x >= box.x && current.x + current.width <= box.x + box.width);
+    if (previous) assert.ok(current.y >= previous.y + previous.height + 5);
+    previous = current;
+  }
+  assert.equal(await card.locator('button:not(.secondary)').count(), 1);
+  for (const input of await card.locator('input').all()) {
+    const label = input.locator('..');
+    assert.equal(await label.evaluate(element => getComputedStyle(element).display), 'grid');
+    assert.ok((await label.innerText()).trim().length > 0);
+    const labelBox = await label.boundingBox(), inputBox = await input.boundingBox();
+    assert.ok(labelBox && inputBox && inputBox.y > labelBox.y && inputBox.width >= labelBox.width - 2);
+  }
+  const first = card.locator('input').first();
+  if (await first.count()) { await first.focus(); assert.equal(await first.evaluate(element => document.activeElement === element), true); }
+}
+
+async function checkMobileAndDesktop(page) {
+  await checkAuthLayout(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await checkAuthLayout(page);
+  await page.setViewportSize({ width: 375, height: 720 });
+}
+
 function makeProxy(tls, upstreamPort) {
   const server = httpsServer(tls, (req, res) => {
     const port = upstreamPort();
@@ -141,6 +172,11 @@ try {
       websocketPages.add(page);
   });
   const hostContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 375, height: 720 }, reducedMotion: 'reduce' });
+  if (recovery) await hostContext.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    window.advanceFixtureClock = 0;
+    Date.now = () => now() + window.advanceFixtureClock;
+  });
   let resendCalls = 0;
   let resetCalls = 0;
   if (enrollment || recovery) await hostContext.route('https://ep-test.neonauth.c-10.eu-central-1.aws.neon.tech/**', async route => {
@@ -150,7 +186,7 @@ try {
     assert.equal(request.headers().cookie, undefined);
     const path = new URL(request.url()).pathname;
     const body = request.postDataJSON();
-    if (recovery && body.email === 'unknown@example.invalid' && path.endsWith('/email-otp/send-verification-otp'))
+    if (recovery && body.email === 'unknown@example.invalid')
       return route.fulfill({ status: 400, headers, json: { code: 'USER_NOT_FOUND' } });
     assert.equal(body.email, 'host@example.invalid');
     if (path.endsWith('/sign-up/email')) {
@@ -192,6 +228,7 @@ try {
   await host.goto(origin);
   const email = host.getByLabel('Email'), password = host.getByLabel('Password');
   await email.waitFor();
+  await checkMobileAndDesktop(host);
   assert.equal(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const boxes = await Promise.all([email.locator('..').boundingBox(), password.locator('..').boundingBox(), host.getByRole('button', { name: 'Sign in', exact: true }).boundingBox()]);
   assert.ok(boxes.every(Boolean) && boxes[0].y + boxes[0].height <= boxes[1].y && boxes[1].y + boxes[1].height <= boxes[2].y);
@@ -199,6 +236,7 @@ try {
   assert.equal(enrollmentAssets, 0);
   if (enrollment) {
     await host.getByRole('button', { name: 'Create account' }).click();
+    await checkMobileAndDesktop(host);
     await host.getByLabel('Email').fill('host@example.invalid');
     await host.getByLabel('Password').fill('synthetic-password');
     await host.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -231,32 +269,48 @@ try {
     await host.getByText('Could not sign in. Check your details and try again.').waitFor();
     assert.equal(sessions.size, 0);
     await host.getByRole('button', { name: 'Set or reset password' }).click();
+    await checkMobileAndDesktop(host);
     await host.getByLabel('Email').fill('unknown@example.invalid');
-    await host.getByRole('button', { name: 'Send verification code' }).click();
-    await host.getByText('If the address can be verified, a code will be sent.').waitFor();
+    await host.getByRole('button', { name: 'Send password reset code' }).click();
+    await host.getByText('If the address can receive a reset code, one will be sent.').waitFor();
     await host.getByRole('button', { name: 'Back to sign in' }).click();
     await host.getByRole('button', { name: 'Set or reset password' }).click();
     await host.getByLabel('Email').fill('host@example.invalid');
-    await host.getByRole('button', { name: 'Send verification code' }).click();
-    await host.getByLabel('Code').fill('000000');
+    await host.getByRole('button', { name: 'Verify email first' }).click();
+    await checkMobileAndDesktop(host);
+    await host.getByLabel('Verification code').fill('000000');
     await host.getByRole('button', { name: 'Verify email' }).click();
-    await host.getByText('Could not complete the request. Check the code and try again.').waitFor();
+    await host.getByText('Could not use this code. It may be incorrect or expired; check it or request a new code.').waitFor();
     assert.equal(verified, false);
-    await host.getByLabel('Code').fill('123456');
+    await host.getByLabel('Verification code').fill('123456');
     await host.getByRole('button', { name: 'Verify email' }).click();
-    await host.getByText('Email verified. Request a password reset code.').waitFor();
-    await host.getByRole('button', { name: 'Send reset code' }).click();
-    await host.getByText('If the address can receive a code, one will be sent.').waitFor();
-    await host.getByRole('button', { name: 'Send reset code' }).click();
-    await host.getByText('Please wait before requesting another code.').waitFor();
+    await host.getByText('Email verified. Request a new password reset code.').waitFor();
+    await checkMobileAndDesktop(host);
+    assert.equal(await host.getByLabel('New password').count(), 0);
+    await host.getByRole('button', { name: 'Send password reset code' }).click();
+    await host.getByText('If the address can receive a reset code, one will be sent.').waitFor();
     assert.equal(resetCalls, 1);
-    await host.getByLabel('Code').fill('000000'); await host.getByLabel('New password').fill('synthetic-password');
+    await host.getByRole('button', { name: 'Back to sign in' }).click();
+    await host.getByRole('button', { name: 'Set or reset password' }).click();
+    await host.getByLabel('Email').fill('host@example.invalid');
+    await host.getByRole('button', { name: 'Send password reset code' }).click();
+    await host.getByLabel('Password reset code').waitFor();
+    assert.equal(resetCalls, 2);
+    assert.equal(resendCalls, 1);
+    await checkMobileAndDesktop(host);
+    await host.getByLabel('Password reset code').fill('000000'); await host.getByLabel('New password').fill('synthetic-password');
     await host.getByRole('button', { name: 'Set password' }).click();
-    await host.getByText('Could not complete the request. Check the code and try again.').waitFor();
+    await host.getByText('Could not use this code. It may be incorrect or expired; check it or request a new code.').waitFor();
     assert.equal(passwordSet, false);
-    await host.getByLabel('Code').fill('654321'); await host.getByLabel('New password').fill('synthetic-password');
+    assert.equal(await host.getByRole('button', { name: /Request another reset code/ }).isDisabled(), true);
+    await host.evaluate(() => { window.advanceFixtureClock = 61_000; });
+    await host.getByRole('button', { name: 'Request another reset code', exact: true }).click();
+    await host.getByText('If the address can receive a reset code, one will be sent.').waitFor();
+    assert.equal(resetCalls, 3);
+    await host.getByLabel('Password reset code').fill('654321'); await host.getByLabel('New password').fill('synthetic-password');
     await host.getByRole('button', { name: 'Set password' }).click();
     await host.getByText('Password set. Sign in to continue.').waitFor();
+    await checkMobileAndDesktop(host);
     await host.getByRole('button', { name: 'Back to sign in' }).click();
     mark('existing account verified and password set');
   } else assert.equal(await host.getByRole('button', { name: 'Set or reset password' }).count(), 0);

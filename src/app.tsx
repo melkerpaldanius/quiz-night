@@ -1430,7 +1430,7 @@ function HostedSignIn({ notice = "" }: { notice?: string }) {
     }
   }
   return (
-    <main className="study">
+    <main className="study auth-card">
       <h1>Host sign in</h1>
       {error && <p role="alert">{error}</p>}
       <form className="host-sign-in" onSubmit={(event) => void submit(event)}>

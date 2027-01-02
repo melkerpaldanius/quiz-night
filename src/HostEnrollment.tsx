@@ -62,15 +62,15 @@ export function HostEnrollment({ baseUrl, back }: { baseUrl: string; back: () =>
     } catch { setMessage("Could not request a code. Try again later."); }
     finally { setBusy(false); }
   }
-  return <main className="study"><h1>Create host account</h1>
+  return <main className="study auth-card"><h1>Create host account</h1>
     {message && <p role="status">{message}</p>}
     {step === "complete" ? <p>Email verified. Sign in to continue.</p> :
       <form className="host-sign-in" onSubmit={(event) => void submit(event)}>
         <EnrollmentFields step={step} email={email} setEmail={setEmail} />
         <button disabled={busy} type="submit">{step === "signup" ? "Create account" : "Verify email"}</button>
       </form>}
-    {step === "signup" && <button disabled={busy || !email.includes("@")} onClick={() => { setStep("verify"); setMessage(""); }}>Enter a code instead</button>}
-    {step === "verify" && <button disabled={busy || cooldown > 0} onClick={() => void resend()}>{cooldown ? `Request another code (${cooldown}s)` : "Request another code"}</button>}
+    {step === "signup" && <button className="secondary" disabled={busy || !email.includes("@")} onClick={() => { setStep("verify"); setMessage(""); }}>Enter a code instead</button>}
+    {step === "verify" && <button className="secondary" disabled={busy || cooldown > 0} onClick={() => void resend()}>{cooldown ? `Request another code (${cooldown}s)` : "Request another code"}</button>}
     <button className="secondary" onClick={back}>Back to sign in</button>
     <p><a href="/?pin=">Join a game as a guest</a></p>
   </main>;
