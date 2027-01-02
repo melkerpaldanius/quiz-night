@@ -69,6 +69,11 @@ jobs:
       - run: npm test
         env:
           QUIZ_TEST_LOOPBACK: "1"
+      - run: npm ci --prefix test/hosted-fixture --ignore-scripts --no-audit --no-fund
+      - name: Rehearse hosted browser play with local SQL
+        run: |
+          openssl version
+          node test/hosted-fixture/positive-browser.mjs
 
   zip-rehearsal:
     needs: package
