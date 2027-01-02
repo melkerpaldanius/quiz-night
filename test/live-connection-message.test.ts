@@ -43,3 +43,12 @@ test("offline notice preserves manual reconnect after server disconnect", () => 
   assert.doesNotMatch(connectionFailureMessage(new Error("unknown")), /then reconnect/);
   assert.doesNotMatch(connectionFailureMessage("io server disconnect", true), /Reconnect to continue/);
 });
+
+test("automatic guest reconnect starts with the visible reconnecting status", () => {
+  for (const error of ["", connectionFailureMessage(undefined)]) {
+    const notice = connectionNotice({ host: false, manualReconnect: false, busy: false, error });
+    assert.match(notice, /^Reconnecting… /);
+    assert.match(notice, /Check that the host and game are available/);
+    assert.doesNotMatch(notice, /Wi-Fi|Reconnect to continue/);
+  }
+});

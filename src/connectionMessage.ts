@@ -37,10 +37,9 @@ export function connectionNotice({
   error: string;
 }) {
   if (manualReconnect && busy) return "Connecting…";
+  if (!host && !manualReconnect)
+    return `Reconnecting… ${error || "Check that the host and game are available."}`;
   if (error) return error;
-  if (manualReconnect)
-    return busy ? "Connecting…" : "Disconnected. Reconnect to continue.";
-  if (host)
-    return "Trying to reconnect to the game. Check this computer and the game server.";
-  return "Trying to reconnect to the game. Check that the host and game are available.";
+  if (manualReconnect) return "Disconnected. Reconnect to continue.";
+  return "Trying to reconnect to the game. Check this computer and the game server.";
 }
